@@ -1,0 +1,26 @@
+import type { CreateWorkloadRequest, LogsPayload, RegistryServer, ServerInfo, Workload } from './types';
+
+/**
+ * RPC contract between webview and backend. Every method must return well inside the
+ * template MessageProxy's 10s hard timeout: long operations are kick-off + polling.
+ */
+export interface ToolHiveApi {
+  getWorkloads(): Promise<Workload[]>;
+  getWorkloadStatus(name: string): Promise<{ status: string }>;
+  stopWorkload(name: string): Promise<void>;
+  /** start === restart; thv has no separate start endpoint. */
+  startWorkload(name: string): Promise<void>;
+  restartWorkload(name: string): Promise<void>;
+  /** Resolves as soon as stop is issued; never waits for `stopped` (frontend drives the wait). */
+  deleteWorkload(name: string): Promise<{ stopIssued: boolean }>;
+  /** Issues the DELETE after the frontend has observed the workload reach `stopped`. */
+  finalizeDelete(name: string): Promise<void>;
+  getLogs(name: string): Promise<LogsPayload>;
+  getProxyLogs(name: string): Promise<LogsPayload>;
+  listRegistry(): Promise<RegistryServer[]>;
+  searchRegistry(query: string): Promise<RegistryServer[]>;
+  createWorkload(request: CreateWorkloadRequest): Promise<{ name: string }>;
+  getServerInfo(): Promise<ServerInfo>;
+  /** Resolves immediately; the frontend polls getServerInfo for the outcome. */
+  startServer(): Promise<{ starting: true }>;
+}
