@@ -116,7 +116,7 @@ async function copyUrl() {
     onclick={e => {
       e.preventDefault();
       router.goto('/');
-    }}>← Back to workloads</a>
+    }}>← Back to MCP Servers</a>
   <h1 class="text-2xl font-semibold outline-none" use:focusHeading>{name}</h1>
 
   <div class="thv-card flex flex-col gap-3 p-4" data-testid="status-card">

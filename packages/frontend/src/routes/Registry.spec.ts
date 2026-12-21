@@ -178,6 +178,30 @@ describe('Registry', () => {
     expect(screen.getByText('1 server in ToolHive registry')).toBeInTheDocument();
   });
 
+  test('failed refresh releases loading and allows retry after preempting the initial load', async () => {
+    let finishInitialLoad!: (servers: { name: string; title: string; image?: string }[]) => void;
+    api.listRegistry.mockReturnValueOnce(
+      new Promise(resolve => {
+        finishInitialLoad = resolve;
+      }),
+    );
+    api.refreshRegistry.mockRejectedValueOnce(new Error('refresh unavailable'));
+    api.listRegistry.mockResolvedValueOnce([
+      { name: 'io.example/recovered', title: 'Recovered server', image: 'ghcr.io/x/recovered:1' },
+    ]);
+    render(Registry);
+    await vi.advanceTimersByTimeAsync(0);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Refresh registry' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('refresh unavailable');
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Recovered server')).toBeInTheDocument();
+    finishInitialLoad([{ name: 'io.example/stale', title: 'Stale server' }]);
+  });
+
   test('keeps remote entries discoverable without exposing a local Run action', async () => {
     api.listRegistry.mockResolvedValue([
       { name: 'io.example/remote', title: 'Remote server', description: 'Hosted elsewhere' },

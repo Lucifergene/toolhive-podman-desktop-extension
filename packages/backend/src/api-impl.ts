@@ -265,9 +265,14 @@ export class ToolHiveApiImpl implements ToolHiveApi {
   async abandonVolumePathSelection(operationId: string): Promise<void> {
     const operation = this.volumePickerOperations.get(operationId);
     if (!operation) return;
+    if (operation.expiresAt <= Date.now()) {
+      this.volumePickerOperations.delete(operationId);
+      return;
+    }
+    if (operation.state === 'cancelled') return;
     this.volumePickerOperations.set(operationId, {
       state: 'cancelled',
-      expiresAt: Date.now() + VOLUME_PICKER_OPERATION_TTL_MS,
+      expiresAt: operation.expiresAt,
     });
   }
 

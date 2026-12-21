@@ -141,6 +141,23 @@ describe('ToolHiveApiImpl', () => {
     }
   });
 
+  test('repeated abandonment does not extend the original picker expiry', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api } = setup({}, {}, () => new Promise<string | undefined>(() => {}));
+      const { operationId } = await api.beginVolumePathSelection();
+
+      await api.abandonVolumePathSelection(operationId);
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000 - 1);
+      await api.abandonVolumePathSelection(operationId);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(await api.getVolumePathSelection(operationId)).toEqual({ state: 'expired' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('picker bookkeeping helpers are not exposed as RPC methods', () => {
     const { api } = setup();
     const registeredRpcMethods = Object.getOwnPropertyNames(ToolHiveApiImpl.prototype).filter(

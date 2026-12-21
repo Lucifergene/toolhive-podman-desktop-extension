@@ -78,10 +78,10 @@ describe('WorkloadDetail', () => {
     expect(await screen.findByText('Copied')).toBeInTheDocument();
   });
 
-  test('renders back affordance to workloads', async () => {
+  test('renders back affordance to MCP Servers', async () => {
     const goto = vi.spyOn(router, 'goto').mockImplementation(() => {});
     await mount();
-    await fireEvent.click(screen.getByText(/Back to workloads/));
+    await fireEvent.click(screen.getByText(/Back to MCP Servers/));
     expect(goto).toHaveBeenCalledWith('/');
   });
 

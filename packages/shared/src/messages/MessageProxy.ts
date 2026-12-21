@@ -52,7 +52,7 @@ export class RpcExtension {
   init() {
     this.webview.onDidReceiveMessage(async (message: unknown) => {
       if (!isMessageRequest(message)) {
-        console.error('Received incompatible message.', message);
+        console.error('Received incompatible message.');
         return;
       }
 
@@ -155,7 +155,7 @@ export class RpcBrowser {
         const handler = this.subscribers.get(message.id);
         handler?.(message.body);
       } else {
-        console.error('Received incompatible message.', message);
+        console.error('Received incompatible message.');
         return;
       }
     });

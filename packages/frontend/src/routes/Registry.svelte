@@ -57,6 +57,7 @@ async function refresh(): Promise<void> {
   const totalRequest = ++totalSeq;
   const activeQuery = query.trim();
   refreshing = true;
+  loading = false;
   error = undefined;
   try {
     await toolhiveClient.refreshRegistry();

@@ -1,15 +1,14 @@
-import { test, expect, beforeAll } from 'vitest';
+import { test, expect, beforeAll, vi } from 'vitest';
 import { RpcBrowser, RpcExtension } from './MessageProxy';
 import type { Webview } from '@podman-desktop/api';
 
 let webview: Webview;
 let window: Window;
 let api: PodmanDesktopApi;
+let windowListener: (message: unknown) => void;
+let webviewListener: (message: unknown) => void;
 
 beforeAll(() => {
-  let windowListener: (message: unknown) => void;
-  let webviewListener: (message: unknown) => void;
-
   webview = {
     onDidReceiveMessage: (listener: (message: unknown) => void) => {
       webviewListener = listener;
@@ -107,4 +106,30 @@ test('error envelope round-trips through the real MessageProxy', async () => {
     message: expect.stringContaining('ECONNREFUSED'),
     socketPath: '/tmp/s.sock',
   });
+});
+
+test('extension malformed-request diagnostics do not log the request object', async () => {
+  const canary = 'rpc-secret-canary';
+  const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const extension = new RpcExtension(webview);
+  expect(extension.methods).toBeInstanceOf(Map);
+
+  webviewListener({ payload: canary });
+
+  expect(diagnostic).toHaveBeenCalledWith('Received incompatible message.');
+  expect(JSON.stringify(diagnostic.mock.calls)).not.toContain(canary);
+  diagnostic.mockRestore();
+});
+
+test('browser incompatible-message diagnostics do not log the message object', () => {
+  const canary = 'rpc-secret-canary';
+  const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const browser = new RpcBrowser(window, api);
+  expect(browser.promises).toBeInstanceOf(Map);
+
+  windowListener({ data: { id: 1, channel: 'createWorkload', args: [], payload: canary } } as MessageEvent);
+
+  expect(diagnostic).toHaveBeenCalledWith('Received incompatible message.');
+  expect(JSON.stringify(diagnostic.mock.calls)).not.toContain(canary);
+  diagnostic.mockRestore();
 });
