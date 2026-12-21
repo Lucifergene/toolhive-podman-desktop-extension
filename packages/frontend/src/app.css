@@ -21,7 +21,7 @@
   --thv-info: #176b87;
   --thv-danger: #b42318;
   --thv-danger-text: color-mix(in srgb, var(--thv-danger) 82%, var(--pd-default-text, #222));
-  --thv-warning-text: color-mix(in srgb, var(--thv-warning) 72%, var(--pd-default-text, #222));
+  --thv-warning-text: color-mix(in srgb, var(--thv-warning) 40%, var(--pd-default-text, #222));
 }
 
 html,
