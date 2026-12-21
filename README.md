@@ -17,9 +17,11 @@ podman desktop extension install localhost/toolhive-podman-desktop-extension:dev
 
 ## What you should see
 
-Open **ToolHive** in Podman Desktop. The first screen is either the workloads panel (your MCP servers and their status) or, if no server is running yet, an empty state with options to start one or install `thv`.
+Open **ToolHive** in Podman Desktop. The first screen is either the workloads panel (your MCP servers and their status) or, if no server is running yet, an empty state with a **Start server** button and, if `thv` is missing, a link to **Settings**, where the built-in downloader installs it.
 
-The extension first looks for an already-running ToolHive server (for example from ToolHive.app) and adopts it. If none is found it spawns `thv serve` itself and stops it when the extension deactivates.
+The extension first looks for an already-running ToolHive server (for example from ToolHive.app) and adopts it. If none is found it spawns `thv serve` itself and stops it when the extension deactivates. A spawned server listens on `/tmp/toolhive-ext-<uid>.sock` (kept short for the macOS socket-path limit).
+
+Running a server from the registry returns immediately: the dashboard shows "Creating …" while `thv` pulls the image (this can take minutes on first run), then the workload appears. A failed create shows a dismissible error on the dashboard.
 
 ## Configuration
 

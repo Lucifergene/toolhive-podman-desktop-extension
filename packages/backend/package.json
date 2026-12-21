@@ -7,7 +7,7 @@
   "publisher": "akundu",
   "license": "Apache-2.0",
   "engines": {
-    "podman-desktop": ">=1.10.0"
+    "podman-desktop": ">=1.12.0"
   },
   "main": "./dist/extension.js",
   "scripts": {
@@ -28,9 +28,6 @@
     "typescript": "5.5.4",
     "vite": "8.3.5",
     "vitest": "^5.1.2"
-  },
-  "dependencies": {
-    "semver": "^7.6.3"
   },
   "contributes": {
     "commands": [
