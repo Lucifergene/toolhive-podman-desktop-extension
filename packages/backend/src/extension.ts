@@ -52,7 +52,9 @@ async function createDashboard(ctx: ExtensionContext, mgr: ServerManager): Promi
   panel.webview.html = indexHtml;
 
   const rpcExtension = new RpcExtension(panel.webview);
-  rpcExtension.registerInstance<ToolHiveApiImpl>(ToolHiveApiImpl, new ToolHiveApiImpl({
+  rpcExtension.registerInstance<ToolHiveApiImpl>(
+    ToolHiveApiImpl,
+    new ToolHiveApiImpl({
       manager: mgr,
       configProvider: {
         get: async section => {
@@ -64,7 +66,8 @@ async function createDashboard(ctx: ExtensionContext, mgr: ServerManager): Promi
           for (const [key, value] of Object.entries(values)) await cfg.update(key, value);
         },
       },
-    }));
+    }),
+  );
   return panel;
 }
 

@@ -45,7 +45,9 @@ describe('Settings', () => {
     render(Settings);
     const box = await screen.findByRole('checkbox', { name: /connect only/i });
     expect(box).not.toBeChecked();
-    expect(screen.getByText('Takes effect after reloading the extension / restarting Podman Desktop')).toBeInTheDocument();
+    expect(
+      screen.getByText('Takes effect after reloading the extension / restarting Podman Desktop'),
+    ).toBeInTheDocument();
     await fireEvent.click(box);
     expect(api.updateConfiguration).toHaveBeenCalledWith('toolhive', { connectOnly: true });
   });
@@ -56,5 +58,32 @@ describe('Settings', () => {
     const btn = await screen.findByRole('button', { name: 'Start server' });
     await fireEvent.click(btn);
     expect(api.startServer).toHaveBeenCalled();
+  });
+
+  test('polls server info after start until mode leaves none', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo
+        .mockResolvedValueOnce({ mode: 'none' })
+        .mockResolvedValueOnce({ mode: 'none' })
+        .mockResolvedValue({ mode: 'spawned', thvVersion: 'v0.80.0' });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(screen.getByTestId('mode-badge')).toHaveTextContent('none');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(screen.getByTestId('mode-badge')).toHaveTextContent('spawned');
+      expect(api.getServerInfo).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('toggle reflects saved config even if getServerInfo fails', async () => {
+    api.getServerInfo.mockRejectedValue(new Error('boom'));
+    api.getConfiguration.mockResolvedValue({ connectOnly: true });
+    render(Settings);
+    expect(await screen.findByRole('checkbox', { name: /connect only/i })).toBeChecked();
   });
 });

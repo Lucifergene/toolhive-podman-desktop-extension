@@ -13,15 +13,33 @@ let info = $state<ServerInfo | undefined>();
 let connectOnly = $state(false);
 let error = $state<string | undefined>();
 
-onMount(async () => {
-  try {
-    info = await toolhiveClient.getServerInfo();
-    const cfg = await toolhiveClient.getConfiguration('toolhive');
-    connectOnly = !!cfg?.connectOnly;
-  } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
-  }
+const POLL_MS = 1000;
+const POLL_MAX_MS = 20_000;
+
+onMount(() => {
+  toolhiveClient
+    .getConfiguration('toolhive')
+    .then(cfg => {
+      connectOnly = !!cfg?.connectOnly;
+    })
+    .catch(e => {
+      error = e instanceof Error ? e.message : String(e);
+    });
+  toolhiveClient
+    .getServerInfo()
+    .then(i => {
+      info = i;
+    })
+    .catch(e => {
+      error = e instanceof Error ? e.message : String(e);
+    });
+  return () => {
+    destroyed = true;
+  };
 });
+
+let destroyed = false;
+let starting = $state(false);
 
 async function onToggle(event: Event): Promise<void> {
   const next = (event.currentTarget as HTMLInputElement).checked;
@@ -39,9 +57,18 @@ async function onToggle(event: Event): Promise<void> {
 async function start(): Promise<void> {
   try {
     await toolhiveClient.startServer();
-    info = await toolhiveClient.getServerInfo();
+    starting = true;
+    const deadline = Date.now() + POLL_MAX_MS;
+    while (!destroyed && Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, POLL_MS));
+      if (destroyed) break;
+      info = await toolhiveClient.getServerInfo();
+      if (info.mode !== 'none') break;
+    }
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
+  } finally {
+    starting = false;
   }
 }
 </script>
@@ -72,7 +99,8 @@ async function start(): Promise<void> {
       {/if}
     </dl>
     {#if info.mode === 'none'}
-      <button class="rounded bg-purple-600 px-3 py-1 text-white" onclick={start}>Start server</button>
+      <button class="rounded bg-purple-600 px-3 py-1 text-white" onclick={start} disabled={starting}
+        >{starting ? 'Starting…' : 'Start server'}</button>
     {/if}
   {/if}
   <div>
