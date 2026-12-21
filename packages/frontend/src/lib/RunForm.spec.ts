@@ -43,7 +43,9 @@ async function fill(name = 'test') {
 }
 
 async function install() {
-  await fireEvent.click(screen.getByRole('button', { name: /^install$/i }));
+  const button = screen.getByRole('button', { name: /^install$/i });
+  await waitFor(() => expect(button).toBeEnabled());
+  await fireEvent.click(button);
 }
 
 async function openConfiguration() {
@@ -70,6 +72,71 @@ describe('RunForm', () => {
         networkAccess: { mode: 'proxy', destinations: 'anywhere', hosts: [], ports: [], allowHostAccess: false },
       }),
     );
+  });
+
+  test('blocks submission until capability results resolve and preserves network access', async () => {
+    let resolveServerInfo!: (info: {
+      mode: string;
+      thvVersion: string;
+      capabilities: {
+        packages: boolean;
+        secrets: boolean;
+        volumes: boolean;
+        networkProfiles: boolean;
+        podmanHostAccess: boolean;
+      };
+    }) => void;
+    api.getServerInfo.mockReturnValue(new Promise(resolve => (resolveServerInfo = resolve)));
+    api.createWorkload.mockResolvedValue({ name: 'test' });
+    render(RunForm, { image: 'mcp/fetch:latest', onClose: vi.fn(), onSubmitted: vi.fn() });
+    await fill();
+
+    const installButton = screen.getByRole('button', { name: /^install$/i });
+    expect(installButton).toBeDisabled();
+    await fireEvent.submit(screen.getByRole('dialog').querySelector('form')!);
+    expect(api.createWorkload).not.toHaveBeenCalled();
+
+    resolveServerInfo({
+      mode: 'spawned',
+      thvVersion: '0.80.0',
+      capabilities: {
+        packages: true,
+        secrets: true,
+        volumes: true,
+        networkProfiles: true,
+        podmanHostAccess: true,
+      },
+    });
+    await waitFor(() => expect(installButton).toBeEnabled());
+    await install();
+    await waitFor(() =>
+      expect(api.createWorkload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          networkAccess: { mode: 'proxy', destinations: 'anywhere', hosts: [], ports: [], allowHostAccess: false },
+        }),
+      ),
+    );
+  });
+
+  test('blocks Docker create below v0.79.0 and explains the minimum version', async () => {
+    api.getServerInfo.mockResolvedValue({
+      mode: 'spawned',
+      thvVersion: '0.78.9',
+      capabilities: {
+        packages: false,
+        secrets: false,
+        volumes: false,
+        networkProfiles: false,
+        podmanHostAccess: false,
+      },
+    });
+    render(RunForm, { image: 'mcp/fetch:latest', onClose: vi.fn(), onSubmitted: vi.fn() });
+    await fill();
+
+    await waitFor(() => expect(screen.getAllByText(/requires toolhive v0\.79\.0 or newer/i).length).toBeGreaterThan(0));
+    expect(screen.getByRole('button', { name: /^install$/i })).toBeDisabled();
+    await fireEvent.submit(screen.getByRole('dialog').querySelector('form')!);
+    expect(api.createWorkload).not.toHaveBeenCalled();
   });
 
   test('shows error when create rejects (Review Focus 4)', async () => {
@@ -100,6 +167,7 @@ describe('RunForm', () => {
     render(RunForm, { image: 'mcp/fetch:latest', onClose: vi.fn(), onSubmitted: vi.fn() });
     await fill();
     const btn = screen.getByRole('button', { name: /^install$/i });
+    await waitFor(() => expect(btn).toBeEnabled());
     await fireEvent.click(btn);
     await waitFor(() => expect(btn).toBeDisabled());
     await fireEvent.click(btn);
@@ -324,7 +392,7 @@ describe('RunForm', () => {
     expect(screen.getByRole('button', { name: /add volume/i })).toBeDisabled();
     await fireEvent.click(screen.getByRole('tab', { name: /network access/i }));
     expect(screen.getByLabelText(/no isolation/i)).toBeDisabled();
-    expect(screen.getByText(/requires toolhive v0\.79\.0/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/requires toolhive v0\.79\.0/i).length).toBeGreaterThan(0);
     await fireEvent.click(screen.getByRole('tab', { name: /configuration/i }));
     expect(screen.getByLabelText(/^name/i)).toBeEnabled();
     expect(screen.getByLabelText(/^image$/i)).toBeEnabled();
@@ -389,7 +457,7 @@ describe('RunForm', () => {
     await fireEvent.input(screen.getByLabelText('New secret name 1'), { target: { value: 'token' } });
     await fireEvent.input(screen.getByLabelText('Secret target 1'), { target: { value: 'TOKEN' } });
     await fireEvent.input(screen.getByLabelText('New secret value 1'), { target: { value: 'original-secret' } });
-    await fireEvent.click(screen.getByRole('button', { name: /^install$/i }));
+    await install();
     await fireEvent.input(screen.getByLabelText('New secret value 1'), { target: { value: 'edited-secret' } });
     rejectCreate(new Error('upstream echoed original-secret'));
     const error = await screen.findByTestId('field-error');

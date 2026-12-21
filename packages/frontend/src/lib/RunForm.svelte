@@ -301,7 +301,7 @@ function buildRequest(): CreateWorkloadRequest {
 
 async function submit(event?: Event): Promise<void> {
   event?.preventDefault();
-  if (pending || closed || !validate()) return;
+  if (pending || closed || capabilityLoading || !available('packages') || !validate()) return;
   pending = true;
   fieldError = undefined;
   unavailable = false;
@@ -476,6 +476,13 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
 
     <form class="flex min-h-0 flex-1 flex-col" onsubmit={submit}>
       <div class="min-h-0 flex-1 overflow-y-auto p-5">
+        {#if !capabilityLoading && capabilities && !capabilities.packages}
+          <div role="alert" class="mb-5 rounded border border-amber-600 bg-amber-600/10 p-3">
+            Creating custom servers requires ToolHive v0.79.0 or newer. {capabilityVersion
+              ? `(connected: ${capabilityVersion})`
+              : ''}
+          </div>
+        {/if}
         {#if activeTab === 'configuration'}
           <div
             id="configuration-panel"
@@ -974,7 +981,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
         <button
           type="submit"
           class="rounded bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50"
-          disabled={pending}
+          disabled={pending || capabilityLoading || !available('packages')}
           aria-busy={pending}>{pending ? 'Installing…' : 'Install'}</button>
       </footer>
     </form>
