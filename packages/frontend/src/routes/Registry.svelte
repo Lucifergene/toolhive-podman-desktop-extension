@@ -49,7 +49,8 @@ function onInput(): void {
 }
 
 function run(s: RegistryServer): void {
-  const image = s.image ?? s.name;
+  if (!s.image) return;
+  const image = s.image;
   router.goto(`/run?image=${encodeURIComponent(image)}&name=${encodeURIComponent(workloadName(s.name))}`);
 }
 
@@ -86,6 +87,7 @@ onDestroy(() => clearTimeout(timer));
           <button
             type="button"
             class="rounded bg-purple-500 px-3 py-1 text-white"
+            disabled={!s.image}
             aria-label={`Run ${s.title ?? s.name}`}
             onclick={() => run(s)}>Run</button>
         </li>

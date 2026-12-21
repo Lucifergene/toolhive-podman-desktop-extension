@@ -6,3 +6,4 @@ dist
 .idea
 output
 .agentready
+.vitest/
