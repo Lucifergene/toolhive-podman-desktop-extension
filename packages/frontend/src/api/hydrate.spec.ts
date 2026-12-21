@@ -32,6 +32,17 @@ describe('hydrateError', () => {
     const other = { name: 'Other', message: 'm' };
     expect(hydrateError(other)).toBe(other);
   });
+  test('preserves extra envelope fields', () => {
+    const e = hydrateError({
+      name: 'ToolHiveApiError',
+      message: 'm',
+      status: 500,
+      method: 'GET',
+      path: '/x',
+      cause: 'why',
+    }) as ToolHiveApiError & { cause?: string };
+    expect([e.status, e.method, e.path, e.cause]).toEqual([500, 'GET', '/x', 'why']);
+  });
   test('wrapper hydrates rejections', async () => {
     const wrapped = withHydratedErrors({
       f: async () => {

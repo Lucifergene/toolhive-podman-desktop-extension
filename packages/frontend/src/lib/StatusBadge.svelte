@@ -12,5 +12,6 @@ const style = $derived(VARIANTS[status] ?? GREY);
 
 <span
   data-testid="status-badge"
+  aria-label={status}
   data-variant={style.variant}
   class="inline-block rounded px-2 py-0.5 text-xs font-semibold {style.classes}">{status}</span>

@@ -16,4 +16,5 @@ test('renders stopped and unknown as grey with raw text', () => {
   const b = screen.getByTestId('status-badge');
   expect(b).toHaveClass('status-grey');
   expect(b).toHaveTextContent('error');
+  expect(b).toHaveAttribute('aria-label', 'error');
 });

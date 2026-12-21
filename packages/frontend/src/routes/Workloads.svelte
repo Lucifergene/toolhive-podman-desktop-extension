@@ -35,6 +35,7 @@ let rows = $state<Record<string, RowState>>({});
 const deletedLocally = new Set<string>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let destroyed = false;
+const errorTimers = new Set<ReturnType<typeof setTimeout>>();
 let refreshing = false;
 
 const errName = (e: unknown): string | undefined =>
@@ -53,9 +54,11 @@ function patchRow(name: string, patch: Partial<RowState>) {
 function setRowError(name: string, message: string, ttl = ACTION_ERROR_TTL_MS) {
   patchRow(name, { error: message });
   if (ttl > 0) {
-    setTimeout(() => {
+    const t = setTimeout(() => {
+      errorTimers.delete(t);
       if (rows[name]?.error === message) patchRow(name, { error: undefined });
     }, ttl);
+    errorTimers.add(t);
   }
 }
 
@@ -108,6 +111,8 @@ onMount(() => {
 });
 onDestroy(() => {
   destroyed = true;
+  errorTimers.forEach(clearTimeout);
+  errorTimers.clear();
   if (timer) clearInterval(timer);
 });
 

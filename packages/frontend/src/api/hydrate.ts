@@ -34,14 +34,16 @@ export function hydrateError(err: unknown): unknown {
   }
   if (!out) return err;
   out.message = message;
-  if (typeof o.reason === 'string') (out as Error & { reason?: string }).reason = o.reason;
+  // Preserve every other envelope field (reason, method, path, body, errno, cause, ...).
+  for (const [k, v] of Object.entries(o)) {
+    if (k !== 'name' && k !== 'message') (out as unknown as Record<string, unknown>)[k] = v;
+  }
   return out;
 }
 
 /** Wrap an RPC proxy so every rejection is hydrated before it reaches callers. */
 export function withHydratedErrors<T extends object>(proxy: T): T {
   return new Proxy(proxy, {
-     
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
       if (typeof value !== 'function') return value as unknown;
