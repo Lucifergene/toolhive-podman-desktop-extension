@@ -9,6 +9,7 @@ import {
   type LogsPayload,
   type RegistryServer,
   type ServerInfo,
+  type ToolHiveCapabilities,
   type ToolHiveCreateWorkloadRequest,
   type Workload,
 } from './types';
@@ -62,13 +63,20 @@ describe('types compile-time usage', () => {
     const r: RegistryServer = { name: 'a', title: 'A', description: 'd', image: 'i', repository: 'r' };
     const c: CreateWorkloadRequest = { name: 'a', image: 'i', env_vars: { K: 'V' }, group: 'g', proxy_port: 1 };
     const s: ServerInfo = { mode: 'none', reason: 'no-binary', noBinary: true, installState: 'done' };
+    const capabilities: ToolHiveCapabilities = {
+      packages: true,
+      secrets: true,
+      volumes: true,
+      networkProfiles: true,
+      podmanHostAccess: false,
+    };
     const l: LogsPayload = { name: 'a', logs: '' };
     const api: Partial<ToolHiveApi> = {
       deleteWorkload: async () => ({ stopIssued: true }),
       finalizeDelete: async () => {},
       startServer: async () => ({ starting: true }),
     };
-    expect([w, r, c, s, l, api]).toHaveLength(6);
+    expect([w, r, c, s, capabilities, l, api]).toHaveLength(7);
   });
 });
 

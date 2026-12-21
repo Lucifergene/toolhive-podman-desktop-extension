@@ -95,6 +95,7 @@ export interface ServerInfo {
   socketPath?: string;
   thvVersion?: string;
   versionBelowFloor?: boolean;
+  capabilities?: ToolHiveCapabilities;
   pid?: number;
   lastError?: string;
   /** Structured flag; never gate UI behavior on `lastError` message text. */
@@ -113,6 +114,16 @@ export interface CreateStatus {
   name: string;
   state: 'creating' | 'failed';
   error?: string;
+}
+
+/** Server-version-gated create controls exposed to the webview. */
+export interface ToolHiveCapabilities {
+  packages: boolean;
+  secrets: boolean;
+  volumes: boolean;
+  networkProfiles: boolean;
+  /** Podman host/gateway access in the network egress proxy (ToolHive v0.80.0+). */
+  podmanHostAccess: boolean;
 }
 
 export interface LogsPayload {

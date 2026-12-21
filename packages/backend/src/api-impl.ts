@@ -10,6 +10,7 @@ import {
 } from '/@shared/src/types';
 import type { ServerManager } from './server-manager';
 import type { InstallPhase } from './thv-installer';
+import { getToolHiveCapabilities, prepareNewSecrets, safeCreateError } from './create-workload';
 import { REQUEST_TIMEOUT_MS, toToolHiveCreateWorkloadRequest, type ToolHiveRestClient } from './toolhive-rest-client';
 
 export interface ToolHiveApiImplOptions {
@@ -139,22 +140,33 @@ export class ToolHiveApiImpl implements ToolHiveApi {
    */
   createWorkload(request: CreateWorkloadRequest): Promise<{ name: string }> {
     return withClient(this.manager, async c => {
-      // Reject before REST or retained status until background secret storage is implemented.
-      if (request.newSecrets?.length) throw new Error('Creating new secrets is not available yet.');
-      const wireRequest = toToolHiveCreateWorkloadRequest(request);
       const { name } = request;
       if (this.creates.get(name)?.state === 'creating') {
         throw new Error(`workload ${name} is already being created`);
       }
+      const capabilities = getToolHiveCapabilities(this.manager.getInfo().thvVersion);
+      assertCreateCapabilities(request, capabilities);
       const entry: CreateStatus = { name, state: 'creating' };
       this.creates.set(name, entry);
-      c.createWorkload(wireRequest).then(
+
+      const submittedValues = (request.newSecrets ?? []).map(secret => secret.value);
+      const createTask = (async () => {
+        const { newSecrets, ...requestWithoutNewSecrets } = request;
+        const createdSecrets = await prepareNewSecrets(c, newSecrets);
+        const createRequest =
+          createdSecrets.length > 0
+            ? { ...requestWithoutNewSecrets, secrets: [...(request.secrets ?? []), ...createdSecrets] }
+            : requestWithoutNewSecrets;
+        await c.createWorkload(toToolHiveCreateWorkloadRequest(createRequest));
+      })();
+
+      createTask.then(
         () => {
           if (this.creates.get(name) === entry) this.creates.delete(name);
         },
         err => {
           if (this.creates.get(name) === entry)
-            this.creates.set(name, { name, state: 'failed', error: errMessage(err) });
+            this.creates.set(name, { name, state: 'failed', error: safeCreateError(err, submittedValues) });
         },
       );
       return { name };
@@ -167,9 +179,13 @@ export class ToolHiveApiImpl implements ToolHiveApi {
 
   async getServerInfo(): Promise<ServerInfo> {
     const base = this.manager.getInfo();
+    const infoWithCapabilities: ServerInfo = {
+      ...base,
+      capabilities: getToolHiveCapabilities(base.thvVersion),
+    };
     const info: ServerInfo = this.creates.size
-      ? { ...base, creates: [...this.creates.values()].map(c => ({ ...c })) }
-      : base;
+      ? { ...infoWithCapabilities, creates: [...this.creates.values()].map(c => ({ ...c })) }
+      : infoWithCapabilities;
     if (!this.installState) return info;
     const merged: ServerInfo = { ...info, installState: this.installState };
     if (this.installError) merged.installError = this.installError;
@@ -217,5 +233,28 @@ export class ToolHiveApiImpl implements ToolHiveApi {
 
   async updateConfiguration(section: string, values: Record<string, unknown>): Promise<void> {
     await this.configProvider?.update(section, values);
+  }
+}
+
+function assertCreateCapabilities(
+  request: CreateWorkloadRequest,
+  capabilities: ReturnType<typeof getToolHiveCapabilities>,
+): void {
+  if (!capabilities.packages) throw new Error('Creating custom servers requires ToolHive v0.79.0 or newer.');
+  if ((request.secrets?.length || request.newSecrets?.length) && !capabilities.secrets) {
+    throw new Error('Secrets for custom servers require ToolHive v0.79.0 or newer.');
+  }
+  if (request.volumes?.length && !capabilities.volumes) {
+    throw new Error('Volumes for custom servers require ToolHive v0.79.0 or newer.');
+  }
+  if (request.networkAccess && !capabilities.networkProfiles) {
+    throw new Error('Network profiles for custom servers require ToolHive v0.79.0 or newer.');
+  }
+  if (
+    request.networkAccess?.mode === 'proxy' &&
+    request.networkAccess.allowHostAccess &&
+    !capabilities.podmanHostAccess
+  ) {
+    throw new Error('Podman host access requires ToolHive v0.80.0 or newer.');
   }
 }

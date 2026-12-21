@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 import { ToolHiveApiError, ToolHiveConnectionError, type CreateWorkloadRequest } from '/@shared/src/types';
 import { ToolHiveApiImpl } from './api-impl';
+import { getToolHiveCapabilities } from './create-workload';
 import { REQUEST_TIMEOUT_MS } from './toolhive-rest-client';
 
 function setup(clientOverrides: Record<string, unknown> | null = {}, managerOverrides: Record<string, unknown> = {}) {
@@ -18,6 +19,7 @@ function setup(clientOverrides: Record<string, unknown> | null = {}, managerOver
     : undefined;
   const manager = {
     getClient: () => client,
+    getInfo: () => ({ mode: 'discovered', thvVersion: 'v0.79.0', versionBelowFloor: false }),
     ensureServer: vi.fn().mockResolvedValue({ mode: 'spawned' }),
     ...managerOverrides,
   };
@@ -72,7 +74,7 @@ describe('ToolHiveApiImpl', () => {
   test('createWorkload kicks off and resolves before the POST settles', async () => {
     let settle!: { ok: (v: unknown) => void; fail: (e: Error) => void };
     const createWorkload = vi.fn(() => new Promise((ok, fail) => (settle = { ok, fail: fail as (e: Error) => void })));
-    const { api } = setup({ createWorkload }, { getInfo: () => ({ mode: 'discovered' }) });
+    const { api } = setup({ createWorkload }, { getInfo: () => ({ mode: 'discovered', thvVersion: 'v0.79.0' }) });
     const req = { name: 'fetch', image: 'mcp/fetch:latest' };
     expect(await api.createWorkload(req)).toEqual({ name: 'fetch' });
     expect(createWorkload).toHaveBeenCalledWith(req);
@@ -83,38 +85,200 @@ describe('ToolHiveApiImpl', () => {
     expect((await api.getServerInfo()).creates).toBeUndefined();
   });
 
-  test('rejects new secrets with a static safe envelope before REST calls or status retention', async () => {
+  test('stores a new secret under the next available key and sends only its reference', async () => {
     const canary = 'never-forward-or-retain-this-secret';
-    const createWorkload = vi.fn().mockRejectedValue(new Error(canary));
-    const listSecretKeys = vi.fn();
-    const createSecretKey = vi.fn();
-    const { api } = setup(
-      { createWorkload, listSecretKeys, createSecretKey },
-      { getInfo: () => ({ mode: 'discovered' }) },
-    );
-    const result = await api
-      .createWorkload({
-        name: canary,
+    const createWorkload = vi.fn().mockReturnValue(new Promise(() => {}));
+    const listSecretKeys = vi.fn().mockResolvedValue(['token', 'token_2']);
+    const createSecretKey = vi.fn().mockResolvedValue('token_3');
+    const { api } = setup({ createWorkload, listSecretKeys, createSecretKey });
+
+    expect(
+      await api.createWorkload({
+        name: 'fetch',
         image: 'mcp/fetch',
         newSecrets: [{ name: 'token', target: 'TOKEN', value: canary }],
-      })
-      .then(
-        value => ({ value }),
-        error => ({ error }),
-      );
-    expect(createWorkload).not.toHaveBeenCalled();
+      }),
+    ).toEqual({ name: 'fetch' });
+    await new Promise(r => setTimeout(r, 0));
+
+    expect(createSecretKey).toHaveBeenCalledExactlyOnceWith('token_3', canary);
+    expect(createWorkload).toHaveBeenCalledExactlyOnceWith({
+      name: 'fetch',
+      image: 'mcp/fetch',
+      secrets: [{ name: 'token_3', target: 'TOKEN' }],
+    });
+    expect(JSON.stringify(createWorkload.mock.calls)).not.toContain(canary);
+    expect(JSON.stringify(await api.getServerInfo())).not.toContain(canary);
+  });
+
+  test('passes existing secret references without creating a duplicate secret', async () => {
+    const createWorkload = vi.fn().mockReturnValue(new Promise(() => {}));
+    const listSecretKeys = vi.fn();
+    const createSecretKey = vi.fn();
+    const { api } = setup({ createWorkload, listSecretKeys, createSecretKey });
+
+    await api.createWorkload({
+      name: 'fetch',
+      image: 'mcp/fetch',
+      secrets: [{ name: 'saved-token', target: 'TOKEN' }],
+    });
+    await new Promise(r => setTimeout(r, 0));
+
     expect(listSecretKeys).not.toHaveBeenCalled();
     expect(createSecretKey).not.toHaveBeenCalled();
-    expect(result).toEqual({ error: { name: 'Error', message: 'Creating new secrets is not available yet.' } });
-    expect(JSON.stringify(result)).not.toContain(canary);
-    expect(await api.getServerInfo()).toEqual({ mode: 'discovered' });
-    await Promise.resolve();
-    expect(JSON.stringify(await api.getServerInfo())).not.toContain(canary);
+    expect(createWorkload).toHaveBeenCalledExactlyOnceWith({
+      name: 'fetch',
+      image: 'mcp/fetch',
+      secrets: [{ name: 'saved-token', target: 'TOKEN' }],
+    });
+  });
+
+  test('does not start workload creation when a new secret cannot be stored', async () => {
+    const canary = 'super-secret-value';
+    const createWorkload = vi.fn();
+    const createSecretKey = vi
+      .fn()
+      .mockRejectedValue(new ToolHiveApiError(500, `failed ${canary}`, 'POST', '/secrets'));
+    const { api } = setup({
+      createWorkload,
+      listSecretKeys: vi.fn().mockResolvedValue([]),
+      createSecretKey,
+    });
+
+    const kickoff = await api.createWorkload({
+      name: 'fetch',
+      image: 'mcp/fetch',
+      newSecrets: [{ name: 'token', target: 'TOKEN', value: canary }],
+    });
+    expect(JSON.stringify(kickoff)).not.toContain(canary);
+    await new Promise(r => setTimeout(r, 0));
+
+    expect(createSecretKey).toHaveBeenCalledOnce();
+    expect(createWorkload).not.toHaveBeenCalled();
+    const status = await api.getServerInfo();
+    expect(status.creates).toEqual([{ name: 'fetch', state: 'failed', error: expect.any(String) }]);
+    expect(JSON.stringify(status)).not.toContain(canary);
+  });
+
+  test('stores secrets sequentially and retains prior writes if a later secret fails', async () => {
+    const firstValue = 'first-secret-value';
+    const secondValue = 'second-secret-value';
+    const createWorkload = vi.fn();
+    const createSecretKey = vi
+      .fn()
+      .mockResolvedValueOnce('first')
+      .mockRejectedValueOnce(new ToolHiveApiError(500, `failed ${secondValue}`, 'POST', '/secrets'));
+    const { api } = setup({
+      createWorkload,
+      listSecretKeys: vi.fn().mockResolvedValue([]),
+      createSecretKey,
+    });
+
+    await api.createWorkload({
+      name: 'fetch',
+      image: 'mcp/fetch',
+      newSecrets: [
+        { name: 'first', target: 'FIRST', value: firstValue },
+        { name: 'second', target: 'SECOND', value: secondValue },
+      ],
+    });
+    await new Promise(r => setTimeout(r, 0));
+
+    expect(createSecretKey.mock.calls).toEqual([
+      ['first', firstValue],
+      ['second', secondValue],
+    ]);
+    expect(createWorkload).not.toHaveBeenCalled();
+    const status = await api.getServerInfo();
+    expect(status.creates?.[0]).toMatchObject({ name: 'fetch', state: 'failed' });
+    expect(JSON.stringify(status)).not.toContain(firstValue);
+    expect(JSON.stringify(status)).not.toContain(secondValue);
+  });
+
+  test('redacts a workload endpoint echo before retaining create failure status', async () => {
+    const canary = 'super-secret-value';
+    const { api } = setup({
+      listSecretKeys: vi.fn().mockResolvedValue([]),
+      createSecretKey: vi.fn().mockResolvedValue('token'),
+      createWorkload: vi
+        .fn()
+        .mockRejectedValue(new ToolHiveApiError(500, `body echoed ${canary}`, 'POST', '/workloads')),
+    });
+
+    await api.createWorkload({
+      name: 'fetch',
+      image: 'mcp/fetch',
+      newSecrets: [{ name: 'token', target: 'TOKEN', value: canary }],
+    });
+    await new Promise(r => setTimeout(r, 0));
+
+    const serializedStatus = JSON.stringify(await api.getServerInfo());
+    expect(serializedStatus).not.toContain(canary);
+    expect(serializedStatus).toContain('[redacted]');
+  });
+
+  test('returns source-verified ToolHive capability flags at the supported version thresholds', () => {
+    expect(getToolHiveCapabilities('v0.79.0')).toEqual({
+      packages: true,
+      secrets: true,
+      volumes: true,
+      networkProfiles: true,
+      podmanHostAccess: false,
+    });
+    expect(getToolHiveCapabilities('v0.80.0')).toEqual({
+      packages: true,
+      secrets: true,
+      volumes: true,
+      networkProfiles: true,
+      podmanHostAccess: true,
+    });
+    expect(getToolHiveCapabilities('v0.78.9')).toEqual({
+      packages: false,
+      secrets: false,
+      volumes: false,
+      networkProfiles: false,
+      podmanHostAccess: false,
+    });
+    expect(getToolHiveCapabilities()).toEqual({
+      packages: false,
+      secrets: false,
+      volumes: false,
+      networkProfiles: false,
+      podmanHostAccess: false,
+    });
+    expect(getToolHiveCapabilities('development')).toEqual(getToolHiveCapabilities());
+    expect(getToolHiveCapabilities('v0.80.0-rc.1')).toEqual({
+      packages: false,
+      secrets: false,
+      volumes: false,
+      networkProfiles: false,
+      podmanHostAccess: false,
+    });
+  });
+
+  test('rejects selected Podman host access when the connected server is still v0.79', async () => {
+    const createWorkload = vi.fn();
+    const { api } = setup({ createWorkload }, { getInfo: () => ({ mode: 'discovered', thvVersion: 'v0.79.0' }) });
+
+    await expect(
+      api.createWorkload({
+        name: 'fetch',
+        image: 'mcp/fetch',
+        networkAccess: {
+          mode: 'proxy',
+          destinations: 'anywhere',
+          hosts: [],
+          ports: [],
+          allowHostAccess: true,
+        },
+      }),
+    ).rejects.toMatchObject({ message: expect.stringContaining('v0.80.0') });
+    expect(createWorkload).not.toHaveBeenCalled();
   });
 
   test('maps normal create input to the REST wire payload and omits empty newSecrets', async () => {
     const createWorkload = vi.fn().mockReturnValue(new Promise(() => {}));
-    const { api } = setup({ createWorkload }, { getInfo: () => ({ mode: 'discovered' }) });
+    const { api } = setup({ createWorkload }, { getInfo: () => ({ mode: 'discovered', thvVersion: 'v0.79.0' }) });
     const request: CreateWorkloadRequest = {
       name: 'custom',
       image: 'npx://@example/server',
@@ -188,7 +352,7 @@ describe('ToolHiveApiImpl', () => {
     const err = new ToolHiveApiError(500, 'pull failed', 'POST', '/api/v1beta/workloads');
     const { api } = setup(
       { createWorkload: vi.fn().mockRejectedValue(err) },
-      { getInfo: () => ({ mode: 'discovered' }) },
+      { getInfo: () => ({ mode: 'discovered', thvVersion: 'v0.79.0' }) },
     );
     await api.createWorkload({ name: 'bad', image: 'nope' });
     await new Promise(r => setTimeout(r, 0));
@@ -247,7 +411,16 @@ describe('ToolHiveApiImpl', () => {
   test('getServerInfo delegates to manager.getInfo', async () => {
     const info = { mode: 'spawned', pid: 5, thvVersion: 'v0.80.0', versionBelowFloor: false };
     const { api } = setup({}, { getInfo: vi.fn().mockReturnValue(info) });
-    expect(await api.getServerInfo()).toEqual(info);
+    expect(await api.getServerInfo()).toEqual({
+      ...info,
+      capabilities: {
+        packages: true,
+        secrets: true,
+        volumes: true,
+        networkProfiles: true,
+        podmanHostAccess: true,
+      },
+    });
   });
 
   test('startServer resolves starting even when ensureServer rejects', async () => {
