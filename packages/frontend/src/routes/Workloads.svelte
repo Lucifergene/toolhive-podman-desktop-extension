@@ -363,7 +363,7 @@ async function dismissCreate(name: string) {
             <td>
               <div class="flex flex-col gap-1">
                 {#if row.confirming}
-                  <div role="group" aria-label="Confirm delete {w.name}" class="flex gap-2">
+                  <div role="group" aria-label="Delete {w.name} confirmation" class="flex gap-2">
                     <button type="button" aria-label="Confirm delete {w.name}" onclick={() => confirmDelete(w.name)}
                       >Delete</button>
                     <button

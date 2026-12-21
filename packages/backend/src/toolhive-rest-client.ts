@@ -51,7 +51,9 @@ export class ToolHiveRestClient {
   }
 
   async listWorkloads(): Promise<Workload[]> {
-    const data = this.json<{ workloads?: Workload[] }>(await this.request('GET', `${BASE}/workloads`));
+    // all=true, otherwise thv returns only running workloads and stopped ones
+    // are invisible in the UI (and can never be restarted from it).
+    const data = this.json<{ workloads?: Workload[] }>(await this.request('GET', `${BASE}/workloads?all=true`));
     return data.workloads ?? [];
   }
 

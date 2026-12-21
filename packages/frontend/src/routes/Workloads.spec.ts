@@ -185,6 +185,17 @@ describe('Workloads', () => {
     expect(screen.getByRole('button', { name: 'Confirm delete alpha' })).toBeInTheDocument();
   });
 
+  // The confirm <button> and its role="group" wrapper both carried
+  // aria-label="Confirm delete alpha". Existing tests scope to role=button so
+  // they passed, but assistive tech announces the name twice and any lookup by
+  // accessible name alone resolves the group (document order) and clicks nothing.
+  test('confirm delete accessible name is unique across roles', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    expect(screen.getAllByLabelText('Confirm delete alpha')).toHaveLength(1);
+    expect(screen.getByLabelText('Confirm delete alpha').tagName).toBe('BUTTON');
+  });
+
   test('keyed state dropped for vanished rows', async () => {
     await mountWith();
     await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));

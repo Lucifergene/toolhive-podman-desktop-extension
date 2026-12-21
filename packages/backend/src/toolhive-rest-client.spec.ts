@@ -62,12 +62,15 @@ function reply(status: number, body: string, headers: Record<string, string> = {
 }
 
 describe('ToolHiveRestClient', () => {
-  test('listWorkloads maps the response array', async () => {
-    reply(200, JSON.stringify({ workloads: [{ name: 'slack', package: 'p', status: 'running' }] }));
+  // Verified live against thv v0.80.0: GET /workloads returns only running
+  // workloads, so stopped ones never reach the list and the Start action in
+  // Workloads.svelte is unreachable. all=true returns every status.
+  test('listWorkloads asks for every workload, not just the running ones', async () => {
+    reply(200, JSON.stringify({ workloads: [{ name: 'slack', package: 'p', status: 'stopped' }] }));
     const result = await new ToolHiveRestClient(sock).listWorkloads();
     expect(recorded[0].method).toBe('GET');
-    expect(recorded[0].url).toBe('/api/v1beta/workloads');
-    expect(result).toEqual([{ name: 'slack', package: 'p', status: 'running' }]);
+    expect(recorded[0].url).toBe('/api/v1beta/workloads?all=true');
+    expect(result).toEqual([{ name: 'slack', package: 'p', status: 'stopped' }]);
   });
 
   test('stopWorkload posts to the stop endpoint', async () => {

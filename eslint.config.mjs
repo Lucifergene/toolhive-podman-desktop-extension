@@ -34,6 +34,9 @@ export default defineConfig([
     '**/coverage/**',
     'packages/backend/media/**',
     'tests/**',
+    // Standalone dev harness: plain .mjs run by node, outside every tsconfig,
+    // so the typed-lint project service cannot resolve it.
+    'e2e/**',
   ]),
   {
     files: ['**/*.{js,mjs,ts,tsx}'],
