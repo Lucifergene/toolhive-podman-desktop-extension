@@ -6,6 +6,7 @@ import Settings from './Settings.svelte';
 const api = vi.hoisted(() => ({
   getServerInfo: vi.fn(),
   startServer: vi.fn(),
+  installThv: vi.fn(),
   getConfiguration: vi.fn(),
   updateConfiguration: vi.fn(),
 }));
@@ -85,5 +86,52 @@ describe('Settings', () => {
     api.getConfiguration.mockResolvedValue({ connectOnly: true });
     render(Settings);
     expect(await screen.findByRole('checkbox', { name: /connect only/i })).toBeChecked();
+  });
+
+  test('settings shows download hint when no binary', async () => {
+    vi.useFakeTimers();
+    try {
+      api.installThv.mockResolvedValue({ started: true });
+      api.getServerInfo
+        .mockResolvedValueOnce({ mode: 'none', noBinary: true, lastError: 'whatever' })
+        .mockResolvedValueOnce({ mode: 'none', noBinary: true, installState: 'downloading' })
+        .mockResolvedValue({ mode: 'none', noBinary: false, installState: 'done' });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Download thv…' }));
+      expect(api.installThv).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(screen.getByTestId('install-state')).toHaveTextContent('Downloading thv');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(screen.getByTestId('install-state')).toHaveTextContent('thv installed');
+      expect(screen.queryByRole('button', { name: 'Download thv…' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Start server' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('hides download hint when binary exists', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'none', noBinary: false, lastError: 'thv binary not found' });
+    render(Settings);
+    await screen.findByRole('button', { name: 'Start server' });
+    expect(screen.queryByRole('button', { name: 'Download thv…' })).not.toBeInTheDocument();
+  });
+
+  test('shows install error on failure', async () => {
+    vi.useFakeTimers();
+    try {
+      api.installThv.mockResolvedValue({ started: true });
+      api.getServerInfo
+        .mockResolvedValueOnce({ mode: 'none', noBinary: true })
+        .mockResolvedValue({ mode: 'none', noBinary: true, installState: 'failed', installError: 'boom' });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Download thv…' }));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(screen.getByRole('alert')).toHaveTextContent('boom');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

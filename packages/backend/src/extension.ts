@@ -3,6 +3,7 @@ import * as extensionApi from '@podman-desktop/api';
 import fs from 'node:fs';
 import { RpcExtension } from '/@shared/src/messages/MessageProxy';
 import { ToolHiveApiImpl } from './api-impl';
+import { ThvInstaller } from './thv-installer';
 import { ServerManager } from './server-manager';
 
 let manager: ServerManager | undefined;
@@ -56,6 +57,7 @@ async function createDashboard(ctx: ExtensionContext, mgr: ServerManager): Promi
     ToolHiveApiImpl,
     new ToolHiveApiImpl({
       manager: mgr,
+      installer: new ThvInstaller({ storageDir: ctx.storagePath }),
       configProvider: {
         get: async section => {
           const cfg = extensionApi.configuration.getConfiguration(section);

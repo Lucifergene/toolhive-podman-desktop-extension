@@ -8,6 +8,7 @@ import {
   type Workload,
 } from '/@shared/src/types';
 import type { ServerManager } from './server-manager';
+import type { InstallPhase } from './thv-installer';
 import type { ToolHiveRestClient } from './toolhive-rest-client';
 
 export interface ToolHiveApiImplOptions {
@@ -17,6 +18,8 @@ export interface ToolHiveApiImplOptions {
     get(section: string): Promise<Record<string, unknown>>;
     update(section: string, values: Record<string, unknown>): Promise<void>;
   };
+  /** Background installer for the thv binary (a ThvInstaller in production). */
+  installer?: { install(onPhase?: (phase: InstallPhase) => void): Promise<string> };
 }
 
 /** MessageProxy flattens Error instances to strings, so reject with the plain serializable envelope. */
@@ -32,7 +35,16 @@ export class ToolHiveApiImpl implements ToolHiveApi {
   private readonly manager: ServerManager;
   private readonly configProvider: ToolHiveApiImplOptions['configProvider'];
 
+  /**
+   * Install state is installer-scoped, not server-scoped, so it lives here (not in ServerManager)
+   * and is merged into getServerInfo().
+   */
+  private installState: ServerInfo['installState'];
+  private installError: string | undefined;
+  private readonly installer: ToolHiveApiImplOptions['installer'];
+
   constructor(options: ToolHiveApiImplOptions) {
+    this.installer = options.installer;
     this.manager = options.manager;
     this.configProvider = options.configProvider;
   }
@@ -109,7 +121,37 @@ export class ToolHiveApiImpl implements ToolHiveApi {
   }
 
   async getServerInfo(): Promise<ServerInfo> {
-    return this.manager.getInfo();
+    const info = this.manager.getInfo();
+    if (!this.installState) return info;
+    const merged: ServerInfo = { ...info, installState: this.installState };
+    if (this.installError) merged.installError = this.installError;
+    if (this.installState === 'done' && info.noBinary) {
+      // The binary now exists at <storageDir>/bin/thv; the manager's cached no-binary failure is stale.
+      merged.noBinary = false;
+      delete merged.lastError;
+      delete merged.reason;
+    }
+    return merged;
+  }
+
+  /** Kick-off only (the RPC proxy times out at 10s); the download runs in the background. */
+  async installThv(): Promise<{ started: true }> {
+    if (this.installState === 'downloading' || this.installState === 'verifying') return { started: true };
+    if (!this.installer) throw new Error('thv installer is not available');
+    this.installState = 'downloading';
+    this.installError = undefined;
+    this.installer
+      .install(phase => {
+        this.installState = phase;
+      })
+      .then(() => {
+        this.installState = 'done';
+      })
+      .catch(err => {
+        this.installState = 'failed';
+        this.installError = err instanceof Error ? err.message : String(err);
+      });
+    return { started: true };
   }
 
   async startServer(): Promise<{ starting: true }> {

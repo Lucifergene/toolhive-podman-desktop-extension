@@ -1,0 +1,115 @@
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmod, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { isVersionBelowFloor } from './server-manager';
+
+const execFileAsync = promisify(execFile);
+
+const RELEASES_URL = 'https://api.github.com/repos/stacklok/toolhive/releases';
+const isWindows = process.platform === 'win32';
+
+export type InstallPhase = 'downloading' | 'verifying';
+
+export interface ThvInstallerOptions {
+  fetchImpl?: typeof fetch;
+  storageDir: string;
+}
+
+interface ReleaseAsset {
+  name: string;
+  browser_download_url: string;
+}
+interface Release {
+  tag_name: string;
+  draft?: boolean;
+  prerelease?: boolean;
+  assets?: ReleaseAsset[];
+}
+
+function osName(): string {
+  return process.platform; // darwin -> darwin, linux -> linux, win32 -> windows
+}
+
+function assetOs(): string {
+  return process.platform === 'win32' ? 'windows' : osName();
+}
+
+function assetArch(): string {
+  return process.arch === 'x64' ? 'amd64' : process.arch;
+}
+
+/** Downloads, verifies and installs the thv binary into `<storageDir>/bin`. */
+export class ThvInstaller {
+  private readonly fetchImpl: typeof fetch;
+  private readonly storageDir: string;
+
+  constructor(options: ThvInstallerOptions) {
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.storageDir = options.storageDir;
+  }
+
+  async install(onPhase?: (phase: InstallPhase) => void): Promise<string> {
+    onPhase?.('downloading');
+    const release = await this.findRelease();
+    const version = release.tag_name.replace(/^v/, '');
+    const ext = isWindows ? 'zip' : 'tar.gz';
+    const archiveName = `toolhive_${version}_${assetOs()}_${assetArch()}.${ext}`;
+    const checksumsName = `toolhive_${version}_checksums.txt`;
+    const archive = release.assets?.find(a => a.name === archiveName);
+    const checksums = release.assets?.find(a => a.name === checksumsName);
+    if (!archive) throw new Error(`release ${release.tag_name} has no asset ${archiveName}`);
+    if (!checksums) throw new Error(`release ${release.tag_name} has no asset ${checksumsName}`);
+
+    const binDir = join(this.storageDir, 'bin');
+    const tmpArchive = join(binDir, '.thv.download.tmp');
+    const tmpExtract = join(binDir, '.thv.extract.tmp');
+    const finalPath = join(binDir, isWindows ? 'thv.exe' : 'thv');
+    await mkdir(binDir, { recursive: true });
+    try {
+      const bytes = await this.getBytes(archive.browser_download_url);
+      onPhase?.('verifying');
+      const sumsText = Buffer.from(await this.getBytes(checksums.browser_download_url)).toString('utf8');
+      const expected = sumsText
+        .split('\n')
+        .map(l => l.trim().split(/\s+/))
+        .find(p => p[1]?.replace(/^\*/, '') === archiveName)?.[0];
+      const actual = createHash('sha256').update(bytes).digest('hex');
+      if (!expected || expected.toLowerCase() !== actual) {
+        throw new Error(
+          `download of ${archive.browser_download_url} failed: expected ${expected ?? '(none listed)'}, got ${actual}`,
+        );
+      }
+      await writeFile(tmpArchive, bytes);
+      await rm(tmpExtract, { recursive: true, force: true });
+      await mkdir(tmpExtract, { recursive: true });
+      await execFileAsync('tar', ['-xf', tmpArchive, '-C', tmpExtract]);
+      const entries = await readdir(tmpExtract);
+      const binary = entries.find(e => e === (isWindows ? 'thv.exe' : 'thv'));
+      if (!binary) throw new Error(`archive ${archiveName} does not contain a thv binary`);
+      await chmod(join(tmpExtract, binary), 0o755);
+      await rename(join(tmpExtract, binary), finalPath);
+      return finalPath;
+    } finally {
+      await rm(tmpArchive, { force: true });
+      await rm(tmpExtract, { recursive: true, force: true });
+    }
+  }
+
+  private async findRelease(): Promise<Release> {
+    const res = await this.fetchImpl(RELEASES_URL, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!res.ok) throw new Error(`failed to list releases: HTTP ${res.status}`);
+    const releases = (await res.json()) as Release[];
+    const eligible = releases.find(r => !r.draft && !r.prerelease && !isVersionBelowFloor(r.tag_name));
+    if (!eligible) throw new Error('no thv release at or above v0.79.0 is available');
+    return eligible;
+  }
+
+  private async getBytes(url: string): Promise<Buffer> {
+    const res = await this.fetchImpl(url);
+    if (!res.ok) throw new Error(`download of ${url} failed: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+}

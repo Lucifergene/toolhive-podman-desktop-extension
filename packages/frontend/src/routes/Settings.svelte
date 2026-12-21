@@ -40,6 +40,24 @@ onMount(() => {
 
 let destroyed = false;
 let starting = $state(false);
+let installing = $state(false);
+
+async function download(): Promise<void> {
+  installing = true;
+  try {
+    await toolhiveClient.installThv();
+    while (!destroyed) {
+      await new Promise(r => setTimeout(r, POLL_MS));
+      if (destroyed) break;
+      info = await toolhiveClient.getServerInfo();
+      if (info.installState !== 'downloading' && info.installState !== 'verifying') break;
+    }
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  } finally {
+    installing = false;
+  }
+}
 
 async function onToggle(event: Event): Promise<void> {
   const next = (event.currentTarget as HTMLInputElement).checked;
@@ -98,6 +116,20 @@ async function start(): Promise<void> {
         </dd>
       {/if}
     </dl>
+    {#if info.installState}
+      <div data-testid="install-state">
+        {#if info.installState === 'downloading'}Downloading thv…{/if}
+        {#if info.installState === 'verifying'}Verifying thv…{/if}
+        {#if info.installState === 'done'}thv installed.{/if}
+        {#if info.installState === 'failed'}<span role="alert" class="text-red-500"
+            >Install failed: {info.installError}</span
+          >{/if}
+      </div>
+    {/if}
+    {#if info.noBinary && info.installState !== 'done'}
+      <button class="rounded bg-purple-600 px-3 py-1 text-white" onclick={download} disabled={installing}
+        >Download thv…</button>
+    {/if}
     {#if info.mode === 'none'}
       <button class="rounded bg-purple-600 px-3 py-1 text-white" onclick={start} disabled={starting}
         >{starting ? 'Starting…' : 'Start server'}</button>

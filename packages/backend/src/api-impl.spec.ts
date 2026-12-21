@@ -104,4 +104,46 @@ describe('ToolHiveApiImpl', () => {
     expect(await api.startServer()).toEqual({ starting: true });
     await new Promise(r => setTimeout(r, 0));
   });
+
+  test('api-impl installThv kicks off and returns fast', async () => {
+    const manager = { getClient: () => undefined, getInfo: () => ({ mode: 'none', noBinary: true }) } as any;
+    const install = vi.fn(() => new Promise<string>(() => {}));
+    const api = new ToolHiveApiImpl({ manager, installer: { install } });
+    expect(await api.installThv()).toEqual({ started: true });
+    expect(install).toHaveBeenCalledTimes(1);
+    expect((await api.getServerInfo()).installState).toBe('downloading');
+    await api.installThv(); // already running: no second install
+    expect(install).toHaveBeenCalledTimes(1);
+  });
+
+  test('installState transitions surface via getServerInfo', async () => {
+    const manager = { getClient: () => undefined, getInfo: () => ({ mode: 'none', noBinary: true }) } as any;
+    let phase!: (p: 'downloading' | 'verifying') => void;
+    let finish!: () => void;
+    let fail!: (e: Error) => void;
+    const install = vi.fn(
+      (onPhase?: (p: 'downloading' | 'verifying') => void) =>
+        new Promise<string>((res, rej) => {
+          phase = onPhase!;
+          finish = () => res('/p/thv');
+          fail = rej;
+        }),
+    );
+    const api = new ToolHiveApiImpl({ manager, installer: { install } });
+    expect((await api.getServerInfo()).installState).toBeUndefined();
+    await api.installThv();
+    phase('verifying');
+    expect((await api.getServerInfo()).installState).toBe('verifying');
+    finish();
+    await new Promise(r => setTimeout(r, 0));
+    const done = await api.getServerInfo();
+    expect(done.installState).toBe('done');
+    expect(done.noBinary).toBe(false);
+
+    await api.installThv();
+    fail(new Error('boom'));
+    await new Promise(r => setTimeout(r, 0));
+    const failed = await api.getServerInfo();
+    expect(failed).toMatchObject({ installState: 'failed', installError: 'boom', noBinary: true });
+  });
 });
