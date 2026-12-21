@@ -125,6 +125,46 @@ describe('Registry', () => {
     expect(api.searchRegistry).toHaveBeenCalledTimes(2);
   });
 
+  test('applies the latest query after a pending search debounce overlaps refresh', async () => {
+    const refreshedEntries = [
+      { name: 'io.example/fresh', title: 'Fresh result' },
+      { name: 'io.example/other', title: 'Other refreshed server' },
+    ];
+    let refreshFinished = false;
+    api.listRegistry
+      .mockResolvedValueOnce([{ name: 'io.example/old', title: 'Old result' }])
+      .mockResolvedValueOnce(refreshedEntries);
+    api.searchRegistry.mockImplementation(async () =>
+      refreshFinished ? [refreshedEntries[0]] : [{ name: 'io.example/old', title: 'Stale search result' }],
+    );
+    let finishRefresh!: () => void;
+    api.refreshRegistry.mockReturnValueOnce(
+      new Promise<void>(resolve => {
+        finishRefresh = () => {
+          refreshFinished = true;
+          resolve();
+        };
+      }),
+    );
+    render(Registry);
+    await vi.advanceTimersByTimeAsync(0);
+    await fireEvent.input(screen.getByLabelText('Search registry'), { target: { value: 'fresh' } });
+    const refresh = screen.getByRole('button', { name: 'Refresh registry' });
+    await fireEvent.click(refresh);
+
+    await vi.advanceTimersByTimeAsync(300);
+    expect(api.searchRegistry).not.toHaveBeenCalled();
+    expect(refresh).toBeDisabled();
+
+    finishRefresh();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(api.searchRegistry).toHaveBeenCalledExactlyOnceWith('fresh');
+    expect(screen.getByText('1 result (2 total in ToolHive registry)')).toBeInTheDocument();
+    expect(screen.getByText('Fresh result')).toBeInTheDocument();
+    expect(screen.queryByText('Stale search result')).not.toBeInTheDocument();
+  });
+
   test('refresh failure keeps the last good results and shows an actionable error', async () => {
     api.refreshRegistry.mockRejectedValueOnce(new Error('registry unavailable'));
     render(Registry);

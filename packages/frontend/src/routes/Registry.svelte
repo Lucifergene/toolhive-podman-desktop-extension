@@ -51,6 +51,8 @@ async function load(q: string): Promise<void> {
 
 async function refresh(): Promise<void> {
   if (refreshing) return;
+  clearTimeout(timer);
+  timer = undefined;
   const mine = ++seq;
   const totalRequest = ++totalSeq;
   const activeQuery = query.trim();
@@ -107,6 +109,7 @@ onDestroy(() => clearTimeout(timer));
     class="rounded border px-2 py-1 text-black"
     placeholder="Search registry"
     aria-label="Search registry"
+    disabled={refreshing}
     bind:value={query}
     oninput={onInput} />
   {#if error}
