@@ -1,1 +1,85 @@
-<div class="p-4">Settings</div>
+<script lang="ts">
+import { onMount } from 'svelte';
+import type { ServerInfo } from '/@shared/src/types';
+import { toolhiveClient } from '../api/client';
+
+const MODE_CLASSES: Record<string, string> = {
+  discovered: 'bg-green-600 text-white',
+  spawned: 'bg-blue-600 text-white',
+  none: 'bg-gray-500 text-white',
+};
+
+let info = $state<ServerInfo | undefined>();
+let connectOnly = $state(false);
+let error = $state<string | undefined>();
+
+onMount(async () => {
+  try {
+    info = await toolhiveClient.getServerInfo();
+    const cfg = await toolhiveClient.getConfiguration('toolhive');
+    connectOnly = !!cfg?.connectOnly;
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+});
+
+async function onToggle(event: Event): Promise<void> {
+  const next = (event.currentTarget as HTMLInputElement).checked;
+  const prev = connectOnly;
+  connectOnly = next;
+  try {
+    await toolhiveClient.updateConfiguration('toolhive', { connectOnly: next });
+    error = undefined;
+  } catch (e) {
+    connectOnly = prev;
+    error = e instanceof Error ? e.message : String(e);
+  }
+}
+
+async function start(): Promise<void> {
+  try {
+    await toolhiveClient.startServer();
+    info = await toolhiveClient.getServerInfo();
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+}
+</script>
+
+<div class="p-4 space-y-4">
+  <h1 class="text-xl font-semibold">Settings</h1>
+  {#if error}<div role="alert" class="text-red-500">{error}</div>{/if}
+  {#if info}
+    <dl class="grid grid-cols-[10rem_1fr] gap-2">
+      <dt>Server mode</dt>
+      <dd>
+        <span
+          data-testid="mode-badge"
+          data-variant={info.mode}
+          class="inline-block rounded px-2 py-0.5 text-xs font-semibold {MODE_CLASSES[info.mode] ?? MODE_CLASSES.none}"
+          >{info.mode}</span>
+      </dd>
+      {#if info.socketPath}
+        <dt>Socket path</dt>
+        <dd>{info.socketPath}</dd>
+      {/if}
+      {#if info.thvVersion}
+        <dt>thv version</dt>
+        <dd>
+          <span>{info.thvVersion}</span>
+          {#if info.versionBelowFloor}<span class="ml-2 text-amber-500">⚠ below v0.79.0</span>{/if}
+        </dd>
+      {/if}
+    </dl>
+    {#if info.mode === 'none'}
+      <button class="rounded bg-purple-600 px-3 py-1 text-white" onclick={start}>Start server</button>
+    {/if}
+  {/if}
+  <div>
+    <label class="flex items-center gap-2">
+      <input type="checkbox" checked={connectOnly} onchange={onToggle} />
+      <span>Connect only (never spawn thv)</span>
+    </label>
+    <p class="text-sm text-gray-400">Takes effect after reloading the extension / restarting Podman Desktop</p>
+  </div>
+</div>

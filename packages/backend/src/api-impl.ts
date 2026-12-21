@@ -12,10 +12,10 @@ import type { ToolHiveRestClient } from './toolhive-rest-client';
 
 export interface ToolHiveApiImplOptions {
   manager: ServerManager;
-  /** Wired to extensionApi.configuration in Task 12; absent => empty section / no-op update. */
+  /** Wired to extensionApi.configuration in extension.ts; absent => empty section / no-op update. */
   configProvider?: {
-    get(): Promise<Record<string, unknown>>;
-    update(values: Record<string, unknown>): Promise<void>;
+    get(section: string): Promise<Record<string, unknown>>;
+    update(section: string, values: Record<string, unknown>): Promise<void>;
   };
 }
 
@@ -121,11 +121,11 @@ export class ToolHiveApiImpl implements ToolHiveApi {
     return { starting: true };
   }
 
-  async getConfiguration(): Promise<Record<string, unknown>> {
-    return this.configProvider ? this.configProvider.get() : {};
+  async getConfiguration(section: string): Promise<Record<string, unknown>> {
+    return this.configProvider ? this.configProvider.get(section) : {};
   }
 
-  async updateConfiguration(values: Record<string, unknown>): Promise<void> {
-    await this.configProvider?.update(values);
+  async updateConfiguration(section: string, values: Record<string, unknown>): Promise<void> {
+    await this.configProvider?.update(section, values);
   }
 }

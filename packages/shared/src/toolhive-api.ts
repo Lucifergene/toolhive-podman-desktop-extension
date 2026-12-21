@@ -23,4 +23,6 @@ export interface ToolHiveApi {
   getServerInfo(): Promise<ServerInfo>;
   /** Resolves immediately; the frontend polls getServerInfo for the outcome. */
   startServer(): Promise<{ starting: true }>;
+  getConfiguration(section: string): Promise<Record<string, unknown>>;
+  updateConfiguration(section: string, values: Record<string, unknown>): Promise<void>;
 }

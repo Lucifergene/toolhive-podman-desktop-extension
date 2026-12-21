@@ -1,0 +1,60 @@
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import Settings from './Settings.svelte';
+
+const api = vi.hoisted(() => ({
+  getServerInfo: vi.fn(),
+  startServer: vi.fn(),
+  getConfiguration: vi.fn(),
+  updateConfiguration: vi.fn(),
+}));
+vi.mock('../api/client', () => ({
+  toolhiveClient: api,
+  saveRouterState: vi.fn(),
+  getRouterState: () => ({ url: '/' }),
+}));
+
+beforeEach(() => {
+  Object.values(api).forEach(m => m.mockReset());
+  api.getConfiguration.mockResolvedValue({ connectOnly: false });
+  api.updateConfiguration.mockResolvedValue(undefined);
+  api.startServer.mockResolvedValue({ starting: true });
+});
+afterEach(cleanup);
+
+describe('Settings', () => {
+  test('renders discovered server info', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', socketPath: '/run/thv.sock', thvVersion: 'v0.80.1' });
+    render(Settings);
+    expect(await screen.findByText('/run/thv.sock')).toBeInTheDocument();
+    expect(screen.getByTestId('mode-badge')).toHaveTextContent('discovered');
+    expect(screen.getByText('v0.80.1')).toBeInTheDocument();
+    expect(screen.queryByText(/below v0\.79\.0/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start server' })).not.toBeInTheDocument();
+  });
+
+  test('renders version warning when versionBelowFloor is true', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'spawned', thvVersion: 'v0.70.0', versionBelowFloor: true });
+    render(Settings);
+    expect(await screen.findByText('⚠ below v0.79.0')).toBeInTheDocument();
+  });
+
+  test('toggle updates configuration via api', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+    render(Settings);
+    const box = await screen.findByRole('checkbox', { name: /connect only/i });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText('Takes effect after reloading the extension / restarting Podman Desktop')).toBeInTheDocument();
+    await fireEvent.click(box);
+    expect(api.updateConfiguration).toHaveBeenCalledWith('toolhive', { connectOnly: true });
+  });
+
+  test('shows start button when no server', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'none' });
+    render(Settings);
+    const btn = await screen.findByRole('button', { name: 'Start server' });
+    await fireEvent.click(btn);
+    expect(api.startServer).toHaveBeenCalled();
+  });
+});
