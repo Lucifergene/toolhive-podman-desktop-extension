@@ -75,8 +75,8 @@ export class ToolHiveApiError extends Error {
   constructor(
     public status: number,
     public body: string,
-    public method: string = '',
-    public path: string = '',
+    public method: string,
+    public path: string,
   ) {
     super(`${method} ${path} failed: ${status} ${body.slice(0, BODY_SNIPPET_MAX)}`);
     this.name = 'ToolHiveApiError';
@@ -131,12 +131,14 @@ export class ToolHiveDeleteTimeoutError extends Error {
 export const CONTRACTS = {
   /**
    * Candidate locations of the `server.json` that `thv serve` writes (pid, socket/url, nonce).
-   * Provenance: verified live 2026-12-16 on thv v0.79.1 and 2026-12-21 on thv v0.80.0 (macOS).
+   * Provenance: the macOS path is verified live 2026-12-16 on thv v0.79.1 and 2026-12-21 on v0.80.0.
+   * The Linux and Windows paths are UNVERIFIED guesses (not tested on those platforms).
+   * Entries are unexpanded strings (`~`, `%LOCALAPPDATA%`): callers must expand them at use sites.
    */
   serverJsonCandidatePaths: [
-    '~/Library/Application Support/toolhive/server/server.json',
-    '~/.local/share/toolhive/server/server.json',
-    '%LOCALAPPDATA%/toolhive/server/server.json',
+    '~/Library/Application Support/toolhive/server/server.json', // verified (macOS)
+    '~/.local/share/toolhive/server/server.json', // UNVERIFIED (Linux)
+    '%LOCALAPPDATA%/toolhive/server/server.json', // UNVERIFIED (Windows)
   ],
   /**
    * Header carrying the server nonce on every request.
