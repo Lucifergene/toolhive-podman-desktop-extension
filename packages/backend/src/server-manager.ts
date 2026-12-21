@@ -232,7 +232,7 @@ export class ServerManager {
     return { mode: 'none', reason, lastError };
   }
 
-  /** Kills only a server this extension owns (spawned, or reclaimed from its own storage socket). */
+  /** Kills only a server this extension owns (spawned, or reclaimed from its own socket path). */
   async shutdown(): Promise<void> {
     // A deactivate during activation's spawn window must wait for it, or the child outlives PD unowned.
     if (this.inFlight) await this.inFlight.catch(() => undefined);
