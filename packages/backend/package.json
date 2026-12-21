@@ -33,6 +33,12 @@
     "semver": "^7.6.3"
   },
   "contributes": {
+    "commands": [
+      {
+        "command": "toolhive.openDashboard",
+        "title": "Open ToolHive Dashboard"
+      }
+    ],
     "configuration": {
       "title": "ToolHive",
       "properties": {

@@ -1,24 +1,14 @@
-import type { ExtensionContext } from '@podman-desktop/api';
+import type { ExtensionContext, WebviewPanel } from '@podman-desktop/api';
 import * as extensionApi from '@podman-desktop/api';
 import fs from 'node:fs';
 import { RpcExtension } from '/@shared/src/messages/MessageProxy';
-import { HelloWorldApiImpl } from './api-impl';
+import { ToolHiveApiImpl } from './api-impl';
+import { ServerManager } from './server-manager';
 
-/**
- * Below is the "typical" extension.ts file that is used to activate and deactrivate the extension.
- * this file as well as package.json are the two main files that are required to develop a Podman Desktop extension.
- */
+let manager: ServerManager | undefined;
 
-// Initialize the activation of the extension.
-export async function activate(extensionContext: ExtensionContext): Promise<void> {
-  console.log('starting hello world extension');
-
-  // A web view panel is created to display the index
-  // we use the 'media' folder that contains the bread-and-butter of the webview.
-  // it is assumed that index.html is the main file that is being displayed and all other files have already been generated.
-  //
-  // The 'index.html' and all other files are built with the `yarn build` command within packages/frontend which can also be ran with the
-  // `yarn build` command in the main directory, which will also build the backend and shared packages.
+async function createDashboard(ctx: ExtensionContext, mgr: ServerManager): Promise<WebviewPanel> {
+  const extensionContext = ctx;
   const panel = extensionApi.window.createWebviewPanel('toolhive', 'ToolHive', {
     localResourceRoots: [extensionApi.Uri.joinPath(extensionContext.extensionUri, 'media')],
   });
@@ -61,12 +51,45 @@ export async function activate(extensionContext: ExtensionContext): Promise<void
   // Update the webview panel with the new index.html file with corrected links.
   panel.webview.html = indexHtml;
 
-  // We now register the 'api' for the webview to communicate to the backend
   const rpcExtension = new RpcExtension(panel.webview);
-  const helloWorldApi = new HelloWorldApiImpl(extensionContext);
-  rpcExtension.registerInstance<HelloWorldApiImpl>(HelloWorldApiImpl, helloWorldApi);
+  rpcExtension.registerInstance<ToolHiveApiImpl>(ToolHiveApiImpl, new ToolHiveApiImpl({ manager: mgr }));
+  return panel;
+}
+
+export async function activate(ctx: ExtensionContext): Promise<void> {
+  const connectOnly = !!extensionApi.configuration.getConfiguration('toolhive').get<boolean>('connectOnly');
+  const mgr = new ServerManager({ storageDir: ctx.storagePath, connectOnly });
+  manager = mgr;
+
+  // Panel first: never gated on server availability.
+  const panel = await createDashboard(ctx, mgr);
+  ctx.subscriptions.push(
+    extensionApi.commands.registerCommand('toolhive.openDashboard', () => {
+      panel.reveal();
+    }),
+  );
+
+  mgr
+    .ensureServer()
+    .then(info => {
+      if (info.lastError) {
+        void extensionApi.window.showNotification({
+          title: 'ToolHive',
+          body: `ToolHive server unavailable: ${info.lastError}`,
+          type: 'error',
+        });
+      }
+    })
+    .catch((err: unknown) => {
+      void extensionApi.window.showNotification({
+        title: 'ToolHive',
+        body: `ToolHive server unavailable: ${err instanceof Error ? err.message : String(err)}`,
+        type: 'error',
+      });
+    });
 }
 
 export async function deactivate(): Promise<void> {
-  console.log('stopping hello world extension');
+  await manager?.shutdown();
+  manager = undefined;
 }
