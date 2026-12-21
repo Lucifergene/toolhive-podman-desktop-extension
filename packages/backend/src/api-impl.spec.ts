@@ -5,7 +5,11 @@ import { ToolHiveApiImpl } from './api-impl';
 import { getToolHiveCapabilities } from './create-workload';
 import { REQUEST_TIMEOUT_MS } from './toolhive-rest-client';
 
-function setup(clientOverrides: Record<string, unknown> | null = {}, managerOverrides: Record<string, unknown> = {}) {
+function setup(
+  clientOverrides: Record<string, unknown> | null = {},
+  managerOverrides: Record<string, unknown> = {},
+  pickHostPath?: () => Promise<string | undefined>,
+) {
   const client = clientOverrides
     ? {
         listWorkloads: vi.fn(),
@@ -23,10 +27,120 @@ function setup(clientOverrides: Record<string, unknown> | null = {}, managerOver
     ensureServer: vi.fn().mockResolvedValue({ mode: 'spawned' }),
     ...managerOverrides,
   };
-  return { client: client as any, manager: manager as any, api: new ToolHiveApiImpl({ manager: manager as any }) };
+  return {
+    client: client as any,
+    manager: manager as any,
+    api: new ToolHiveApiImpl({ manager: manager as any, pickHostPath } as any),
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
 }
 
 describe('ToolHiveApiImpl', () => {
+  test('volume path selection starts without waiting and remains pending beyond the RPC timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const picker = deferred<string | undefined>();
+      const pickHostPath = vi.fn(() => picker.promise);
+      const { api } = setup({}, {}, pickHostPath);
+
+      const { operationId } = await api.beginVolumePathSelection();
+      expect(operationId).toEqual(expect.any(String));
+      expect(pickHostPath).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
+      expect(await api.getVolumePathSelection(operationId)).toEqual({ state: 'pending' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('volume path selection returns a chosen path exactly once', async () => {
+    const picker = deferred<string | undefined>();
+    const { api } = setup({}, {}, () => picker.promise);
+    const { operationId } = await api.beginVolumePathSelection();
+
+    picker.resolve('/Users/test/data');
+    await vi.waitFor(async () =>
+      expect(await api.getVolumePathSelection(operationId)).toEqual({
+        state: 'selected',
+        path: '/Users/test/data',
+      }),
+    );
+
+    expect(await api.getVolumePathSelection(operationId)).toEqual({ state: 'expired' });
+  });
+
+  test('native picker cancellation returns a cancelled result', async () => {
+    const { api } = setup({}, {}, async () => undefined);
+    const { operationId } = await api.beginVolumePathSelection();
+
+    await vi.waitFor(async () => expect(await api.getVolumePathSelection(operationId)).toEqual({ state: 'cancelled' }));
+  });
+
+  test('native picker failures become cancelled without exposing dialog errors', async () => {
+    const picker = deferred<string | undefined>();
+    const { api } = setup({}, {}, () => picker.promise);
+    const { operationId } = await api.beginVolumePathSelection();
+    picker.reject(new Error('native dialog failed with private path /Users/test/secret'));
+
+    await vi.waitFor(async () => expect(await api.getVolumePathSelection(operationId)).toEqual({ state: 'cancelled' }));
+  });
+
+  test('bounds the number of retained volume picker operations', async () => {
+    const { api } = setup({}, {}, () => new Promise<string | undefined>(() => {}));
+    for (let i = 0; i < 100; i++) await api.beginVolumePathSelection();
+
+    await expect(api.beginVolumePathSelection()).rejects.toMatchObject({
+      message: expect.stringContaining('too many volume path selections'),
+    });
+  });
+
+  test('abandoning a pending picker discards its late path', async () => {
+    const picker = deferred<string | undefined>();
+    const nextPicker = deferred<string | undefined>();
+    const pickHostPath = vi.fn().mockReturnValueOnce(picker.promise).mockReturnValueOnce(nextPicker.promise);
+    const { api } = setup({}, {}, pickHostPath);
+    const { operationId } = await api.beginVolumePathSelection();
+
+    await api.abandonVolumePathSelection(operationId);
+    expect(await api.getVolumePathSelection(operationId)).toEqual({ state: 'cancelled' });
+
+    picker.resolve('/Users/test/abandoned');
+    await vi.waitFor(async () => expect(await api.getVolumePathSelection(operationId)).toEqual({ state: 'cancelled' }));
+
+    const { operationId: nextOperationId } = await api.beginVolumePathSelection();
+    nextPicker.resolve('/Users/test/later-form');
+    await vi.waitFor(async () =>
+      expect(await api.getVolumePathSelection(nextOperationId)).toEqual({
+        state: 'selected',
+        path: '/Users/test/later-form',
+      }),
+    );
+  });
+
+  test('expired picker operation IDs remain expired and never expose a stale path', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api } = setup({}, {}, async () => '/Users/test/stale');
+      const { operationId } = await api.beginVolumePathSelection();
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+
+      expect(await api.getVolumePathSelection(operationId)).toEqual({ state: 'expired' });
+      expect(await api.getVolumePathSelection(operationId)).toEqual({ state: 'expired' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('api-impl lists workloads through the client', async () => {
     const w = [
       { name: 'a', package: 'p', status: 'running' },

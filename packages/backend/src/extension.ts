@@ -58,6 +58,10 @@ async function createDashboard(ctx: ExtensionContext, mgr: ServerManager): Promi
     new ToolHiveApiImpl({
       manager: mgr,
       installer: new ThvInstaller({ storageDir: ctx.storagePath }),
+      pickHostPath: async () => {
+        const selected = await extensionApi.window.showOpenDialog({ selectors: ['openFile', 'openDirectory'] });
+        return selected?.[0]?.fsPath;
+      },
       configProvider: {
         get: async section => {
           const cfg = extensionApi.configuration.getConfiguration(section);

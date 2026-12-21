@@ -1,4 +1,11 @@
-import type { CreateWorkloadRequest, LogsPayload, RegistryServer, ServerInfo, Workload } from './types';
+import type {
+  CreateWorkloadRequest,
+  LogsPayload,
+  RegistryServer,
+  ServerInfo,
+  VolumePathSelectionResult,
+  Workload,
+} from './types';
 
 /**
  * RPC contract between webview and backend. Every method must return well inside the
@@ -29,6 +36,12 @@ export interface ToolHiveApi {
   createWorkload(request: CreateWorkloadRequest): Promise<{ name: string }>;
   /** Clears a failed create entry from getServerInfo().creates. */
   dismissCreate(name: string): Promise<void>;
+  /** Starts native host path selection without holding the RPC open while the user chooses. */
+  beginVolumePathSelection(): Promise<{ operationId: string }>;
+  /** Polls a native path selection; a selected path is consumed exactly once. */
+  getVolumePathSelection(operationId: string): Promise<VolumePathSelectionResult>;
+  /** Discards a pending or completed native path selection. */
+  abandonVolumePathSelection(operationId: string): Promise<void>;
   getServerInfo(): Promise<ServerInfo>;
   /** Resolves immediately; the frontend polls getServerInfo for the outcome. */
   startServer(): Promise<{ starting: true }>;

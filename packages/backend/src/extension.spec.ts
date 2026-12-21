@@ -9,10 +9,16 @@ const hoisted = vi.hoisted(() => ({
   ensureServer: vi.fn(),
   shutdown: vi.fn(),
   managerOpts: [] as unknown[],
+  apiOpts: [] as { pickHostPath: () => Promise<string | undefined> }[],
+  showOpenDialog: vi.fn(),
 }));
 
 vi.mock('@podman-desktop/api', () => ({
-  window: { createWebviewPanel: hoisted.createWebviewPanel, showNotification: hoisted.showNotification },
+  window: {
+    createWebviewPanel: hoisted.createWebviewPanel,
+    showNotification: hoisted.showNotification,
+    showOpenDialog: hoisted.showOpenDialog,
+  },
   commands: { registerCommand: hoisted.registerCommand },
   configuration: { getConfiguration: () => ({ get: () => true }) },
   Uri: { joinPath: (_b: unknown, ...p: string[]) => ({ fsPath: '/ext/' + p.join('/'), toString: () => p.join('/') }) },
@@ -25,7 +31,13 @@ vi.mock('/@shared/src/messages/MessageProxy', () => ({
     registerInstance = hoisted.registerInstance;
   },
 }));
-vi.mock('./api-impl', () => ({ ToolHiveApiImpl: class {} }));
+vi.mock('./api-impl', () => ({
+  ToolHiveApiImpl: class {
+    constructor(opts: { pickHostPath: () => Promise<string | undefined> }) {
+      hoisted.apiOpts.push(opts);
+    }
+  },
+}));
 vi.mock('./server-manager', () => ({
   ServerManager: class {
     constructor(opts: unknown) {
@@ -43,9 +55,11 @@ const ctx = { extensionUri: {}, storagePath: '/store', subscriptions: [] as unkn
 beforeEach(() => {
   vi.clearAllMocks();
   hoisted.managerOpts.length = 0;
+  hoisted.apiOpts.length = 0;
   hoisted.panel.webview.html = '';
   hoisted.createWebviewPanel.mockReturnValue(hoisted.panel);
   hoisted.ensureServer.mockResolvedValue({ mode: 'none' });
+  hoisted.showOpenDialog.mockResolvedValue(undefined);
 });
 
 describe('extension', () => {
@@ -56,6 +70,23 @@ describe('extension', () => {
     expect(hoisted.registerInstance).toHaveBeenCalledTimes(1);
     expect(hoisted.managerOpts[0]).toMatchObject({ storageDir: '/store', connectOnly: true });
     expect(hoisted.registerCommand).toHaveBeenCalledWith('toolhive.openDashboard', expect.any(Function));
+  });
+
+  test('injects a native host path picker that returns the selected Uri fsPath', async () => {
+    hoisted.showOpenDialog.mockResolvedValue([{ fsPath: '/Users/test/data' }]);
+    await activate(ctx as never);
+
+    const { pickHostPath } = hoisted.apiOpts[0];
+    await expect(pickHostPath()).resolves.toBe('/Users/test/data');
+    expect(hoisted.showOpenDialog).toHaveBeenCalledExactlyOnceWith({ selectors: ['openFile', 'openDirectory'] });
+  });
+
+  test('native host path picker returns undefined when the user cancels', async () => {
+    hoisted.showOpenDialog.mockResolvedValue(undefined);
+    await activate(ctx as never);
+
+    const { pickHostPath } = hoisted.apiOpts[0];
+    await expect(pickHostPath()).resolves.toBeUndefined();
   });
 
   test('activate creates panel before awaiting server', async () => {
