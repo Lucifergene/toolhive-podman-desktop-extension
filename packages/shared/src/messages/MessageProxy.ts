@@ -20,7 +20,7 @@ export interface IMessageRequest extends IMessage {
 
 export interface IMessageResponse extends IMessageRequest {
   status: 'error' | 'success';
-  error?: string;
+  error?: string | object;
   body: unknown;
 }
 
@@ -69,9 +69,12 @@ export class RpcExtension {
           status: 'success',
         } as IMessageResponse);
       } catch (err: unknown) {
-        let errorMessage: string;
+        let errorMessage: string | object;
         // Depending on the object throw we try to extract the error message
-        if (err instanceof Error) {
+        if (err && typeof err === 'object' && !(err instanceof Error)) {
+          // Plain serializable objects (e.g. ToolHive error envelopes) cross the bridge intact.
+          errorMessage = err;
+        } else if (err instanceof Error) {
           errorMessage = err.message;
         } else if (typeof err === 'string') {
           errorMessage = err;

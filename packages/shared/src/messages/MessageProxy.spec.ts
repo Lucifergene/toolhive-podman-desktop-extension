@@ -92,3 +92,19 @@ test('Test raising exception', async () => {
 
   await expect(rpcBrowser.invoke('raiseError')).rejects.toThrow('big error');
 });
+
+test('error envelope round-trips through the real MessageProxy', async () => {
+  const { ToolHiveConnectionError } = await import('../types');
+  const rpcExtension = new RpcExtension(webview);
+  const rpcBrowser = new RpcBrowser(window, api);
+
+  rpcExtension.register('conn', () =>
+    Promise.reject(new ToolHiveConnectionError('/tmp/s.sock', 'GET', '/x', 'ECONNREFUSED').toJSON()),
+  );
+
+  await expect(rpcBrowser.invoke('conn')).rejects.toMatchObject({
+    name: 'ToolHiveConnectionError',
+    message: expect.stringContaining('ECONNREFUSED'),
+    socketPath: '/tmp/s.sock',
+  });
+});
