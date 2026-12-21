@@ -1,0 +1,21 @@
+<script lang="ts">
+let { logs }: { logs: string } = $props();
+let pre: HTMLPreElement | undefined = $state();
+
+// Auto-scroll to bottom whenever the logs change.
+$effect(() => {
+  void logs;
+  if (pre) pre.scrollTop = pre.scrollHeight;
+});
+</script>
+
+{#if logs.trim() === ''}
+  <div class="p-4 text-sm opacity-70" data-testid="no-logs">No logs yet</div>
+{:else}
+  <pre
+    bind:this={pre}
+    role="region"
+    tabindex="0"
+    aria-label="Log output"
+    class="max-h-[60vh] overflow-auto rounded border p-3 text-xs whitespace-pre-wrap">{logs}</pre>
+{/if}
