@@ -12,6 +12,7 @@ $effect(() => {
 {#if logs.trim() === ''}
   <div class="p-4 text-sm opacity-70" data-testid="no-logs">No logs yet</div>
 {:else}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <pre
     bind:this={pre}
     role="region"
