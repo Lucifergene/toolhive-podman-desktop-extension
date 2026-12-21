@@ -1,7 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { router } from 'tinro';
 import Registry from './Registry.svelte';
 
 const api = vi.hoisted(() => ({ listRegistry: vi.fn(), searchRegistry: vi.fn() }));
@@ -25,12 +24,12 @@ afterEach(() => {
 });
 
 describe('Registry', () => {
-  test('lists entries and Run navigates with sanitized name', async () => {
-    const goto = vi.spyOn(router, 'goto').mockImplementation(() => {});
-    render(Registry);
+  test('Run sends the image and sanitized name to the shared form callback', async () => {
+    const onAddServer = vi.fn();
+    render(Registry, { onAddServer });
     await vi.advanceTimersByTimeAsync(0);
     await fireEvent.click(screen.getByRole('button', { name: 'Run Time' }));
-    expect(goto).toHaveBeenCalledWith('/run?image=ghcr.io%2Fx%2Ftime%3A1&name=time');
+    expect(onAddServer).toHaveBeenCalledWith({ image: 'ghcr.io/x/time:1', name: 'time' });
   });
 
   test('debounces search and shows no-match copy', async () => {

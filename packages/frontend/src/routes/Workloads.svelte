@@ -9,6 +9,9 @@ import StatusBadge from '../lib/StatusBadge.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import { dismissVersionWarning, isVersionWarningDismissed } from '../lib/session';
 
+let { onAddServer = () => undefined }: { onAddServer?: (prefill?: { image?: string; name?: string }) => void } =
+  $props();
+
 const POLL_MS = 2000;
 const DELETE_POLL_MS = 2000;
 const DELETE_MAX_MS = 30_000;
@@ -275,7 +278,14 @@ async function dismissCreate(name: string) {
     </div>
   {/if}
 
-  <h1 class="text-2xl font-semibold outline-none" use:focusHeading>Workloads</h1>
+  <div class="flex items-center justify-between gap-3">
+    <h1 class="text-2xl font-semibold outline-none" use:focusHeading>Workloads</h1>
+    <button
+      type="button"
+      class="rounded border border-[var(--pd-border)] px-3 py-2"
+      disabled={noServer || recovering}
+      onclick={() => onAddServer()}>Enter image manually</button>
+  </div>
 
   {#each failedCreates as c (c.name)}
     <div

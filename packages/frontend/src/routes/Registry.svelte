@@ -1,12 +1,14 @@
 <script lang="ts">
 import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
-import { router } from 'tinro';
 import { toolhiveClient } from '../api/client';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import type { RegistryServer } from '/@shared/src/types';
 
 const DEBOUNCE_MS = 300;
+
+let { onAddServer = () => undefined }: { onAddServer?: (prefill?: { image?: string; name?: string }) => void } =
+  $props();
 
 let servers = $state<RegistryServer[]>([]);
 let query = $state('');
@@ -51,8 +53,7 @@ function onInput(): void {
 
 function run(s: RegistryServer): void {
   if (!s.image) return;
-  const image = s.image;
-  router.goto(`/run?image=${encodeURIComponent(image)}&name=${encodeURIComponent(workloadName(s.name))}`);
+  onAddServer({ image: s.image, name: workloadName(s.name) });
 }
 
 onMount(() => {
@@ -62,7 +63,11 @@ onDestroy(() => clearTimeout(timer));
 </script>
 
 <div class="flex flex-col gap-3 p-4">
-  <h1 class="text-xl font-semibold outline-none" use:focusHeading>Registry</h1>
+  <div class="flex items-center justify-between gap-3">
+    <h1 class="text-xl font-semibold outline-none" use:focusHeading>Registry</h1>
+    <button type="button" class="rounded border border-[var(--pd-border)] px-3 py-2" onclick={() => onAddServer()}
+      >Enter image manually</button>
+  </div>
   <input
     type="search"
     class="rounded border px-2 py-1 text-black"
