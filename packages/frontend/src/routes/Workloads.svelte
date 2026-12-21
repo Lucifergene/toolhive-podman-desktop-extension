@@ -1,0 +1,317 @@
+<script lang="ts">
+import { onDestroy, onMount } from 'svelte';
+import { router } from 'tinro';
+import type { ServerInfo, Workload } from '/@shared/src/types';
+import { ToolHiveDeleteTimeoutError } from '/@shared/src/types';
+import { toolhiveClient } from '../api/client';
+import StatusBadge from '../lib/StatusBadge.svelte';
+import ErrorBanner from '../lib/ErrorBanner.svelte';
+import { dismissVersionWarning, isVersionWarningDismissed } from '../lib/session';
+
+const POLL_MS = 2000;
+const DELETE_POLL_MS = 2000;
+const DELETE_MAX_MS = 30_000;
+const RECOVER_POLL_MS = 1000;
+const RECOVER_MAX_MS = 20_000;
+const ACTION_ERROR_TTL_MS = 10_000;
+
+interface RowState {
+  confirming?: boolean;
+  busy?: boolean;
+  deleting?: boolean;
+  error?: string;
+}
+
+let workloads = $state<Workload[]>([]);
+let loading = $state(true);
+let serverInfo = $state<ServerInfo | undefined>();
+let bannerError = $state<{ name?: string; message: string } | undefined>();
+let recovering = $state(false);
+let recoverError = $state<string | undefined>();
+let versionDismissed = $state(isVersionWarningDismissed());
+// Interaction state keyed by workload name: survives polls, pruned only when the row vanishes.
+let rows = $state<Record<string, RowState>>({});
+// Names whose DELETE completed locally; hidden until a poll stops reporting them.
+const deletedLocally = new Set<string>();
+let timer: ReturnType<typeof setInterval> | undefined;
+let destroyed = false;
+let refreshing = false;
+
+const errName = (e: unknown): string | undefined =>
+  e && typeof e === 'object' ? (e as { name?: string }).name : undefined;
+function errMsg(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'string') return e;
+  return String((e as { message?: string } | undefined)?.message ?? e);
+}
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+function patchRow(name: string, patch: Partial<RowState>) {
+  rows[name] = { ...rows[name], ...patch };
+}
+
+function setRowError(name: string, message: string, ttl = ACTION_ERROR_TTL_MS) {
+  patchRow(name, { error: message });
+  if (ttl > 0) {
+    setTimeout(() => {
+      if (rows[name]?.error === message) patchRow(name, { error: undefined });
+    }, ttl);
+  }
+}
+
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    let info: ServerInfo | undefined;
+    try {
+      info = await toolhiveClient.getServerInfo();
+    } catch (e) {
+      if (errName(e) === 'ToolHiveConnectionError' || errName(e) === 'ToolHiveApiError') {
+        bannerError = e as Error;
+        return;
+      }
+    }
+    if (destroyed) return;
+    serverInfo = info;
+    if (info?.mode === 'none') {
+      workloads = [];
+      bannerError = undefined;
+      rows = {};
+      return;
+    }
+    try {
+      const list = (await toolhiveClient.getWorkloads()) ?? [];
+      if (destroyed) return;
+      const names = new Set(list.map(w => w.name));
+      for (const n of [...deletedLocally]) if (!names.has(n)) deletedLocally.delete(n);
+      workloads = list.filter(w => !deletedLocally.has(w.name));
+      for (const n of Object.keys(rows)) if (!names.has(n)) delete rows[n];
+      bannerError = undefined;
+    } catch (e) {
+      const n = errName(e);
+      if (n === 'ToolHiveConnectionError' || n === 'ToolHiveApiError') bannerError = e as Error;
+      // ToolHiveNoServerError and anything untyped: suppressed, next poll decides.
+    }
+  } finally {
+    loading = false;
+    refreshing = false;
+  }
+}
+
+onMount(() => {
+  void refresh();
+  timer = setInterval(() => {
+    if (bannerError) return; // paused while the connection banner shows
+    void refresh();
+  }, POLL_MS);
+});
+onDestroy(() => {
+  destroyed = true;
+  if (timer) clearInterval(timer);
+});
+
+async function recover() {
+  if (recovering) return;
+  recovering = true;
+  recoverError = undefined;
+  try {
+    await toolhiveClient.startServer();
+    const deadline = Date.now() + RECOVER_MAX_MS;
+    let ok = false;
+    let last: ServerInfo | undefined;
+    while (!destroyed && Date.now() < deadline) {
+      await sleep(RECOVER_POLL_MS);
+      try {
+        last = await toolhiveClient.getServerInfo();
+      } catch {
+        continue;
+      }
+      const transitioning = last?.installState === 'downloading' || last?.installState === 'verifying';
+      if (last && last.mode !== 'none' && !transitioning) {
+        ok = true;
+        break;
+      }
+    }
+    if (ok) {
+      bannerError = undefined;
+      await refresh();
+    } else {
+      serverInfo = last ?? serverInfo;
+      recoverError = last?.lastError ?? last?.installError ?? 'Server did not start in time.';
+    }
+  } catch (e) {
+    recoverError = errMsg(e);
+  } finally {
+    recovering = false;
+  }
+}
+
+async function runAction(name: string, fn: () => Promise<unknown>) {
+  patchRow(name, { busy: true, error: undefined });
+  try {
+    await fn();
+    void refresh();
+  } catch (e) {
+    setRowError(name, errMsg(e));
+  } finally {
+    if (rows[name]) patchRow(name, { busy: false });
+  }
+}
+
+async function confirmDelete(name: string) {
+  patchRow(name, { confirming: false, deleting: true, error: undefined });
+  try {
+    await toolhiveClient.deleteWorkload(name);
+    const start = Date.now();
+    while (!destroyed && Date.now() - start < DELETE_MAX_MS) {
+      await sleep(DELETE_POLL_MS);
+      if (destroyed) return;
+      if (!workloads.some(w => w.name === name)) return; // vanished externally: nothing left to do
+      const { status } = await toolhiveClient.getWorkloadStatus(name);
+      if (status === 'stopped') {
+        await toolhiveClient.finalizeDelete(name);
+        deletedLocally.add(name);
+        workloads = workloads.filter(w => w.name !== name);
+        delete rows[name];
+        return;
+      }
+    }
+    if (!destroyed && rows[name]) {
+      patchRow(name, { deleting: false });
+      setRowError(name, new ToolHiveDeleteTimeoutError(name).message, 0);
+    }
+  } catch (e) {
+    if (rows[name]) {
+      patchRow(name, { deleting: false });
+      setRowError(name, errMsg(e));
+    }
+  }
+}
+
+function go(e: Event, href: string) {
+  e.preventDefault();
+  router.goto(href);
+}
+
+const locked = (r: RowState): boolean => Boolean(r.busy) || Boolean(r.deleting);
+const isActiveStatus = (s: string) => s === 'running' || s === 'starting';
+const noServer = $derived(serverInfo?.mode === 'none');
+</script>
+
+<div class="flex flex-col gap-3 p-4">
+  {#if serverInfo?.versionBelowFloor && !versionDismissed}
+    <div role="status" class="flex items-center gap-3 rounded border border-amber-600 bg-amber-600/10 p-3">
+      <div class="flex-1">
+        ToolHive {serverInfo.thvVersion ?? ''} is older than the supported minimum (v0.79.0). Some features may not work.
+      </div>
+      <button
+        type="button"
+        aria-label="Dismiss version warning"
+        onclick={() => {
+          dismissVersionWarning();
+          versionDismissed = true;
+        }}>Dismiss</button>
+    </div>
+  {/if}
+
+  <h1 class="text-2xl font-semibold">Workloads</h1>
+
+  {#if noServer}
+    <div class="flex flex-col items-center gap-3 p-8 text-center" data-testid="no-server">
+      <div class="text-lg font-semibold">ToolHive server is not running</div>
+      {#if serverInfo?.lastError}<div class="text-sm opacity-80">{serverInfo.lastError}</div>{/if}
+      {#if recoverError}<div role="alert" class="text-sm text-red-600">{recoverError}</div>{/if}
+      <button
+        type="button"
+        class="rounded bg-purple-500 px-3 py-1 text-white disabled:opacity-50"
+        disabled={recovering}
+        onclick={recover}>{recovering ? 'Starting…' : 'Start server'}</button>
+    </div>
+  {:else if bannerError}
+    <ErrorBanner error={bannerError} onRetry={recover} pending={recovering} />
+    {#if recoverError}<div role="alert" class="text-sm text-red-600">{recoverError}</div>{/if}
+  {:else if loading}
+    <table class="w-full text-left" aria-busy="true">
+      <thead><tr><th>Name</th><th>Status</th><th>Package</th><th>URL</th><th>Group</th><th>Actions</th></tr></thead>
+      <tbody><tr><td colspan="6" class="p-3 opacity-70"><div role="status">Loading workloads…</div></td></tr></tbody>
+    </table>
+  {:else if workloads.length === 0}
+    <div class="flex flex-col items-center gap-3 p-8 text-center" data-testid="no-workloads">
+      <div class="text-lg font-semibold">No MCP servers running yet</div>
+      <div class="text-sm opacity-80">Pick one from the registry to get started.</div>
+      <button type="button" class="rounded bg-purple-500 px-3 py-1 text-white" onclick={() => router.goto('/registry')}
+        >Browse registry</button>
+    </div>
+  {:else}
+    <table class="w-full text-left">
+      <thead>
+        <tr><th>Name</th><th>Status</th><th>Package</th><th>URL</th><th>Group</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        {#each workloads as w (w.name)}
+          {@const row = rows[w.name] ?? {}}
+          <tr data-testid="workload-row" data-name={w.name}>
+            <td>
+              <a href="/workloads/{w.name}" onclick={e => go(e, `/workloads/${w.name}`)}>{w.name}</a>
+            </td>
+            <td>
+              {#if row.deleting}
+                <StatusBadge status="starting" /> <span class="text-sm">Deleting…</span>
+              {:else}
+                <StatusBadge status={w.status} />
+              {/if}
+            </td>
+            <td>{w.package ?? ''}</td>
+            <td>{w.url ?? ''}</td>
+            <td>{w.group ?? ''}</td>
+            <td>
+              <div class="flex flex-col gap-1">
+                {#if row.confirming}
+                  <div role="group" aria-label="Confirm delete {w.name}" class="flex gap-2">
+                    <button type="button" aria-label="Confirm delete {w.name}" onclick={() => confirmDelete(w.name)}
+                      >Delete</button>
+                    <button
+                      type="button"
+                      aria-label="Cancel delete {w.name}"
+                      onclick={() => patchRow(w.name, { confirming: false })}>Cancel</button>
+                  </div>
+                {:else}
+                  <div class="flex gap-2">
+                    {#if isActiveStatus(w.status)}
+                      <button
+                        type="button"
+                        aria-label="Stop {w.name}"
+                        disabled={locked(row)}
+                        onclick={() => runAction(w.name, () => toolhiveClient.stopWorkload(w.name))}>Stop</button>
+                    {:else}
+                      <button
+                        type="button"
+                        aria-label="Start {w.name}"
+                        disabled={locked(row)}
+                        onclick={() => runAction(w.name, () => toolhiveClient.startWorkload(w.name))}>Start</button>
+                    {/if}
+                    <button
+                      type="button"
+                      aria-label="Delete {w.name}"
+                      disabled={locked(row)}
+                      onclick={() => patchRow(w.name, { confirming: true, error: undefined })}>Delete</button>
+                  </div>
+                {/if}
+                {#if row.error}
+                  <div role="alert" class="text-sm text-red-600" data-testid="row-error">
+                    {row.error}
+                    <button
+                      type="button"
+                      aria-label="Dismiss error for {w.name}"
+                      onclick={() => patchRow(w.name, { error: undefined })}>×</button>
+                  </div>
+                {/if}
+              </div>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+</div>

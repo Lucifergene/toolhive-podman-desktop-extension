@@ -1,4 +1,5 @@
-import type { HelloWorldApi } from '/@shared/src/HelloWorldApi';
+import type { ToolHiveApi } from '/@shared/src/toolhive-api';
+import { withHydratedErrors } from './hydrate';
 import { RpcBrowser } from '/@shared/src/messages/MessageProxy';
 
 /**
@@ -11,7 +12,8 @@ export interface RouterState {
 }
 const podmanDesktopApi = acquirePodmanDesktopApi();
 export const rpcBrowser: RpcBrowser = new RpcBrowser(window, podmanDesktopApi);
-export const helloWorldClient: HelloWorldApi = rpcBrowser.getProxy<HelloWorldApi>();
+/** RPC proxy whose rejections are rehydrated into the shared typed error classes. */
+export const toolhiveClient: ToolHiveApi = withHydratedErrors(rpcBrowser.getProxy<ToolHiveApi>());
 
 // The below code is used to save the state of the router in the podmanDesktopApi, so
 // that we can determine the correct route to display when the extension is reloaded.

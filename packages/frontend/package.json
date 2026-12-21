@@ -27,6 +27,7 @@
     "@podman-desktop/ui-svelte": "1.18.0-202503071223-ce53e6c5bd4",
     "@sveltejs/vite-plugin-svelte": "^6.1.0",
     "@tailwindcss/typography": "^0.5.14",
+    "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "^6.4.8",
     "@testing-library/svelte": "^5.2.8",
@@ -47,7 +48,7 @@
     "svelte-fa": "^4.0.4",
     "svelte-markdown": "^0.4.1",
     "svelte-preprocess": "^6.0.3",
-    "tailwindcss": "^3.4.10",
+    "tailwindcss": "^4.3.5",
     "vite": "8.3.5",
     "vitest": "^5.1.2"
   }

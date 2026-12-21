@@ -1,0 +1,255 @@
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { router } from 'tinro';
+import Workloads from './Workloads.svelte';
+import { resetSessionState } from '../lib/session';
+import { ToolHiveConnectionError, ToolHiveNoServerError, type ServerInfo, type Workload } from '/@shared/src/types';
+
+const api = vi.hoisted(() => ({
+  getWorkloads: vi.fn(),
+  getWorkloadStatus: vi.fn(),
+  stopWorkload: vi.fn(),
+  startWorkload: vi.fn(),
+  deleteWorkload: vi.fn(),
+  finalizeDelete: vi.fn(),
+  getServerInfo: vi.fn(),
+  startServer: vi.fn(),
+}));
+vi.mock('../api/client', () => ({
+  toolhiveClient: api,
+  saveRouterState: vi.fn(),
+  getRouterState: () => ({ url: '/' }),
+}));
+
+const w = (name: string, status = 'running'): Workload => ({
+  name,
+  package: `img/${name}`,
+  status,
+  url: `http://x/${name}`,
+  group: 'default',
+});
+const healthy: ServerInfo = { mode: 'discovered' };
+const conn = () => new ToolHiveConnectionError('/s.sock', 'GET', '/workloads', 'ECONNREFUSED');
+
+async function tick(ms: number) {
+  await vi.advanceTimersByTimeAsync(ms);
+}
+async function mountWith(list: Workload[] = [w('alpha'), w('beta', 'stopped')]) {
+  api.getWorkloads.mockResolvedValue(list);
+  const r = render(Workloads);
+  await tick(0);
+  return r;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetSessionState();
+  Object.values(api).forEach(f => f.mockReset());
+  api.getServerInfo.mockResolvedValue(healthy);
+  api.stopWorkload.mockResolvedValue(undefined);
+  api.startWorkload.mockResolvedValue(undefined);
+  api.startServer.mockResolvedValue({ starting: true });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('Workloads', () => {
+  test('renders workloads from api', async () => {
+    await mountWith();
+    expect(screen.getAllByTestId('workload-row')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'alpha' })).toHaveAttribute('href', '/workloads/alpha');
+    expect(screen.getByText('img/alpha')).toBeInTheDocument();
+  });
+
+  test('shows loading indicator, not empty state, while first fetch pending', async () => {
+    api.getWorkloads.mockReturnValue(new Promise(() => {}));
+    render(Workloads);
+    await tick(0);
+    expect(screen.getByText('Loading workloads…')).toBeInTheDocument();
+    expect(screen.queryByText('No MCP servers running yet')).toBeNull();
+  });
+
+  test('renders starting status as pending badge (Review Focus 3)', async () => {
+    await mountWith([w('a', 'starting')]);
+    expect(screen.getByTestId('status-badge')).toHaveClass('status-pending');
+  });
+
+  test('renders unknown status as grey badge with raw text', async () => {
+    await mountWith([w('a', 'error')]);
+    const b = screen.getByTestId('status-badge');
+    expect(b).toHaveClass('status-grey');
+    expect(b).toHaveTextContent('error');
+  });
+
+  test('stop button calls stopWorkload', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: 'Stop alpha' }));
+    expect(api.stopWorkload).toHaveBeenCalledWith('alpha');
+  });
+
+  test('start button calls startWorkload for stopped row', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: 'Start beta' }));
+    expect(api.startWorkload).toHaveBeenCalledWith('beta');
+  });
+
+  test('delete asks for confirmation', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    expect(api.deleteWorkload).not.toHaveBeenCalled();
+    api.deleteWorkload.mockResolvedValue({ stopIssued: true });
+    api.getWorkloadStatus.mockResolvedValue({ status: 'running' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Confirm delete alpha' }));
+    expect(api.deleteWorkload).toHaveBeenCalledWith('alpha');
+  });
+
+  test('cancel restores the row', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel delete alpha' }));
+    expect(screen.getByRole('button', { name: 'Delete alpha' })).toBeInTheDocument();
+  });
+
+  test('shows empty state with start button when no server (Review Focus 5)', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'none' });
+    await mountWith([]);
+    const btn = screen.getByRole('button', { name: 'Start server' });
+    await fireEvent.click(btn);
+    expect(api.startServer).toHaveBeenCalled();
+  });
+
+  test('renders error banner when getWorkloads rejects; retry recovers and polling resumes', async () => {
+    api.getWorkloads.mockRejectedValue(conn());
+    render(Workloads);
+    await tick(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('ECONNREFUSED');
+    const calls = api.getWorkloads.mock.calls.length;
+    await tick(6000);
+    expect(api.getWorkloads.mock.calls).toHaveLength(calls); // paused
+
+    api.getWorkloads.mockResolvedValue([w('alpha')]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await tick(1000);
+    expect(api.startServer).toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const after = api.getWorkloads.mock.calls.length;
+    await tick(2000);
+    expect(api.getWorkloads.mock.calls.length).toBeGreaterThan(after);
+  });
+
+  test('suppresses no-server poll rejections in empty state', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'none' });
+    api.getWorkloads.mockRejectedValue(new ToolHiveNoServerError());
+    render(Workloads);
+    await tick(4000);
+    expect(screen.getByRole('button', { name: 'Start server' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  test('suppresses NoServerError rejection even if server info says healthy', async () => {
+    api.getWorkloads.mockRejectedValue(new ToolHiveNoServerError());
+    render(Workloads);
+    await tick(0);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  test('renders zero-workloads empty state with registry CTA', async () => {
+    await mountWith([]);
+    expect(screen.getByText('No MCP servers running yet')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Browse registry' }));
+    expect(window.location.pathname + window.location.hash).toContain('/registry');
+    let path = '';
+    router.subscribe(r => (path = r.path))();
+    expect(path).toBe('/registry');
+  });
+
+  test('confirmation survives poll re-render', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    api.getWorkloads.mockResolvedValue([{ ...w('alpha'), status: 'starting' }, w('beta', 'stopped')]);
+    await tick(2000);
+    expect(screen.getByRole('button', { name: 'Confirm delete alpha' })).toBeInTheDocument();
+  });
+
+  test('keyed state dropped for vanished rows', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    api.getWorkloads.mockResolvedValue([w('beta', 'stopped')]);
+    await tick(2000);
+    expect(screen.queryByRole('button', { name: 'Confirm delete alpha' })).toBeNull();
+    api.getWorkloads.mockResolvedValue([w('alpha'), w('beta', 'stopped')]);
+    await tick(2000);
+    expect(screen.getByRole('button', { name: 'Delete alpha' })).toBeInTheDocument(); // not confirming
+  });
+
+  test('retry button disabled while startServer pending', async () => {
+    api.getWorkloads.mockRejectedValue(conn());
+    render(Workloads);
+    await tick(0);
+    let resolveStart!: (v: { starting: true }) => void;
+    api.startServer.mockReturnValue(new Promise(r => (resolveStart = r)));
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const btn = screen.getByRole('button', { name: 'Retrying…' });
+    expect(btn).toBeDisabled();
+    await fireEvent.click(btn);
+    expect(api.startServer).toHaveBeenCalledTimes(1);
+    resolveStart({ starting: true });
+    await tick(25000); // recovery bound; getWorkloads still rejects so banner stays
+    expect(screen.getByRole('button', { name: 'Retry' })).not.toBeDisabled();
+  });
+
+  test('renders version warning banner when versionBelowFloor; dismiss hides it', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', versionBelowFloor: true, thvVersion: '0.70.0' });
+    await mountWith();
+    expect(screen.getByRole('status')).toHaveTextContent('0.70.0');
+    await fireEvent.click(screen.getByRole('button', { name: 'Dismiss version warning' }));
+    expect(screen.queryByText(/older than the supported/)).toBeNull();
+    await tick(2000);
+    expect(screen.queryByText(/older than the supported/)).toBeNull();
+  });
+
+  test('delete flow is frontend-driven', async () => {
+    await mountWith();
+    api.deleteWorkload.mockResolvedValue({ stopIssued: true });
+    api.getWorkloadStatus.mockResolvedValueOnce({ status: 'running' }).mockResolvedValue({ status: 'stopped' });
+    api.finalizeDelete.mockResolvedValue(undefined);
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Confirm delete alpha' }));
+    await tick(0);
+    expect(screen.getByText('Deleting…')).toBeInTheDocument();
+    await tick(2000);
+    expect(api.finalizeDelete).not.toHaveBeenCalled();
+    await tick(2000);
+    expect(api.finalizeDelete).toHaveBeenCalledWith('alpha');
+    expect(screen.queryByRole('link', { name: 'alpha' })).toBeNull();
+    await tick(2000); // poll still returning alpha must not resurrect it
+    expect(screen.queryByRole('link', { name: 'alpha' })).toBeNull();
+  });
+
+  test('delete timeout shows row guidance, no banner', async () => {
+    await mountWith();
+    api.deleteWorkload.mockResolvedValue({ stopIssued: true });
+    api.getWorkloadStatus.mockResolvedValue({ status: 'running' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Confirm delete alpha' }));
+    await tick(32000);
+    const row = screen.getByTestId('row-error');
+    expect(within(row).getByText(/did not reach stopped within 30s/)).toBeInTheDocument();
+    expect(api.finalizeDelete).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.getAllByTestId('workload-row')).toHaveLength(2);
+  });
+
+  test('failed stop surfaces transient row error', async () => {
+    await mountWith();
+    api.stopWorkload.mockRejectedValue(new Error('stop blew up'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Stop alpha' }));
+    await waitFor(() => expect(screen.getByTestId('row-error')).toHaveTextContent('stop blew up'));
+    expect(screen.getAllByTestId('workload-row')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+});
