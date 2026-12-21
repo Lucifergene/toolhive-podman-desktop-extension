@@ -1,5 +1,5 @@
 {
-  "name": "toolhive-backend",
+  "name": "toolhive",
   "displayName": "ToolHive",
   "description": "Manage ToolHive MCP servers",
   "version": "0.0.1",
