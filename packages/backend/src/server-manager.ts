@@ -1,0 +1,233 @@
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { unlink } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import type { ServerInfo } from '/@shared/src/types';
+
+import { discoverServer, type DiscoveredServer } from './server-discovery';
+import { findThvBinary } from './thv-locator';
+import { ToolHiveRestClient } from './toolhive-rest-client';
+
+const VERSION_FLOOR = [0, 79, 0];
+const STDERR_TAIL_BYTES = 1024;
+const KILL_GRACE_MS = 2000;
+
+export interface ServerManagerOptions {
+  storageDir: string;
+  connectOnly: boolean;
+  spawnFn?: (cmd: string, args: string[], opts: SpawnOptions) => ChildProcess;
+  /** Test seams; defaults are 500ms / 15s. */
+  pollIntervalMs?: number;
+  healthTimeoutMs?: number;
+}
+
+/** Numeric per-segment compare; tolerates a leading `v`. Unparseable versions are not flagged. */
+export function isVersionBelowFloor(version: string): boolean {
+  const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(version.trim());
+  if (!m) return false;
+  const parts = [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)];
+  for (let i = 0; i < 3; i++) {
+    if (parts[i] !== VERSION_FLOOR[i]) return parts[i] < VERSION_FLOOR[i];
+  }
+  return false;
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+
+export class ServerManager {
+  private readonly socketPath: string;
+  private readonly spawnFn: NonNullable<ServerManagerOptions['spawnFn']>;
+  private readonly pollIntervalMs: number;
+  private readonly healthTimeoutMs: number;
+  private client: ToolHiveRestClient | undefined;
+  private ownedPid: number | undefined;
+  private ownedChild: ChildProcess | undefined;
+  private inFlight: Promise<ServerInfo> | undefined;
+
+  constructor(private readonly options: ServerManagerOptions) {
+    this.socketPath = join(options.storageDir, 'toolhive.sock');
+    this.spawnFn = options.spawnFn ?? ((cmd, args, opts) => spawn(cmd, args, opts));
+    this.pollIntervalMs = options.pollIntervalMs ?? 500;
+    this.healthTimeoutMs = options.healthTimeoutMs ?? 15_000;
+  }
+
+  getClient(): ToolHiveRestClient | undefined {
+    return this.client;
+  }
+
+  /** Only in-flight calls dedupe; results (including failures) are never cached. */
+  ensureServer(options?: { manual?: boolean }): Promise<ServerInfo> {
+    if (!this.inFlight) {
+      this.inFlight = this.doEnsure(options).finally(() => {
+        this.inFlight = undefined;
+      });
+    }
+    return this.inFlight;
+  }
+
+  private async doEnsure(options?: { manual?: boolean }): Promise<ServerInfo> {
+    const found = await discoverServer();
+    if (found) {
+      return this.adopt(found);
+    }
+    if (this.options.connectOnly && !options?.manual) {
+      return { mode: 'none' };
+    }
+    const binary = await findThvBinary({ storageDir: this.options.storageDir });
+    if (!binary) {
+      return { mode: 'none', lastError: 'thv binary not found', noBinary: true, reason: 'no-binary' };
+    }
+    await this.clearStaleSocket();
+    return this.spawnServer(binary);
+  }
+
+  private async adopt(found: DiscoveredServer): Promise<ServerInfo> {
+    this.client = new ToolHiveRestClient(found.socketPath);
+    const owned = found.socketPath === this.socketPath;
+    if (owned) {
+      this.ownedPid = found.pid;
+      this.ownedChild = undefined;
+    }
+    return {
+      mode: owned ? 'spawned' : 'discovered',
+      socketPath: found.socketPath,
+      pid: found.pid,
+      ...(await this.versionInfo(this.client)),
+    };
+  }
+
+  private async versionInfo(client: ToolHiveRestClient): Promise<Partial<ServerInfo>> {
+    try {
+      const { version } = await client.getVersion();
+      return { thvVersion: version, versionBelowFloor: isVersionBelowFloor(version) };
+    } catch {
+      return {};
+    }
+  }
+
+  private async clearStaleSocket(): Promise<void> {
+    if (!existsSync(this.socketPath)) return;
+    try {
+      await new ToolHiveRestClient(this.socketPath).getHealth();
+    } catch {
+      await unlink(this.socketPath).catch(() => undefined);
+    }
+  }
+
+  private async spawnServer(binary: string): Promise<ServerInfo> {
+    let child: ChildProcess;
+    let stderrTail = '';
+    let exited: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+    let spawnError: Error | undefined;
+    let wake: () => void = () => undefined;
+    const exitSignal = new Promise<void>(resolve => (wake = resolve));
+
+    try {
+      child = this.spawnFn(binary, ['serve', '--socket', this.socketPath], {
+        env: { ...process.env, TOOLHIVE_SKIP_DESKTOP_CHECK: 'true' },
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+    } catch (err) {
+      return this.failure('spawn-failed', `thv serve failed to start: ${String(err)}`);
+    }
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      stderrTail = (stderrTail + chunk.toString()).slice(-STDERR_TAIL_BYTES);
+    });
+    child.on('error', err => {
+      spawnError = err;
+      wake();
+    });
+    child.on('exit', (code, signal) => {
+      exited = { code, signal };
+      wake();
+    });
+
+    const client = new ToolHiveRestClient(this.socketPath);
+    const deadline = Date.now() + this.healthTimeoutMs;
+    for (;;) {
+      if (spawnError || exited) break;
+      try {
+        await client.getHealth();
+        this.client = client;
+        this.ownedPid = child.pid;
+        this.ownedChild = child;
+        return {
+          mode: 'spawned',
+          socketPath: this.socketPath,
+          pid: child.pid,
+          ...(await this.versionInfo(client)),
+        };
+      } catch {
+        // not up yet
+      }
+      if (Date.now() >= deadline) break;
+      await Promise.race([sleep(this.pollIntervalMs), exitSignal]);
+    }
+
+    let reason: 'spawn-failed' | 'spawn-timeout' | 'lock-race' = 'spawn-failed';
+    let lastError: string;
+    if (spawnError) {
+      lastError = `thv serve failed to start: ${(spawnError as Error).message}`;
+    } else if (exited) {
+      const e = exited as { code: number | null; signal: NodeJS.Signals | null };
+      lastError = `thv serve exited ${e.code ?? e.signal}: ${stderrTail.trim()}`;
+    } else {
+      reason = 'spawn-timeout';
+      lastError = `thv serve did not become healthy within ${this.healthTimeoutMs}ms: ${stderrTail.trim()}`;
+      child.kill('SIGKILL');
+    }
+
+    // A concurrently-started ToolHive.app may have won the lock race.
+    const raced = await discoverServer();
+    if (raced) {
+      return this.adopt(raced);
+    }
+    return this.failure(reason, lastError);
+  }
+
+  private failure(reason: NonNullable<ServerInfo['reason']>, lastError: string): ServerInfo {
+    return { mode: 'none', reason, lastError };
+  }
+
+  /** Kills only a server this extension owns (spawned, or reclaimed from its own storage socket). */
+  async shutdown(): Promise<void> {
+    const pid = this.ownedPid;
+    const child = this.ownedChild;
+    this.ownedPid = undefined;
+    this.ownedChild = undefined;
+    if (pid === undefined || !isAlive(pid)) return;
+
+    const gone = child
+      ? new Promise<void>(resolve =>
+          child.exitCode !== null || child.signalCode ? resolve() : child.once('exit', () => resolve()),
+        )
+      : (async () => {
+          while (isAlive(pid)) await sleep(50);
+        })();
+
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      return;
+    }
+    const timedOut = await Promise.race([gone.then(() => false), sleep(KILL_GRACE_MS).then(() => true)]);
+    if (timedOut) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // already gone
+      }
+      await Promise.race([gone, sleep(KILL_GRACE_MS)]);
+    }
+  }
+}

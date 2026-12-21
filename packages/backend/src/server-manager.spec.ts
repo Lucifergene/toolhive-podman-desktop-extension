@@ -1,0 +1,261 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import { discoverServer } from './server-discovery';
+import { findThvBinary } from './thv-locator';
+import { ServerManager, isVersionBelowFloor } from './server-manager';
+
+vi.mock('./server-discovery', () => ({ discoverServer: vi.fn() }));
+vi.mock('./thv-locator', () => ({ findThvBinary: vi.fn() }));
+
+const FAKE_THV = `
+const http = require('node:http');
+if (process.env.FAKE_EXIT) { process.stderr.write(process.env.FAKE_STDERR || 'boom\\n'); process.exit(Number(process.env.FAKE_EXIT)); }
+const i = process.argv.indexOf('--socket');
+const sock = process.argv[i + 1];
+http.createServer((req, res) => {
+  res.setHeader('X-Toolhive-Nonce', 'n1');
+  if (req.url.endsWith('/version')) { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ version: process.env.FAKE_VERSION || 'v0.79.0' })); }
+  else res.end('ok');
+}).listen(sock);
+`;
+
+let tmp: string;
+let script: string;
+let sockPath: string;
+const children: ChildProcess[] = [];
+const servers: http.Server[] = [];
+
+function realSpawn(env: Record<string, string> = {}) {
+  return vi.fn((_cmd: string, args: string[], opts: object) => {
+    const c = spawn(process.execPath, [script, ...args], {
+      ...opts,
+      env: { ...process.env, ...env },
+    } as object);
+    children.push(c);
+    return c;
+  });
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function listenFake(path: string): Promise<http.Server> {
+  const s = http.createServer((_q, r) => {
+    r.setHeader('X-Toolhive-Nonce', 'n1');
+    r.end('ok');
+  });
+  await new Promise<void>(res => s.listen(path, res));
+  servers.push(s);
+  return s;
+}
+
+function make(opts: { connectOnly?: boolean; spawnFn?: ReturnType<typeof realSpawn> } = {}) {
+  return new ServerManager({
+    storageDir: tmp,
+    connectOnly: opts.connectOnly ?? false,
+    spawnFn: opts.spawnFn ?? realSpawn(),
+    pollIntervalMs: 50,
+    healthTimeoutMs: 5000,
+  });
+}
+
+beforeEach(async () => {
+  tmp = await mkdtemp(join(tmpdir(), 'tsm-'));
+  script = join(tmp, 'fake-thv.js');
+  sockPath = join(tmp, 'toolhive.sock');
+  await writeFile(script, FAKE_THV);
+  await chmod(script, 0o755);
+  vi.mocked(discoverServer).mockReset().mockResolvedValue(undefined);
+  vi.mocked(findThvBinary).mockReset().mockResolvedValue('/fake/thv');
+});
+
+afterEach(async () => {
+  for (const c of children.splice(0)) {
+    if (c.pid && isAlive(c.pid)) c.kill('SIGKILL');
+  }
+  await Promise.all(servers.splice(0).map(s => new Promise<void>(r => s.close(() => r()))));
+  await rm(tmp, { recursive: true, force: true });
+});
+
+describe('ServerManager', () => {
+  test('adopts a discovered server without spawning', async () => {
+    const other = join(tmp, 'other.sock');
+    await listenFake(other);
+    vi.mocked(discoverServer).mockResolvedValue({ socketPath: other, pid: 999999, nonce: 'n1' });
+    const spawnFn = realSpawn();
+    const info = await make({ spawnFn }).ensureServer();
+    expect(info.mode).toBe('discovered');
+    expect(info.socketPath).toBe(other);
+    expect(spawnFn).not.toHaveBeenCalled();
+  });
+
+  test('spawns a server when none is discovered', async () => {
+    const spawnFn = realSpawn();
+    const m = make({ spawnFn });
+    const info = await m.ensureServer();
+    expect(info.mode).toBe('spawned');
+    expect(spawnFn.mock.calls[0][0]).toBe('/fake/thv');
+    expect(spawnFn.mock.calls[0][1]).toEqual(['serve', '--socket', sockPath]);
+    const opts = spawnFn.mock.calls[0][2] as { env: Record<string, string>; stdio: unknown };
+    expect(opts.env.TOOLHIVE_SKIP_DESKTOP_CHECK).toBe('true');
+    expect(opts.stdio).toEqual(['ignore', 'ignore', 'pipe']);
+    expect(m.getClient()).toBeDefined();
+    await m.shutdown();
+  });
+
+  test('returns mode none in connect-only mode (Review Focus 5)', async () => {
+    const spawnFn = realSpawn();
+    const info = await make({ connectOnly: true, spawnFn }).ensureServer();
+    expect(info).toEqual({ mode: 'none' });
+    expect(spawnFn).not.toHaveBeenCalled();
+  });
+
+  test('returns mode none when no binary found', async () => {
+    vi.mocked(findThvBinary).mockResolvedValue(undefined);
+    const info = await make().ensureServer();
+    expect(info).toMatchObject({
+      mode: 'none',
+      lastError: 'thv binary not found',
+      noBinary: true,
+      reason: 'no-binary',
+    });
+  });
+
+  test('manual start spawns even when connectOnly is true', async () => {
+    const spawnFn = realSpawn();
+    const m = make({ connectOnly: true, spawnFn });
+    const info = await m.ensureServer({ manual: true });
+    expect(spawnFn).toHaveBeenCalled();
+    expect(info.mode).toBe('spawned');
+    await m.shutdown();
+  });
+
+  test('spawn failure sets lastError', async () => {
+    const info = await make({ spawnFn: realSpawn({ FAKE_EXIT: '3', FAKE_STDERR: 'MARKER_LINE\n' }) }).ensureServer();
+    expect(info.mode).toBe('none');
+    expect(info.reason).toBe('spawn-failed');
+    expect(info.lastError).toContain('exited 3');
+    expect(info.lastError).toContain('MARKER_LINE');
+  });
+
+  test('spawn failure retries discovery once', async () => {
+    const other = join(tmp, 'other.sock');
+    await listenFake(other);
+    vi.mocked(discoverServer)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ socketPath: other, pid: 999999, nonce: 'n1' });
+    const info = await make({ spawnFn: realSpawn({ FAKE_EXIT: '1' }) }).ensureServer();
+    expect(info.mode).toBe('discovered');
+    expect(info.socketPath).toBe(other);
+  });
+
+  test('warns on version below floor', async () => {
+    const m = make({ spawnFn: realSpawn({ FAKE_VERSION: 'v0.70.0' }) });
+    const info = await m.ensureServer();
+    expect(info.thvVersion).toBe('v0.70.0');
+    expect(info.versionBelowFloor).toBe(true);
+    await m.shutdown();
+  });
+
+  test('version compare is numeric per segment', () => {
+    expect(isVersionBelowFloor('v0.100.0')).toBe(false);
+    expect(isVersionBelowFloor('v0.78.1')).toBe(true);
+    expect(isVersionBelowFloor('0.79.0')).toBe(false);
+    expect(isVersionBelowFloor('v0.70.0')).toBe(true);
+  });
+
+  test('manual start retries after a previous spawn failure', async () => {
+    let fail = true;
+    const spawnFn = vi.fn((_c: string, args: string[], opts: object) => {
+      const c = spawn(process.execPath, [script, ...args], {
+        ...opts,
+        env: { ...process.env, ...(fail ? { FAKE_EXIT: '2' } : {}) },
+      } as object);
+      children.push(c);
+      return c;
+    });
+    const m = new ServerManager({
+      storageDir: tmp,
+      connectOnly: true,
+      spawnFn,
+      pollIntervalMs: 50,
+      healthTimeoutMs: 5000,
+    });
+    expect((await m.ensureServer({ manual: true })).mode).toBe('none');
+    fail = false;
+    expect((await m.ensureServer({ manual: true })).mode).toBe('spawned');
+    expect(spawnFn).toHaveBeenCalledTimes(2);
+    await m.shutdown();
+  });
+
+  test('concurrent ensureServer calls share one spawn', async () => {
+    const spawnFn = realSpawn();
+    const m = make({ spawnFn });
+    const [a, b] = await Promise.all([m.ensureServer(), m.ensureServer()]);
+    expect(spawnFn).toHaveBeenCalledTimes(1);
+    expect(a).toBe(b);
+    expect(a.mode).toBe('spawned');
+    await m.shutdown();
+  });
+
+  test('stale storage socket is unlinked before spawn', async () => {
+    // Create a socket file with nothing listening.
+    const s = http.createServer();
+    await new Promise<void>(r => s.listen(sockPath, r));
+    // closing a net server unlinks; recreate a plain stale file instead.
+    await new Promise<void>(r => s.close(() => r()));
+    await writeFile(sockPath, '');
+    expect(existsSync(sockPath)).toBe(true);
+    const m = make();
+    const info = await m.ensureServer();
+    expect(info.mode).toBe('spawned');
+    await m.shutdown();
+  });
+
+  test('orphaned own server is reclaimed as owned', async () => {
+    const orphan = spawn(process.execPath, [script, 'serve', '--socket', sockPath], { stdio: 'ignore' });
+    children.push(orphan);
+    for (let i = 0; i < 100 && !existsSync(sockPath); i++) await new Promise(r => setTimeout(r, 50));
+    vi.mocked(discoverServer).mockResolvedValue({ socketPath: sockPath, pid: orphan.pid!, nonce: 'n1' });
+    const spawnFn = realSpawn();
+    const m = make({ spawnFn });
+    const info = await m.ensureServer();
+    expect(info.mode).toBe('spawned');
+    expect(spawnFn).not.toHaveBeenCalled();
+    await m.shutdown();
+    await new Promise(r => setTimeout(r, 100));
+    expect(isAlive(orphan.pid!)).toBe(false);
+  });
+
+  test('shutdown kills only an owned server', async () => {
+    const m = make();
+    const info = await m.ensureServer();
+    expect(isAlive(info.pid!)).toBe(true);
+    await m.shutdown();
+    expect(isAlive(info.pid!)).toBe(false);
+  });
+
+  test('shutdown on discovered server leaves it running', async () => {
+    const other = join(tmp, 'other.sock');
+    const s = await listenFake(other);
+    vi.mocked(discoverServer).mockResolvedValue({ socketPath: other, pid: process.pid, nonce: 'n1' });
+    const m = make();
+    expect((await m.ensureServer()).mode).toBe('discovered');
+    await m.shutdown();
+    expect(isAlive(process.pid)).toBe(true);
+    expect(s.listening).toBe(true);
+  });
+});

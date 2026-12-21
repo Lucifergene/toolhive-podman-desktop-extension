@@ -31,5 +31,17 @@
   },
   "dependencies": {
     "semver": "^7.6.3"
+  },
+  "contributes": {
+    "configuration": {
+      "title": "ToolHive",
+      "properties": {
+        "toolhive.connectOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "Only connect to an already-running ToolHive server. When off, the extension starts one automatically if none is found. Changes take effect after the extension is reloaded."
+        }
+      }
+    }
   }
 }
