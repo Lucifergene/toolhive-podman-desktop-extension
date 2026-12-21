@@ -1,0 +1,7 @@
+{
+  "name": "toolhive-shared",
+  "description": "Shared RPC interface and types for the ToolHive extension",
+  "version": "0.0.1",
+  "private": true,
+  "license": "Apache-2.0"
+}
