@@ -53,6 +53,7 @@ export class ServerManager {
   private ownedPid: number | undefined;
   private ownedChild: ChildProcess | undefined;
   private inFlight: Promise<ServerInfo> | undefined;
+  private lastInfo: ServerInfo | undefined;
 
   constructor(private readonly options: ServerManagerOptions) {
     this.socketPath = join(options.storageDir, 'toolhive.sock');
@@ -65,12 +66,27 @@ export class ServerManager {
     return this.client;
   }
 
+  /** Last resolved ServerInfo; transitional `{mode:'none'}` while an attempt is in flight. */
+  getInfo(): ServerInfo {
+    return this.lastInfo ? { ...this.lastInfo } : { mode: 'none' };
+  }
+
   /** Only in-flight calls dedupe; results (including failures) are never cached. */
   ensureServer(options?: { manual?: boolean }): Promise<ServerInfo> {
     if (!this.inFlight) {
-      this.inFlight = this.doEnsure(options).finally(() => {
-        this.inFlight = undefined;
-      });
+      this.lastInfo = { mode: 'none' };
+      this.inFlight = this.doEnsure(options)
+        .then(info => {
+          this.lastInfo = info;
+          return info;
+        })
+        .catch(err => {
+          this.lastInfo = { mode: 'none', lastError: err instanceof Error ? err.message : String(err) };
+          throw err;
+        })
+        .finally(() => {
+          this.inFlight = undefined;
+        });
     }
     return this.inFlight;
   }

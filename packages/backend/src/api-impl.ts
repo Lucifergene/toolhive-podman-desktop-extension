@@ -31,7 +31,6 @@ function toEnvelope(err: unknown): unknown {
 export class ToolHiveApiImpl implements ToolHiveApi {
   private readonly manager: ServerManager;
   private readonly configProvider: ToolHiveApiImplOptions['configProvider'];
-  private lastInfo: ServerInfo | undefined;
 
   constructor(options: ToolHiveApiImplOptions) {
     this.manager = options.manager;
@@ -110,22 +109,15 @@ export class ToolHiveApiImpl implements ToolHiveApi {
   }
 
   async getServerInfo(): Promise<ServerInfo> {
-    if (this.lastInfo && (this.lastInfo.mode !== 'none' || !this.manager.getClient())) {
-      return this.lastInfo;
-    }
-    return this.manager.getClient() ? { mode: 'discovered' } : { mode: 'none' };
+    return this.manager.getInfo();
   }
 
   async startServer(): Promise<{ starting: true }> {
-    // Fire and forget: the spawn/health window (up to 15s) runs in the background; frontend polls getServerInfo.
-    this.manager.ensureServer({ manual: true }).then(
-      info => {
-        this.lastInfo = info;
-      },
-      err => {
-        this.lastInfo = { mode: 'none', lastError: err instanceof Error ? err.message : String(err) };
-      },
-    );
+    // Fire and forget (ensureServer dedupes in-flight calls): the spawn/health window runs in the background;
+    // the frontend polls getServerInfo, which reads the manager's state (including failures).
+    this.manager.ensureServer({ manual: true }).catch(() => {
+      // outcome is recorded in manager.getInfo()
+    });
     return { starting: true };
   }
 

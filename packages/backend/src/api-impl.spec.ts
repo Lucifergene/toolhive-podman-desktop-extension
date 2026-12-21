@@ -72,11 +72,13 @@ describe('ToolHiveApiImpl', () => {
 
   test('searchRegistry filters client-side', async () => {
     const { api } = setup({
-      listRegistry: vi.fn().mockResolvedValue([
-        { name: 'github' },
-        { name: 'other', description: 'talks to GitHub too' },
-        { name: 'fetch', title: 'Fetch', description: 'web' },
-      ]),
+      listRegistry: vi
+        .fn()
+        .mockResolvedValue([
+          { name: 'github' },
+          { name: 'other', description: 'talks to GitHub too' },
+          { name: 'fetch', title: 'Fetch', description: 'web' },
+        ]),
     });
     expect((await api.searchRegistry('GITHUB')).map(r => r.name)).toEqual(['github', 'other']);
   });
@@ -90,16 +92,16 @@ describe('ToolHiveApiImpl', () => {
     expect(ensureServer).toHaveBeenCalledWith({ manual: true });
   });
 
-  test('getServerInfo reports none without a server', async () => {
-    const { api } = setup(null);
-    expect(await api.getServerInfo()).toMatchObject({ mode: 'none' });
+  test('getServerInfo delegates to manager.getInfo', async () => {
+    const info = { mode: 'spawned', pid: 5, thvVersion: 'v0.80.0', versionBelowFloor: false };
+    const { api } = setup({}, { getInfo: vi.fn().mockReturnValue(info) });
+    expect(await api.getServerInfo()).toEqual(info);
   });
 
-  test('getServerInfo reflects the startServer outcome', async () => {
-    const info = { mode: 'spawned', pid: 5, thvVersion: 'v0.80.0' };
-    const { api } = setup({}, { ensureServer: vi.fn().mockResolvedValue(info) });
-    await api.startServer();
+  test('startServer resolves starting even when ensureServer rejects', async () => {
+    const ensureServer = vi.fn().mockRejectedValue(new Error('boom'));
+    const { api } = setup({}, { ensureServer });
+    expect(await api.startServer()).toEqual({ starting: true });
     await new Promise(r => setTimeout(r, 0));
-    expect(await api.getServerInfo()).toMatchObject(info);
   });
 });

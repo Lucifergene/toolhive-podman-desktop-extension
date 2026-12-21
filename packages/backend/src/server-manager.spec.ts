@@ -102,6 +102,55 @@ describe('ServerManager', () => {
     expect(spawnFn).not.toHaveBeenCalled();
   });
 
+  test('getInfo returns full adopted info, none before any ensure', async () => {
+    const other = join(tmp, 'other.sock');
+    const srv = http.createServer((_q, r) => {
+      r.setHeader('X-Toolhive-Nonce', 'n1');
+      r.setHeader('content-type', 'application/json');
+      r.end(JSON.stringify({ version: 'v0.79.0' }));
+    });
+    await new Promise<void>(res => srv.listen(other, res));
+    servers.push(srv);
+    vi.mocked(discoverServer).mockResolvedValue({ socketPath: other, pid: 999999, nonce: 'n1' });
+    const m = make();
+    expect(m.getInfo()).toEqual({ mode: 'none' });
+    await m.ensureServer();
+    expect(m.getInfo()).toMatchObject({
+      mode: 'discovered',
+      socketPath: other,
+      pid: 999999,
+      thvVersion: 'v0.79.0',
+      versionBelowFloor: expect.any(Boolean),
+    });
+  });
+
+  test('getInfo carries failure details after a failed ensure', async () => {
+    vi.mocked(findThvBinary).mockResolvedValue(undefined);
+    const m = make();
+    await m.ensureServer();
+    expect(m.getInfo()).toMatchObject({
+      mode: 'none',
+      lastError: 'thv binary not found',
+      noBinary: true,
+      reason: 'no-binary',
+    });
+  });
+
+  test('getInfo does not return the previous attempt stale error mid-flight', async () => {
+    vi.mocked(findThvBinary).mockResolvedValueOnce(undefined);
+    const m = make();
+    await m.ensureServer();
+    expect(m.getInfo().lastError).toBeDefined();
+    let release!: (v: undefined) => void;
+    vi.mocked(discoverServer).mockReturnValueOnce(new Promise(r => (release = r)));
+    const p = m.ensureServer({ manual: true });
+    expect(m.getInfo()).toEqual({ mode: 'none' });
+    release(undefined);
+    await p;
+    expect(m.getInfo().mode).toBe('spawned');
+    await m.shutdown();
+  });
+
   test('spawns a server when none is discovered', async () => {
     const spawnFn = realSpawn();
     const m = make({ spawnFn });
