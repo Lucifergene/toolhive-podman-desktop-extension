@@ -2,11 +2,11 @@
 let { status }: { status: string } = $props();
 
 const VARIANTS: Record<string, { variant: string; classes: string }> = {
-  running: { variant: 'running', classes: 'status-running bg-green-600 text-white' },
-  starting: { variant: 'pending', classes: 'status-pending bg-amber-500 text-black' },
-  pending: { variant: 'pending', classes: 'status-pending bg-amber-500 text-black' },
+  running: { variant: 'running', classes: 'status-running' },
+  starting: { variant: 'pending', classes: 'status-pending' },
+  pending: { variant: 'pending', classes: 'status-pending' },
 };
-const GREY = { variant: 'grey', classes: 'status-grey bg-gray-500 text-white' };
+const GREY = { variant: 'grey', classes: 'status-grey' };
 const style = $derived(VARIANTS[status] ?? GREY);
 </script>
 

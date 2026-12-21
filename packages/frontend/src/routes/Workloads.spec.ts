@@ -67,6 +67,15 @@ afterEach(() => {
 });
 
 describe('Workloads', () => {
+  test('presents the route as MCP Servers with MCP-oriented table headings', async () => {
+    await mountWith();
+
+    expect(screen.getByRole('heading', { name: 'MCP Servers', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'MCP Server' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Image' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Package' })).toBeNull();
+  });
+
   test('renders workloads from api', async () => {
     await mountWith();
     expect(screen.getAllByTestId('workload-row')).toHaveLength(2);
@@ -78,7 +87,7 @@ describe('Workloads', () => {
     api.getWorkloads.mockReturnValue(new Promise(() => {}));
     render(Workloads);
     await tick(0);
-    expect(screen.getByText('Loading workloads…')).toBeInTheDocument();
+    expect(screen.getByText('Loading MCP servers…')).toBeInTheDocument();
     expect(screen.queryByText('No MCP servers running yet')).toBeNull();
   });
 

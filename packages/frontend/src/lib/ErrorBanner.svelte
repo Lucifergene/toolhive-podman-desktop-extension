@@ -15,9 +15,9 @@ let {
 } = $props();
 </script>
 
-<div role="alert" class="flex items-center gap-3 rounded border border-red-600 bg-red-600/10 p-3">
+<div role="alert" class="thv-card thv-alert-error flex items-center gap-3 p-3">
   <div class="flex-1">
-    <div class="font-semibold">
+    <div class="font-semibold" data-alert-title>
       {error.name === 'ToolHiveApiError' ? 'ToolHive API error' : 'Cannot reach ToolHive'}
     </div>
     <div class="text-sm opacity-80">{error.message}</div>
@@ -25,7 +25,7 @@ let {
   {#if onRetry}
     <button
       type="button"
-      class="rounded bg-purple-500 px-3 py-1 text-white disabled:opacity-50"
+      class="thv-button thv-button-primary"
       disabled={pending}
       aria-busy={pending}
       onclick={() => {

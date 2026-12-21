@@ -53,13 +53,13 @@ onDestroy(() => unsubscribeRoute?.());
 </script>
 
 <Route path="/*" breadcrumb="ToolHive" isAppMounted={isMounted}>
-  <main class="flex flex-col w-screen h-screen overflow-hidden bg-[var(--pd-content-bg)]">
+  <main class="flex h-screen w-screen flex-col overflow-hidden bg-[var(--pd-content-bg)]">
     <Nav />
     <div class="flex flex-col w-full flex-1 overflow-auto">
-      <Route path="/" breadcrumb="Workloads">
+      <Route path="/" breadcrumb="MCP Servers">
         <Workloads onAddServer={openRunForm} />
       </Route>
-      <Route path="/workloads/:name" breadcrumb="Workload" let:params>
+      <Route path="/workloads/:name" breadcrumb="MCP Server" let:params>
         <WorkloadDetail name={params.name} />
       </Route>
       <Route path="/registry" breadcrumb="Registry">

@@ -3,7 +3,7 @@ import { router } from 'tinro';
 import { onMount } from 'svelte';
 
 const items = [
-  { label: 'Workloads', href: '/' },
+  { label: 'MCP Servers', href: '/' },
   { label: 'Registry', href: '/registry' },
   { label: 'Settings', href: '/settings' },
 ];
@@ -17,13 +17,13 @@ function isActive(href: string): boolean {
 }
 </script>
 
-<nav aria-label="Main" class="flex gap-1 border-b border-gray-700 px-4 py-2">
+<nav aria-label="Main" class="thv-nav">
   {#each items as item (item.href)}
     <a
       href={item.href}
       aria-current={isActive(item.href) ? 'page' : undefined}
       data-active={isActive(item.href)}
-      class="rounded px-3 py-1 {isActive(item.href) ? 'bg-purple-500 text-white font-semibold' : 'opacity-80'}"
+      class="thv-nav-link"
       onclick={e => {
         e.preventDefault();
         router.goto(item.href);

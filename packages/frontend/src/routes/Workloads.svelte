@@ -262,14 +262,15 @@ async function dismissCreate(name: string) {
 }
 </script>
 
-<div class="flex flex-col gap-3 p-4">
+<div class="thv-page">
   {#if serverInfo?.versionBelowFloor && !versionDismissed}
-    <div role="status" class="flex items-center gap-3 rounded border border-amber-600 bg-amber-600/10 p-3">
+    <div role="status" class="thv-card thv-alert-warning flex items-center gap-3 p-3">
       <div class="flex-1">
         ToolHive {serverInfo.thvVersion ?? ''} is older than the supported minimum (v0.79.0). Some features may not work.
       </div>
       <button
         type="button"
+        class="thv-button"
         aria-label="Dismiss version warning"
         onclick={() => {
           dismissVersionWarning();
@@ -279,47 +280,41 @@ async function dismissCreate(name: string) {
   {/if}
 
   <div class="flex items-center justify-between gap-3">
-    <h1 class="text-2xl font-semibold outline-none" use:focusHeading>Workloads</h1>
-    <button
-      type="button"
-      class="rounded border border-[var(--pd-border)] px-3 py-2"
-      disabled={noServer || recovering}
-      onclick={() => onAddServer()}>Enter image manually</button>
+    <h1 class="text-2xl font-semibold outline-none" use:focusHeading>MCP Servers</h1>
+    <button type="button" class="thv-button" disabled={noServer || recovering} onclick={() => onAddServer()}
+      >Enter image manually</button>
   </div>
 
   {#each failedCreates as c (c.name)}
-    <div
-      role="alert"
-      data-testid="create-error"
-      class="flex items-center gap-3 rounded border border-red-600 bg-red-600/10 p-3">
+    <div role="alert" data-testid="create-error" class="thv-card thv-alert-error flex items-center gap-3 p-3">
       <div class="flex-1">
-        <div class="font-semibold">Could not create {c.name}</div>
+        <div class="font-semibold" data-alert-title>Could not create {c.name}</div>
         <div class="text-sm opacity-80">{c.error ?? 'Unknown error'}</div>
       </div>
-      <button type="button" aria-label="Dismiss create error for {c.name}" onclick={() => dismissCreate(c.name)}
-        >Dismiss</button>
+      <button
+        type="button"
+        class="thv-button"
+        aria-label="Dismiss create error for {c.name}"
+        onclick={() => dismissCreate(c.name)}>Dismiss</button>
     </div>
   {/each}
   {#each pendingCreates as c (c.name)}
-    <div role="status" data-testid="create-pending" class="rounded border border-purple-500 bg-purple-500/10 p-3">
+    <div role="status" data-testid="create-pending" class="thv-card flex items-center gap-2 p-3">
       <StatusBadge status="starting" /> Creating {c.name}… pulling the image can take a few minutes.
     </div>
   {/each}
 
   {#if serverStarting && !recovering}
-    <div class="flex flex-col items-center gap-3 p-8 text-center" data-testid="server-starting">
+    <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="server-starting">
       <div role="status" class="text-lg font-semibold">Starting ToolHive server…</div>
     </div>
   {:else if noServer}
-    <div class="flex flex-col items-center gap-3 p-8 text-center" data-testid="no-server">
+    <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="no-server">
       <div class="text-lg font-semibold">ToolHive server is not running</div>
-      {#if serverInfo?.lastError}<div class="text-sm opacity-80">{serverInfo.lastError}</div>{/if}
-      {#if recoverError}<div role="alert" class="text-sm text-red-600">{recoverError}</div>{/if}
-      <button
-        type="button"
-        class="rounded bg-purple-500 px-3 py-1 text-white disabled:opacity-50"
-        disabled={recovering}
-        onclick={recover}>{recovering ? 'Starting…' : 'Start server'}</button>
+      {#if serverInfo?.lastError}<div class="text-sm text-[var(--thv-muted)]">{serverInfo.lastError}</div>{/if}
+      {#if recoverError}<div role="alert" class="thv-error-text text-sm">{recoverError}</div>{/if}
+      <button type="button" class="thv-button thv-button-primary" disabled={recovering} onclick={recover}
+        >{recovering ? 'Starting…' : 'Start server'}</button>
       {#if serverInfo?.noBinary}
         <a href="/settings" class="underline" onclick={e => go(e, '/settings')}>Open Settings to install thv</a>
       {/if}
@@ -331,92 +326,102 @@ async function dismissCreate(name: string) {
       pending={recovering}
       retryLabel={connectOnly ? 'Start server' : 'Retry'}
       pendingLabel={connectOnly ? 'Starting…' : 'Retrying…'} />
-    {#if recoverError}<div role="alert" class="text-sm text-red-600">{recoverError}</div>{/if}
+    {#if recoverError}<div role="alert" class="thv-error-text text-sm">{recoverError}</div>{/if}
   {:else if loading}
-    <table class="w-full text-left" aria-busy="true">
-      <thead><tr><th>Name</th><th>Status</th><th>Package</th><th>URL</th><th>Group</th><th>Actions</th></tr></thead>
-      <tbody><tr><td colspan="6" class="p-3 opacity-70"><div role="status">Loading workloads…</div></td></tr></tbody>
-    </table>
+    <div class="thv-table-frame">
+      <table class="thv-table" aria-busy="true">
+        <thead
+          ><tr><th>MCP Server</th><th>Status</th><th>Image</th><th>URL</th><th>Group</th><th>Actions</th></tr></thead>
+        <tbody><tr><td colspan="6"><div role="status">Loading MCP servers…</div></td></tr></tbody>
+      </table>
+    </div>
   {:else if workloads.length === 0}
     {#if !pendingCreates.length}
-      <div class="flex flex-col items-center gap-3 p-8 text-center" data-testid="no-workloads">
+      <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="no-workloads">
         <div class="text-lg font-semibold">No MCP servers running yet</div>
         <div class="text-sm opacity-80">Pick one from the registry to get started.</div>
-        <button
-          type="button"
-          class="rounded bg-purple-500 px-3 py-1 text-white"
-          onclick={() => router.goto('/registry')}>Browse registry</button>
+        <button type="button" class="thv-button thv-button-primary" onclick={() => router.goto('/registry')}
+          >Browse registry</button>
       </div>
     {/if}
   {:else}
-    <table class="w-full text-left">
-      <thead>
-        <tr><th>Name</th><th>Status</th><th>Package</th><th>URL</th><th>Group</th><th>Actions</th></tr>
-      </thead>
-      <tbody>
-        {#each workloads as w (w.name)}
-          {@const row = rows[w.name] ?? {}}
-          <tr data-testid="workload-row" data-name={w.name}>
-            <td>
-              <a href="/workloads/{w.name}" onclick={e => go(e, `/workloads/${w.name}`)}>{w.name}</a>
-            </td>
-            <td>
-              {#if row.deleting}
-                <StatusBadge status="starting" /> <span class="text-sm">Deleting…</span>
-              {:else}
-                <StatusBadge status={w.status} />
-              {/if}
-            </td>
-            <td>{w.package ?? ''}</td>
-            <td>{w.url ?? ''}</td>
-            <td>{w.group ?? ''}</td>
-            <td>
-              <div class="flex flex-col gap-1">
-                {#if row.confirming}
-                  <div role="group" aria-label="Delete {w.name} confirmation" class="flex gap-2">
-                    <button type="button" aria-label="Confirm delete {w.name}" onclick={() => confirmDelete(w.name)}
-                      >Delete</button>
-                    <button
-                      type="button"
-                      aria-label="Cancel delete {w.name}"
-                      onclick={() => patchRow(w.name, { confirming: false })}>Cancel</button>
-                  </div>
+    <div class="thv-table-frame">
+      <table class="thv-table">
+        <thead>
+          <tr><th>MCP Server</th><th>Status</th><th>Image</th><th>URL</th><th>Group</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {#each workloads as w (w.name)}
+            {@const row = rows[w.name] ?? {}}
+            <tr data-testid="workload-row" data-name={w.name}>
+              <td>
+                <a href="/workloads/{w.name}" onclick={e => go(e, `/workloads/${w.name}`)}>{w.name}</a>
+              </td>
+              <td>
+                {#if row.deleting}
+                  <StatusBadge status="starting" /> <span class="text-sm">Deleting…</span>
                 {:else}
-                  <div class="flex gap-2">
-                    {#if isActiveStatus(w.status)}
+                  <StatusBadge status={w.status} />
+                {/if}
+              </td>
+              <td>{w.package ?? ''}</td>
+              <td>{w.url ?? ''}</td>
+              <td>{w.group ?? ''}</td>
+              <td>
+                <div class="flex flex-col gap-2">
+                  {#if row.confirming}
+                    <div role="group" aria-label="Delete {w.name} confirmation" class="flex gap-2">
                       <button
                         type="button"
-                        aria-label="Stop {w.name}"
-                        disabled={locked(row)}
-                        onclick={() => runAction(w.name, () => toolhiveClient.stopWorkload(w.name))}>Stop</button>
-                    {:else}
+                        class="thv-button thv-button-danger"
+                        aria-label="Confirm delete {w.name}"
+                        onclick={() => confirmDelete(w.name)}>Delete</button>
                       <button
                         type="button"
-                        aria-label="Start {w.name}"
+                        class="thv-button"
+                        aria-label="Cancel delete {w.name}"
+                        onclick={() => patchRow(w.name, { confirming: false })}>Cancel</button>
+                    </div>
+                  {:else}
+                    <div class="flex gap-2">
+                      {#if isActiveStatus(w.status)}
+                        <button
+                          type="button"
+                          class="thv-button"
+                          aria-label="Stop {w.name}"
+                          disabled={locked(row)}
+                          onclick={() => runAction(w.name, () => toolhiveClient.stopWorkload(w.name))}>Stop</button>
+                      {:else}
+                        <button
+                          type="button"
+                          class="thv-button"
+                          aria-label="Start {w.name}"
+                          disabled={locked(row)}
+                          onclick={() => runAction(w.name, () => toolhiveClient.startWorkload(w.name))}>Start</button>
+                      {/if}
+                      <button
+                        type="button"
+                        class="thv-button thv-button-danger"
+                        aria-label="Delete {w.name}"
                         disabled={locked(row)}
-                        onclick={() => runAction(w.name, () => toolhiveClient.startWorkload(w.name))}>Start</button>
-                    {/if}
-                    <button
-                      type="button"
-                      aria-label="Delete {w.name}"
-                      disabled={locked(row)}
-                      onclick={() => patchRow(w.name, { confirming: true, error: undefined })}>Delete</button>
-                  </div>
-                {/if}
-                {#if row.error}
-                  <div role="alert" class="text-sm text-red-600" data-testid="row-error">
-                    {row.error}
-                    <button
-                      type="button"
-                      aria-label="Dismiss error for {w.name}"
-                      onclick={() => patchRow(w.name, { error: undefined })}>×</button>
-                  </div>
-                {/if}
-              </div>
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+                        onclick={() => patchRow(w.name, { confirming: true, error: undefined })}>Delete</button>
+                    </div>
+                  {/if}
+                  {#if row.error}
+                    <div role="alert" class="thv-error-text text-sm" data-testid="row-error">
+                      {row.error}
+                      <button
+                        type="button"
+                        aria-label="Dismiss error for {w.name}"
+                        onclick={() => patchRow(w.name, { error: undefined })}>×</button>
+                    </div>
+                  {/if}
+                </div>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   {/if}
 </div>

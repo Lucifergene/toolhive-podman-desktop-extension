@@ -5,9 +5,9 @@ import type { ServerInfo } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 
 const MODE_CLASSES: Record<string, string> = {
-  discovered: 'bg-green-600 text-white',
-  spawned: 'bg-blue-600 text-white',
-  none: 'bg-gray-500 text-white',
+  discovered: 'status-running',
+  spawned: 'status-spawned',
+  none: 'status-grey',
 };
 
 let info = $state<ServerInfo | undefined>();
@@ -101,62 +101,65 @@ async function start(): Promise<void> {
 }
 </script>
 
-<div class="p-4 space-y-4">
+<div class="thv-page">
   <h1 class="text-xl font-semibold outline-none" use:focusHeading>Settings</h1>
-  {#if error}<div role="alert" class="text-red-500">{error}</div>{/if}
+  {#if error}<div role="alert" class="thv-card thv-alert-error p-3">{error}</div>{/if}
   {#if info}
-    <dl class="grid grid-cols-[10rem_1fr] gap-2">
-      <dt>Server mode</dt>
-      <dd>
-        <span
-          data-testid="mode-badge"
-          data-variant={info.mode}
-          class="inline-block rounded px-2 py-0.5 text-xs font-semibold {MODE_CLASSES[info.mode] ?? MODE_CLASSES.none}"
-          >{info.mode}</span>
-      </dd>
-      {#if info.socketPath}
-        <dt>Socket path</dt>
-        <dd>{info.socketPath}</dd>
-      {/if}
-      {#if info.thvVersion}
-        <dt>thv version</dt>
+    <div class="thv-card p-4">
+      <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3">
+        <dt class="text-[var(--thv-muted)]">Server mode</dt>
         <dd>
-          <span>{info.thvVersion}</span>
-          {#if info.versionBelowFloor}<span class="ml-2 text-amber-500">⚠ below v0.79.0</span>{/if}
+          <span
+            data-testid="mode-badge"
+            data-variant={info.mode}
+            class="inline-block rounded px-2 py-0.5 text-xs font-semibold {MODE_CLASSES[info.mode] ??
+              MODE_CLASSES.none}">{info.mode}</span>
         </dd>
-      {/if}
-    </dl>
+        {#if info.socketPath}
+          <dt class="text-[var(--thv-muted)]">Socket path</dt>
+          <dd>{info.socketPath}</dd>
+        {/if}
+        {#if info.thvVersion}
+          <dt class="text-[var(--thv-muted)]">thv version</dt>
+          <dd>
+            <span>{info.thvVersion}</span>
+            {#if info.versionBelowFloor}<span class="thv-warning-text ml-2">⚠ below v0.79.0</span>{/if}
+          </dd>
+        {/if}
+      </dl>
+    </div>
     {#if info.installState}
       <div data-testid="install-state">
         {#if info.installState === 'downloading'}Downloading thv…{/if}
         {#if info.installState === 'verifying'}Verifying thv…{/if}
         {#if info.installState === 'done'}thv installed.{/if}
-        {#if info.installState === 'failed'}<span role="alert" class="text-red-500"
+        {#if info.installState === 'failed'}<span role="alert" class="thv-error-text"
             >Install failed: {info.installError}</span
           >{/if}
       </div>
     {/if}
     {#if info.noBinary && info.installState !== 'done'}
-      <button class="rounded bg-purple-600 px-3 py-1 text-white" onclick={download} disabled={installing}
-        >Download thv…</button>
+      <button class="thv-button thv-button-primary" onclick={download} disabled={installing}>Download thv…</button>
     {/if}
     {#if info.mode === 'none' && info.starting && !starting}
       <div role="status" data-testid="server-starting">Starting ToolHive server…</div>
     {:else if info.mode === 'none'}
       {#if info.lastError && !starting}
-        <div role="alert" data-testid="last-error" class="text-red-500">
+        <div role="alert" data-testid="last-error" class="thv-error-text">
           Server failed to start{info.reason ? ` (${info.reason})` : ''}: {info.lastError}
         </div>
       {/if}
-      <button class="rounded bg-purple-600 px-3 py-1 text-white" onclick={start} disabled={starting}
+      <button class="thv-button thv-button-primary" onclick={start} disabled={starting}
         >{starting ? 'Starting…' : 'Start server'}</button>
     {/if}
   {/if}
-  <div>
+  <div class="thv-card flex flex-col gap-3 p-4">
     <label class="flex items-center gap-2">
       <input type="checkbox" checked={connectOnly} onchange={onToggle} />
       <span>Connect only (never spawn thv)</span>
     </label>
-    <p class="text-sm text-gray-400">Takes effect after reloading the extension / restarting Podman Desktop</p>
+    <p class="text-sm text-[var(--thv-muted)]">
+      Takes effect after reloading the extension / restarting Podman Desktop
+    </p>
   </div>
 </div>

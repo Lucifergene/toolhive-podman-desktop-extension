@@ -8,7 +8,22 @@ test('renders nav shell with active route', async () => {
   router.goto('/registry');
   render(Nav);
   const links = screen.getAllByRole('link').map(l => l.textContent);
-  expect(links).toEqual(['Workloads', 'Registry', 'Settings']);
+  expect(links).toEqual(['MCP Servers', 'Registry', 'Settings']);
   expect(screen.getByRole('link', { name: 'Registry' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('link', { name: 'Workloads' })).not.toHaveAttribute('aria-current');
+  expect(screen.getByRole('link', { name: 'MCP Servers' })).not.toHaveAttribute('aria-current');
+});
+
+test.each([
+  ['/', 'MCP Servers'],
+  ['/workloads/alpha', 'MCP Servers'],
+  ['/registry', 'Registry'],
+  ['/settings', 'Settings'],
+])('marks %s as the active %s route', async (path, activeLabel) => {
+  router.goto(path);
+  render(Nav);
+
+  expect(screen.getByRole('link', { name: activeLabel })).toHaveAttribute('aria-current', 'page');
+  for (const label of ['MCP Servers', 'Registry', 'Settings']) {
+    if (label !== activeLabel) expect(screen.getByRole('link', { name: label })).not.toHaveAttribute('aria-current');
+  }
 });

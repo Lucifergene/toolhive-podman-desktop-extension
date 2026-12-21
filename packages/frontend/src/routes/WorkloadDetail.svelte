@@ -109,8 +109,9 @@ async function copyUrl() {
 }
 </script>
 
-<div class="flex flex-col gap-3 p-4">
+<div class="thv-page">
   <a
+    class="thv-link w-fit"
     href="/"
     onclick={e => {
       e.preventDefault();
@@ -118,7 +119,7 @@ async function copyUrl() {
     }}>← Back to workloads</a>
   <h1 class="text-2xl font-semibold outline-none" use:focusHeading>{name}</h1>
 
-  <div class="flex flex-col gap-2 rounded border p-3" data-testid="status-card">
+  <div class="thv-card flex flex-col gap-3 p-4" data-testid="status-card">
     <div class="flex items-center gap-3">
       {#if status}<StatusBadge status={status} />{/if}
       {#if workload?.package}<span class="text-sm opacity-80">{workload.package}</span>{/if}
@@ -131,10 +132,10 @@ async function copyUrl() {
           type="text"
           readonly
           aria-label="Workload URL"
-          class="flex-1 rounded border px-2 py-1 text-sm"
+          class="flex-1 rounded border border-[var(--thv-border)] bg-[var(--pd-content-bg)] px-2 py-1 text-sm"
           value={workload.url}
           onfocus={e => e.currentTarget.select()} />
-        <button type="button" aria-label="Copy URL" onclick={copyUrl}>Copy</button>
+        <button type="button" class="thv-button" aria-label="Copy URL" onclick={copyUrl}>Copy</button>
         {#if copied}<span role="status" class="text-sm text-green-600">Copied</span>{/if}
         {#if copyFailed}<span role="status" class="text-sm">Press Ctrl/Cmd+C to copy the selected URL</span>{/if}
       </div>
@@ -143,18 +144,24 @@ async function copyUrl() {
       <button
         type="button"
         aria-label="Restart {name}"
-        class="rounded bg-purple-500 px-3 py-1 text-white disabled:opacity-50"
+        class="thv-button thv-button-primary"
         disabled={restarting}
         onclick={restart}>{restarting ? 'Restarting…' : 'Restart'}</button>
-      <button type="button" aria-label="Refresh" disabled={loading} onclick={() => load()}>Refresh</button>
+      <button type="button" class="thv-button" aria-label="Refresh" disabled={loading} onclick={() => load()}
+        >Refresh</button>
     </div>
-    {#if actionError}<div role="alert" class="text-sm text-red-600">{actionError}</div>{/if}
+    {#if actionError}<div role="alert" class="thv-error-text text-sm">{actionError}</div>{/if}
   </div>
 
-  <div role="tablist" aria-label="Log type" class="flex gap-2">
-    <button type="button" role="tab" aria-selected={tab === 'logs'} onclick={() => selectTab('logs')}>Logs</button>
-    <button type="button" role="tab" aria-selected={tab === 'proxy'} onclick={() => selectTab('proxy')}
-      >Proxy logs</button>
+  <div role="tablist" aria-label="Log type" class="flex gap-2 border-b border-[var(--thv-border)]">
+    <button type="button" class="thv-button" role="tab" aria-selected={tab === 'logs'} onclick={() => selectTab('logs')}
+      >Logs</button>
+    <button
+      type="button"
+      class="thv-button"
+      role="tab"
+      aria-selected={tab === 'proxy'}
+      onclick={() => selectTab('proxy')}>Proxy logs</button>
   </div>
 
   <div role="tabpanel">
