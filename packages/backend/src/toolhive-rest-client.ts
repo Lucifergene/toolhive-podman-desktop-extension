@@ -137,16 +137,21 @@ export class ToolHiveRestClient {
   }
 
   async listRegistry(): Promise<RegistryServer[]> {
-    const data = this.json<{ servers?: RawRegistryServer[] }>(
+    const data = this.json<{ servers?: RawRegistryServer[]; remote_servers?: RawRegistryServer[] }>(
       await this.request('GET', `${BASE}/registry/default/servers`),
     );
-    return (data.servers ?? []).map(s => ({
+    const metadata = (s: RawRegistryServer) => ({
       name: s.name,
       title: s.title,
       description: s.description,
-      image: s.image,
       repository: s.repository_url,
+    });
+    const servers: RegistryServer[] = (data.servers ?? []).map(s => ({
+      ...metadata(s),
+      image: s.image,
     }));
+    const remoteServers: RegistryServer[] = (data.remote_servers ?? []).map(s => metadata(s));
+    return [...servers, ...remoteServers];
   }
 
   async refreshRegistry(): Promise<void> {

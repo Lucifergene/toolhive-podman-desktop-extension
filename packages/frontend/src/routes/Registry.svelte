@@ -11,11 +11,14 @@ let { onAddServer = () => undefined }: { onAddServer?: (prefill?: { image?: stri
   $props();
 
 let servers = $state<RegistryServer[]>([]);
+let totalCount = $state(0);
 let query = $state('');
 let loading = $state(true);
+let refreshing = $state(false);
 let error = $state<{ name?: string; message: string }>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
+let totalSeq = 0;
 
 /** `io.github.stacklok/time` -> `time`; keeps only workload-name-safe characters. */
 export function workloadName(name: string): string {
@@ -30,9 +33,11 @@ export function workloadName(name: string): string {
 
 async function load(q: string): Promise<void> {
   const mine = ++seq;
+  const totalRequest = q ? undefined : ++totalSeq;
   loading = true;
   try {
     const result = q ? await toolhiveClient.searchRegistry(q) : await toolhiveClient.listRegistry();
+    if (totalRequest !== undefined && totalRequest === totalSeq) totalCount = result.length;
     if (mine !== seq) return;
     servers = result;
     error = undefined;
@@ -41,6 +46,27 @@ async function load(q: string): Promise<void> {
     error = err instanceof Error ? err : { message: String(err) };
   } finally {
     if (mine === seq) loading = false;
+  }
+}
+
+async function refresh(): Promise<void> {
+  if (refreshing) return;
+  const mine = ++seq;
+  const totalRequest = ++totalSeq;
+  const activeQuery = query.trim();
+  refreshing = true;
+  error = undefined;
+  try {
+    await toolhiveClient.refreshRegistry();
+    const all = await toolhiveClient.listRegistry();
+    const results = activeQuery ? await toolhiveClient.searchRegistry(activeQuery) : all;
+    if (mine !== seq || totalRequest !== totalSeq || activeQuery !== query.trim()) return;
+    totalCount = all.length;
+    servers = results;
+  } catch (err) {
+    if (mine === seq) error = err instanceof Error ? err : { message: String(err) };
+  } finally {
+    refreshing = false;
   }
 }
 
@@ -65,8 +91,16 @@ onDestroy(() => clearTimeout(timer));
 <div class="flex flex-col gap-3 p-4">
   <div class="flex items-center justify-between gap-3">
     <h1 class="text-xl font-semibold outline-none" use:focusHeading>Registry</h1>
-    <button type="button" class="rounded border border-[var(--pd-border)] px-3 py-2" onclick={() => onAddServer()}
-      >Enter image manually</button>
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="rounded border border-[var(--pd-border)] px-3 py-2"
+        disabled={refreshing}
+        aria-label="Refresh registry"
+        onclick={() => refresh()}>{refreshing ? 'Refreshing…' : 'Refresh'}</button>
+      <button type="button" class="rounded border border-[var(--pd-border)] px-3 py-2" onclick={() => onAddServer()}
+        >Enter image manually</button>
+    </div>
   </div>
   <input
     type="search"
@@ -77,7 +111,19 @@ onDestroy(() => clearTimeout(timer));
     oninput={onInput} />
   {#if error}
     <ErrorBanner error={error} onRetry={() => load(query.trim())} pending={loading} />
-  {:else if loading && servers.length === 0}
+  {/if}
+  {#if query.trim()}
+    <div aria-live="polite">
+      {servers.length}
+      {servers.length === 1 ? 'result' : 'results'} ({totalCount} total in ToolHive registry)
+    </div>
+  {:else}
+    <div aria-live="polite">
+      {totalCount}
+      {totalCount === 1 ? 'server' : 'servers'} in ToolHive registry
+    </div>
+  {/if}
+  {#if loading && servers.length === 0}
     <div>Loading…</div>
   {:else if servers.length === 0}
     <div>{query.trim() ? `No matches for "${query.trim()}"` : 'The registry is empty.'}</div>
@@ -90,12 +136,15 @@ onDestroy(() => clearTimeout(timer));
             {#if s.description}<div class="text-sm opacity-80">{s.description}</div>{/if}
             {#if s.image}<div class="font-mono text-xs opacity-60">{s.image}</div>{/if}
           </div>
-          <button
-            type="button"
-            class="rounded bg-purple-500 px-3 py-1 text-white"
-            disabled={!s.image}
-            aria-label={`Run ${s.title ?? s.name}`}
-            onclick={() => run(s)}>Run</button>
+          {#if s.image}
+            <button
+              type="button"
+              class="rounded bg-purple-500 px-3 py-1 text-white"
+              aria-label={`Run ${s.title ?? s.name}`}
+              onclick={() => run(s)}>Run</button>
+          {:else}
+            <span class="text-sm opacity-70">Not available for local install</span>
+          {/if}
         </li>
       {/each}
     </ul>

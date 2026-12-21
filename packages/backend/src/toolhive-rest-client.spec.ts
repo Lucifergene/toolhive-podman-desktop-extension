@@ -304,7 +304,16 @@ describe('ToolHiveRestClient', () => {
             repository_url: 'https://github.com/x/time',
           },
         ],
-        remote_servers: [{ name: 'ignored' }],
+        remote_servers: [
+          {
+            name: 'io.example/remote',
+            title: 'Remote server',
+            description: 'Hosted elsewhere',
+            repository_url: 'https://github.com/example/remote',
+            url: 'https://mcp.example.com',
+            headers: [{ name: 'Authorization', default: 'must-not-be-exposed' }],
+          },
+        ],
       }),
     );
     const result = await new ToolHiveRestClient(sock).listRegistry();
@@ -317,6 +326,12 @@ describe('ToolHiveRestClient', () => {
         description: 'Time server',
         image: 'ghcr.io/stacklok/dockyard/uvx/mcp-server-time:2026.11.18',
         repository: 'https://github.com/x/time',
+      },
+      {
+        name: 'io.example/remote',
+        title: 'Remote server',
+        description: 'Hosted elsewhere',
+        repository: 'https://github.com/example/remote',
       },
     ]);
   });

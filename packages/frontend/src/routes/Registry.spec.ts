@@ -3,7 +3,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Registry from './Registry.svelte';
 
-const api = vi.hoisted(() => ({ listRegistry: vi.fn(), searchRegistry: vi.fn() }));
+const api = vi.hoisted(() => ({
+  listRegistry: vi.fn(),
+  searchRegistry: vi.fn(),
+  refreshRegistry: vi.fn(),
+}));
 vi.mock('../api/client', () => ({
   toolhiveClient: api,
   saveRouterState: vi.fn(),
@@ -14,6 +18,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   api.listRegistry.mockReset();
   api.searchRegistry.mockReset();
+  api.refreshRegistry.mockReset();
   api.listRegistry.mockResolvedValue([
     { name: 'io.github.stacklok/time', title: 'Time', description: 'clock', image: 'ghcr.io/x/time:1' },
   ]);
@@ -51,5 +56,97 @@ describe('Registry', () => {
     render(Registry);
     await vi.advanceTimersByTimeAsync(0);
     expect(screen.getByRole('alert')).toHaveTextContent('down');
+  });
+
+  test('shows live total and labels the filtered count as results', async () => {
+    api.listRegistry.mockResolvedValue([
+      { name: 'io.github.stacklok/time', title: 'Time', image: 'ghcr.io/x/time:1' },
+      { name: 'io.example/remote', title: 'Remote server', description: 'Hosted elsewhere' },
+    ]);
+    api.searchRegistry.mockResolvedValue([{ name: 'io.example/remote', title: 'Remote server' }]);
+    render(Registry);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(screen.getByText('2 servers in ToolHive registry')).toBeInTheDocument();
+    await fireEvent.input(screen.getByLabelText('Search registry'), { target: { value: 'remote' } });
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(await screen.findByText('1 result (2 total in ToolHive registry)')).toBeInTheDocument();
+  });
+
+  test('keeps the unfiltered total when the first list response arrives after search', async () => {
+    let finishList!: (servers: { name: string; title: string; image?: string }[]) => void;
+    api.listRegistry.mockReturnValueOnce(
+      new Promise(resolve => {
+        finishList = resolve;
+      }),
+    );
+    api.searchRegistry.mockResolvedValue([{ name: 'io.example/remote', title: 'Remote server' }]);
+    render(Registry);
+    await fireEvent.input(screen.getByLabelText('Search registry'), { target: { value: 'remote' } });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(api.searchRegistry).toHaveBeenCalledWith('remote');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('Remote server')).toBeInTheDocument();
+
+    finishList([
+      { name: 'io.example/remote', title: 'Remote server' },
+      { name: 'io.github.stacklok/time', title: 'Time', image: 'ghcr.io/x/time:1' },
+    ]);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('1 result (2 total in ToolHive registry)')).toBeInTheDocument();
+  });
+
+  test('refreshes once, reloads the active query and updates the live total', async () => {
+    const remote = { name: 'io.example/remote', title: 'Remote server', description: 'Hosted elsewhere' };
+    api.listRegistry
+      .mockResolvedValueOnce([{ name: 'io.github.stacklok/time', title: 'Time', image: 'ghcr.io/x/time:1' }])
+      .mockResolvedValueOnce([{ name: 'io.github.stacklok/time', title: 'Time', image: 'ghcr.io/x/time:1' }, remote]);
+    api.searchRegistry.mockResolvedValue([remote]);
+    let finishRefresh!: () => void;
+    api.refreshRegistry.mockReturnValueOnce(new Promise<void>(resolve => (finishRefresh = resolve)));
+    render(Registry);
+    await vi.advanceTimersByTimeAsync(0);
+    await fireEvent.input(screen.getByLabelText('Search registry'), { target: { value: 'remote' } });
+    await vi.advanceTimersByTimeAsync(300);
+    await screen.findByText('Remote server');
+
+    const refresh = screen.getByRole('button', { name: 'Refresh registry' });
+    await fireEvent.click(refresh);
+    expect(refresh).toBeDisabled();
+    expect(refresh).toHaveTextContent('Refreshing…');
+    await fireEvent.click(refresh);
+    finishRefresh();
+
+    expect(await screen.findByText('1 result (2 total in ToolHive registry)')).toBeInTheDocument();
+    expect(api.refreshRegistry).toHaveBeenCalledExactlyOnceWith();
+    expect(api.listRegistry).toHaveBeenCalledTimes(2);
+    expect(api.searchRegistry).toHaveBeenCalledTimes(2);
+  });
+
+  test('refresh failure keeps the last good results and shows an actionable error', async () => {
+    api.refreshRegistry.mockRejectedValueOnce(new Error('registry unavailable'));
+    render(Registry);
+    await vi.advanceTimersByTimeAsync(0);
+    await screen.findByText('Time');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Refresh registry' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('registry unavailable');
+    expect(screen.getByText('Time')).toBeInTheDocument();
+    expect(screen.getByText('1 server in ToolHive registry')).toBeInTheDocument();
+  });
+
+  test('keeps remote entries discoverable without exposing a local Run action', async () => {
+    api.listRegistry.mockResolvedValue([
+      { name: 'io.example/remote', title: 'Remote server', description: 'Hosted elsewhere' },
+    ]);
+    render(Registry);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await screen.findByText('Remote server')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run Remote server' })).not.toBeInTheDocument();
+    expect(screen.getByText('Not available for local install')).toBeInTheDocument();
   });
 });
