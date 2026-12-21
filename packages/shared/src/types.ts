@@ -22,12 +22,72 @@ export interface RegistryServer {
   repository?: string;
 }
 
+export interface WorkloadSecretReference {
+  name: string;
+  target: string;
+}
+
+/** Transient RPC input only. Store through the secrets API before workload creation. */
+export interface NewWorkloadSecret extends WorkloadSecretReference {
+  value: string;
+}
+
+export interface WorkloadVolume {
+  host: string;
+  container: string;
+  accessMode: 'ro' | 'rw';
+}
+
+export interface WorkloadNetworkAccess {
+  mode: 'proxy' | 'none' | 'host';
+  destinations: 'anywhere' | 'selected';
+  hosts: string[];
+  ports: number[];
+  allowHostAccess: boolean;
+}
+
+/** Webview-to-backend input, not the ToolHive REST body. */
 export interface CreateWorkloadRequest {
   name: string;
   image: string;
   env_vars?: Record<string, string>;
   group?: string;
   proxy_port?: number;
+  transport?: 'stdio' | 'sse' | 'streamable-http';
+  target_port?: number;
+  cmd_arguments?: string[];
+  proxy_mode?: 'sse' | 'streamable-http';
+  secrets?: WorkloadSecretReference[];
+  newSecrets?: NewWorkloadSecret[];
+  volumes?: WorkloadVolume[];
+  networkAccess?: WorkloadNetworkAccess;
+}
+
+/** ToolHive v0.79+ REST fields only; secrets are store references, never values. */
+export interface ToolHiveCreateWorkloadRequest {
+  name: string;
+  image: string;
+  group?: string;
+  env_vars?: Record<string, string>;
+  transport?: 'stdio' | 'sse' | 'streamable-http';
+  target_port?: number;
+  cmd_arguments?: string[];
+  proxy_port?: number;
+  proxy_mode?: 'sse' | 'streamable-http';
+  secrets?: WorkloadSecretReference[];
+  volumes?: string[];
+  network_isolation?: boolean;
+  permission_profile?: {
+    network: {
+      mode?: 'host';
+      outbound?: {
+        allow_host: string[];
+        allow_port: number[];
+        insecure_allow_all: boolean;
+      };
+    };
+  };
+  allow_docker_gateway?: boolean;
 }
 
 export interface ServerInfo {

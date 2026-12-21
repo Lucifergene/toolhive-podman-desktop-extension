@@ -7,9 +7,14 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { RPC_TIMEOUT_MS } from '/@shared/src/messages/MessageProxy';
-import { ToolHiveApiError, ToolHiveConnectionError } from '/@shared/src/types';
+import { ToolHiveApiError, ToolHiveConnectionError, type CreateWorkloadRequest } from '/@shared/src/types';
 
-import { CREATE_TIMEOUT_MS, REQUEST_TIMEOUT_MS, ToolHiveRestClient } from './toolhive-rest-client';
+import {
+  CREATE_TIMEOUT_MS,
+  REQUEST_TIMEOUT_MS,
+  ToolHiveRestClient,
+  toToolHiveCreateWorkloadRequest,
+} from './toolhive-rest-client';
 
 interface Recorded {
   method?: string;
@@ -62,6 +67,104 @@ function reply(status: number, body: string, headers: Record<string, string> = {
 }
 
 describe('ToolHiveRestClient', () => {
+  test('listSecretKeys returns only key names from the default store', async () => {
+    reply(200, '{"keys":[{"key":"token","description":"API token"},{"key":"other"}],"ignored":true}');
+    expect(await new ToolHiveRestClient(sock).listSecretKeys()).toEqual(['token', 'other']);
+    expect(recorded).toEqual([{ method: 'GET', url: '/api/v1beta/secrets/default/keys', body: '' }]);
+  });
+
+  test('listSecretKeys accepts an empty store', async () => {
+    reply(200, '{"keys":[]}');
+    expect(await new ToolHiveRestClient(sock).listSecretKeys()).toEqual([]);
+  });
+
+  test('createSecretKey posts key and value and returns the stored key only', async () => {
+    reply(201, '{"key":"stored-token","message":"created"}');
+    expect(await new ToolHiveRestClient(sock).createSecretKey('token', 'test-secret-value')).toBe('stored-token');
+    expect(recorded).toEqual([
+      { method: 'POST', url: '/api/v1beta/secrets/default/keys', body: '{"key":"token","value":"test-secret-value"}' },
+    ]);
+  });
+
+  test('createSecretKey propagates a typed conflict without overwriting the key', async () => {
+    reply(409, 'key already exists');
+    await expect(new ToolHiveRestClient(sock).createSecretKey('token', 'test-secret-value')).rejects.toMatchObject({
+      name: 'ToolHiveApiError',
+      status: 409,
+      body: 'key already exists',
+    });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0].method).toBe('POST');
+  });
+
+  test('refreshRegistry posts to the default registry and accepts empty success', async () => {
+    reply(204, '');
+    await expect(new ToolHiveRestClient(sock).refreshRegistry()).resolves.toBeUndefined();
+    expect(recorded).toEqual([{ method: 'POST', url: '/api/v1beta/registry/default/refresh', body: '' }]);
+  });
+
+  test('refreshRegistry propagates typed HTTP errors', async () => {
+    reply(503, 'registry unavailable');
+    await expect(new ToolHiveRestClient(sock).refreshRegistry()).rejects.toBeInstanceOf(ToolHiveApiError);
+  });
+
+  test.each(['ghcr.io/example/server:1', 'npx://@example/server', 'uvx://mcp-server-time', 'go://example.com/mcp'])(
+    'posts the exact mapped create body for %s including target_port',
+    async image => {
+      reply(201, '{"name":"custom","port":8080}');
+      const input: CreateWorkloadRequest = {
+        name: 'custom',
+        image,
+        group: 'dev',
+        env_vars: { REGION: ' eu ' },
+        transport: 'sse',
+        target_port: 3000,
+        proxy_port: 8080,
+        cmd_arguments: ['--flag', 'two words'],
+        secrets: [{ name: 'stored-token', target: 'TOKEN' }],
+        newSecrets: [{ name: 'pending', target: 'PENDING', value: 'never-on-the-workload-wire' }],
+        volumes: [
+          { host: '/Users/test/read only', container: '/data', accessMode: 'ro' },
+          { host: '/Users/test/write', container: '/output', accessMode: 'rw' },
+        ],
+        networkAccess: {
+          mode: 'proxy',
+          destinations: 'selected',
+          hosts: ['api.example.com'],
+          ports: [443],
+          allowHostAccess: true,
+        },
+      };
+      const before = JSON.stringify(input);
+      expect(await new ToolHiveRestClient(sock).createWorkload(toToolHiveCreateWorkloadRequest(input))).toEqual({
+        name: 'custom',
+        port: 8080,
+      });
+      expect(recorded[0].method).toBe('POST');
+      expect(recorded[0].url).toBe('/api/v1beta/workloads');
+      expect(JSON.parse(recorded[0].body)).toEqual({
+        name: 'custom',
+        image,
+        group: 'dev',
+        env_vars: { REGION: ' eu ' },
+        transport: 'sse',
+        target_port: 3000,
+        proxy_port: 8080,
+        cmd_arguments: ['--flag', 'two words'],
+        secrets: [{ name: 'stored-token', target: 'TOKEN' }],
+        volumes: ['/Users/test/read only:/data:ro', '/Users/test/write:/output'],
+        network_isolation: true,
+        permission_profile: {
+          network: { outbound: { allow_host: ['api.example.com'], allow_port: [443], insecure_allow_all: false } },
+        },
+        allow_docker_gateway: true,
+      });
+      expect(recorded[0].body).not.toContain('never-on-the-workload-wire');
+      expect(recorded[0].body).not.toContain('newSecrets');
+      expect(JSON.stringify(input)).toBe(before);
+    },
+  );
+
   // Verified live against thv v0.80.0: GET /workloads returns only running
   // workloads, so stopped ones never reach the list and the Start action in
   // Workloads.svelte is unreachable. all=true returns every status.
@@ -216,5 +319,115 @@ describe('ToolHiveRestClient', () => {
         repository: 'https://github.com/x/time',
       },
     ]);
+  });
+});
+
+describe('toToolHiveCreateWorkloadRequest', () => {
+  test('omits unused optional fields rather than supplying defaults', () => {
+    expect(toToolHiveCreateWorkloadRequest({ name: 'custom', image: 'mcp/fetch' })).toEqual({
+      name: 'custom',
+      image: 'mcp/fetch',
+    });
+  });
+
+  test('preserves explicitly supplied empty collections and zero target port', () => {
+    expect(
+      toToolHiveCreateWorkloadRequest({
+        name: 'custom',
+        image: 'mcp/fetch',
+        cmd_arguments: [],
+        secrets: [],
+        volumes: [],
+        env_vars: {},
+        target_port: 0,
+      }),
+    ).toEqual({
+      name: 'custom',
+      image: 'mcp/fetch',
+      cmd_arguments: [],
+      secrets: [],
+      volumes: [],
+      env_vars: {},
+      target_port: 0,
+    });
+  });
+
+  test.each([
+    {
+      mode: 'proxy',
+      destinations: 'anywhere',
+      hosts: ['ignored.example'],
+      ports: [80],
+      allowHostAccess: false,
+      wire: {
+        network_isolation: true,
+        permission_profile: { network: { outbound: { allow_host: [], allow_port: [], insecure_allow_all: true } } },
+        allow_docker_gateway: false,
+      },
+    },
+    {
+      mode: 'proxy',
+      destinations: 'selected',
+      hosts: ['api.example.com'],
+      ports: [443, 8443],
+      allowHostAccess: true,
+      wire: {
+        network_isolation: true,
+        permission_profile: {
+          network: {
+            outbound: { allow_host: ['api.example.com'], allow_port: [443, 8443], insecure_allow_all: false },
+          },
+        },
+        allow_docker_gateway: true,
+      },
+    },
+    {
+      mode: 'proxy',
+      destinations: 'selected',
+      hosts: [],
+      ports: [],
+      allowHostAccess: false,
+      wire: {
+        network_isolation: true,
+        permission_profile: { network: { outbound: { allow_host: [], allow_port: [], insecure_allow_all: false } } },
+        allow_docker_gateway: false,
+      },
+    },
+    {
+      mode: 'none',
+      destinations: 'selected',
+      hosts: ['ignored.example'],
+      ports: [80],
+      allowHostAccess: true,
+      wire: { network_isolation: false },
+    },
+    {
+      mode: 'host',
+      destinations: 'anywhere',
+      hosts: [],
+      ports: [],
+      allowHostAccess: true,
+      wire: { network_isolation: false, permission_profile: { network: { mode: 'host' } } },
+    },
+  ] as const)('maps $mode/$destinations networking exactly', ({ wire, ...networkAccess }) => {
+    expect(
+      toToolHiveCreateWorkloadRequest({
+        name: 'custom',
+        image: 'mcp/fetch',
+        networkAccess: { ...networkAccess, hosts: [...networkAccess.hosts], ports: [...networkAccess.ports] },
+      }),
+    ).toEqual({ name: 'custom', image: 'mcp/fetch', ...wire });
+  });
+
+  test.each(['sse', 'streamable-http'] as const)('omits contradictory proxy mode for %s', transport => {
+    expect(
+      toToolHiveCreateWorkloadRequest({ name: 'custom', image: 'mcp/fetch', transport, proxy_mode: 'sse' }),
+    ).toEqual({ name: 'custom', image: 'mcp/fetch', transport });
+  });
+
+  test.each(['sse', 'streamable-http'] as const)('includes %s proxy mode for stdio', proxy_mode => {
+    expect(
+      toToolHiveCreateWorkloadRequest({ name: 'custom', image: 'mcp/fetch', transport: 'stdio', proxy_mode }),
+    ).toEqual({ name: 'custom', image: 'mcp/fetch', transport: 'stdio', proxy_mode });
   });
 });

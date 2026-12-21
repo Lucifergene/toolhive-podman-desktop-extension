@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, expectTypeOf, test } from 'vitest';
 import {
   isWorkload,
   ToolHiveApiError,
@@ -9,6 +9,7 @@ import {
   type LogsPayload,
   type RegistryServer,
   type ServerInfo,
+  type ToolHiveCreateWorkloadRequest,
   type Workload,
 } from './types';
 import type { ToolHiveApi } from './toolhive-api';
@@ -25,6 +26,37 @@ describe('isWorkload', () => {
 });
 
 describe('types compile-time usage', () => {
+  test('keeps transient create input separate from the ToolHive wire contract', () => {
+    const request: CreateWorkloadRequest = {
+      name: 'custom',
+      image: 'npx://@example/server',
+      transport: 'stdio',
+      proxy_mode: 'streamable-http',
+      target_port: 3000,
+      cmd_arguments: ['--verbose'],
+      secrets: [{ name: 'stored', target: 'TOKEN' }],
+      newSecrets: [{ name: 'new', target: 'NEW_TOKEN', value: 'transient' }],
+      volumes: [{ host: '/data', container: '/data', accessMode: 'ro' }],
+      networkAccess: {
+        mode: 'proxy',
+        destinations: 'selected',
+        hosts: ['example.com'],
+        ports: [443],
+        allowHostAccess: false,
+      },
+    };
+    expect(request.newSecrets?.[0].value).toBe('transient');
+    expectTypeOf<Extract<keyof ToolHiveCreateWorkloadRequest, 'newSecrets' | 'networkAccess'>>().toEqualTypeOf<never>();
+    expectTypeOf<NonNullable<ToolHiveCreateWorkloadRequest['secrets']>[number]>().toEqualTypeOf<{
+      name: string;
+      target: string;
+    }>();
+    expectTypeOf<NonNullable<ToolHiveCreateWorkloadRequest['volumes']>>().toEqualTypeOf<string[]>();
+    expectTypeOf<ToolHiveApi['listSecretKeys']>().toEqualTypeOf<() => Promise<string[]>>();
+    expectTypeOf<ToolHiveApi['refreshRegistry']>().toEqualTypeOf<() => Promise<void>>();
+    expectTypeOf<Parameters<ToolHiveApi['createWorkload']>[0]>().toEqualTypeOf<CreateWorkloadRequest>();
+  });
+
   test('all types are usable', () => {
     const w: Workload = { name: 'a', package: 'p', status: 'starting', url: 'u', port: 1, group: 'g', created_at: 't' };
     const r: RegistryServer = { name: 'a', title: 'A', description: 'd', image: 'i', repository: 'r' };

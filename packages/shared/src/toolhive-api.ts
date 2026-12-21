@@ -19,6 +19,9 @@ export interface ToolHiveApi {
   getProxyLogs(name: string): Promise<LogsPayload>;
   listRegistry(): Promise<RegistryServer[]>;
   searchRegistry(query: string): Promise<RegistryServer[]>;
+  refreshRegistry(): Promise<void>;
+  /** Lists names only; raw stored values never cross RPC. */
+  listSecretKeys(): Promise<string[]>;
   /**
    * Kick-off only: thv pulls the image before answering, which can take minutes. Resolves once the
    * create is queued; progress/failure surfaces via getServerInfo().creates.

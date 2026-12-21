@@ -1,6 +1,12 @@
 import http from 'node:http';
 
-import type { CreateWorkloadRequest, LogsPayload, RegistryServer, Workload } from '/@shared/src/types';
+import type {
+  CreateWorkloadRequest,
+  LogsPayload,
+  RegistryServer,
+  ToolHiveCreateWorkloadRequest,
+  Workload,
+} from '/@shared/src/types';
 import { ToolHiveApiError, ToolHiveConnectionError } from '/@shared/src/types';
 
 const BASE = '/api/v1beta';
@@ -31,6 +37,52 @@ interface RawRegistryServer {
 }
 
 const enc = encodeURIComponent;
+
+/**
+ * Explicit projection: never spread RPC input (which may contain transient secret values) onto the wire.
+ * Contract: ToolHive v0.79.0/v0.80.0 pkg/api/v1/workload_types.go and toolhive-core v0.0.65
+ * permissions/profile.go. Network and volume mapping follows Studio's prepareCreateWorkloadData.
+ * Validation and storing new secrets belong to the background create orchestrator.
+ */
+export function toToolHiveCreateWorkloadRequest(
+  request: Omit<CreateWorkloadRequest, 'newSecrets'>,
+): ToolHiveCreateWorkloadRequest {
+  const wire: ToolHiveCreateWorkloadRequest = { name: request.name, image: request.image };
+  if (request.group !== undefined) wire.group = request.group;
+  if (request.env_vars !== undefined) wire.env_vars = { ...request.env_vars };
+  if (request.transport !== undefined) wire.transport = request.transport;
+  if (request.target_port !== undefined) wire.target_port = request.target_port;
+  if (request.cmd_arguments !== undefined) wire.cmd_arguments = [...request.cmd_arguments];
+  if (request.proxy_port !== undefined) wire.proxy_port = request.proxy_port;
+  if (request.transport === 'stdio' && request.proxy_mode !== undefined) wire.proxy_mode = request.proxy_mode;
+  if (request.secrets !== undefined) wire.secrets = request.secrets.map(({ name, target }) => ({ name, target }));
+  if (request.volumes !== undefined) {
+    wire.volumes = request.volumes.map(
+      ({ host, container, accessMode }) => `${host}:${container}${accessMode === 'ro' ? ':ro' : ''}`,
+    );
+  }
+
+  const network = request.networkAccess;
+  if (network !== undefined) {
+    wire.network_isolation = network.mode === 'proxy';
+    if (network.mode === 'proxy') {
+      const anywhere = network.destinations === 'anywhere';
+      wire.permission_profile = {
+        network: {
+          outbound: {
+            allow_host: anywhere ? [] : [...network.hosts],
+            allow_port: anywhere ? [] : [...network.ports],
+            insecure_allow_all: anywhere,
+          },
+        },
+      };
+      wire.allow_docker_gateway = network.allowHostAccess;
+    } else if (network.mode === 'host') {
+      wire.permission_profile = { network: { mode: 'host' } };
+    }
+  }
+  return wire;
+}
 
 /** REST client for `thv serve` over a unix socket. Workload endpoints need no nonce header. */
 export class ToolHiveRestClient {
@@ -97,7 +149,21 @@ export class ToolHiveRestClient {
     }));
   }
 
-  async createWorkload(request: CreateWorkloadRequest): Promise<{ name: string; port: number }> {
+  async refreshRegistry(): Promise<void> {
+    await this.request('POST', `${BASE}/registry/default/refresh`);
+  }
+
+  async listSecretKeys(): Promise<string[]> {
+    const data = this.json<{ keys?: { key: string }[] }>(await this.request('GET', `${BASE}/secrets/default/keys`));
+    return (data.keys ?? []).map(({ key }) => key);
+  }
+
+  async createSecretKey(key: string, value: string): Promise<string> {
+    const data = this.json<{ key: string }>(await this.request('POST', `${BASE}/secrets/default/keys`, { key, value }));
+    return data.key;
+  }
+
+  async createWorkload(request: ToolHiveCreateWorkloadRequest): Promise<{ name: string; port: number }> {
     return this.json(await this.request('POST', `${BASE}/workloads`, request, CREATE_TIMEOUT_MS));
   }
 
