@@ -25,6 +25,15 @@ if [[ ! -f "$EXT/dist/extension.js" ]]; then
   exit 1
 fi
 
+# Quitting Podman Desktop can take the podman machine down with it. Without a
+# runtime, thv's /health answers 503 and every failure downstream looks like an
+# extension bug, so fail loudly here instead.
+if ! podman ps >/dev/null 2>&1; then
+  echo "podman is not reachable - starting the machine…"
+  podman machine start 2>&1 | tail -1
+  podman ps >/dev/null 2>&1 || { echo "ERROR: podman still unreachable; start it before testing" >&2; exit 1; }
+fi
+
 echo "Quitting Podman Desktop…"
 osascript -e 'quit app "Podman Desktop"' 2>/dev/null || true
 for _ in $(seq 1 20); do

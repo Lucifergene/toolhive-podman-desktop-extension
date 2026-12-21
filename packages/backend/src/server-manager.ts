@@ -4,13 +4,16 @@ import { unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { ServerInfo } from '/@shared/src/types';
+import { ToolHiveApiError, ToolHiveConnectionError, type ServerInfo } from '/@shared/src/types';
 
 import { discoverServer, type DiscoveredServer } from './server-discovery';
 import { findThvBinary } from './thv-locator';
 import { ToolHiveRestClient } from './toolhive-rest-client';
 
 const VERSION_FLOOR = [0, 79, 0];
+
+/** Connect failures that prove nothing is listening on the path. */
+const STALE_ERRNOS = new Set(['ECONNREFUSED', 'ENOENT', 'ENOTSOCK']);
 const STDERR_TAIL_BYTES = 1024;
 const KILL_GRACE_MS = 2000;
 
@@ -120,7 +123,20 @@ export class ServerManager {
     if (!binary) {
       return { mode: 'none', lastError: 'thv binary not found', noBinary: true, reason: 'no-binary' };
     }
-    await this.clearStaleSocket();
+    const socketState = await this.probeOwnSocket();
+    if (socketState === 'live') {
+      // Something is serving on our path but discovery could not verify it,
+      // which is what a runtime outage looks like. Spawning a second server
+      // over it would fail the same way and leak a process.
+      return {
+        mode: 'none',
+        socketPath: this.socketPath,
+        lastError:
+          'A ToolHive server is listening but reports unhealthy. The container runtime is usually the cause - check that your Podman machine is running.',
+        reason: 'unhealthy',
+      };
+    }
+    if (socketState === 'stale') await unlink(this.socketPath).catch(() => undefined);
     return this.spawnServer(binary);
   }
 
@@ -148,12 +164,31 @@ export class ServerManager {
     }
   }
 
-  private async clearStaleSocket(): Promise<void> {
-    if (!existsSync(this.socketPath)) return;
+  /**
+   * Classify our own socket path before spawning over it.
+   *
+   * A health failure is NOT evidence that the socket is stale. thv's /health
+   * probes the container runtime and answers 503 whenever it is unreachable
+   * (a stopped podman machine, for instance), and discovery cannot read the
+   * nonce from that response, so an entirely healthy server looks missing.
+   * Unlinking then strands a live process on a path nothing can reach again.
+   *
+   * Only a refused connection proves nobody is bound: any HTTP status is an
+   * answer from a live server, and a timeout says nothing either way.
+   *
+   * ECONNREFUSED - socket file left behind by a process that died.
+   * ENOENT       - vanished between the existsSync check and the connect.
+   * ENOTSOCK     - a plain file squatting the path; not a socket at all.
+   */
+  private async probeOwnSocket(): Promise<'free' | 'live' | 'stale'> {
+    if (!existsSync(this.socketPath)) return 'free';
     try {
       await new ToolHiveRestClient(this.socketPath).getHealth();
-    } catch {
-      await unlink(this.socketPath).catch(() => undefined);
+      return 'live';
+    } catch (err) {
+      if (err instanceof ToolHiveApiError) return 'live';
+      const errno = err instanceof ToolHiveConnectionError ? err.errno : 'UNKNOWN';
+      return STALE_ERRNOS.has(errno) ? 'stale' : 'live';
     }
   }
 

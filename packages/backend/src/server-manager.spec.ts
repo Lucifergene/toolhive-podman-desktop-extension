@@ -276,6 +276,31 @@ describe('ServerManager', () => {
     await m.shutdown();
   });
 
+  // thv's /health probes the container runtime (HealthcheckRouter(containerRuntime))
+  // and answers 503 when it is unreachable -- e.g. a stopped podman machine.
+  // Treating that as a stale socket unlinks a live server's path: the process
+  // keeps running, holding a socket nobody can ever reach again.
+  test('socket of a live server answering 503 is not unlinked', async () => {
+    const s = http.createServer((_q, r) => {
+      r.statusCode = 503;
+      r.end('podman runtime is not running');
+    });
+    await new Promise<void>(r => s.listen(sockPath, r));
+    servers.push(s);
+
+    // Spawn path: discovery fails (the 503 hides the nonce), so without the
+    // guard clearStaleSocket unlinks this very socket before spawning.
+    const spawnFn = realSpawn();
+    const m = make({ spawnFn });
+    const info = await m.ensureServer().catch(() => undefined);
+
+    expect(existsSync(sockPath)).toBe(true);
+    // And we must not pile a doomed second server onto an occupied path.
+    expect(spawnFn).not.toHaveBeenCalled();
+    expect(info?.lastError ?? '').toMatch(/unhealthy|not running|runtime/i);
+    await m.shutdown();
+  });
+
   test('orphaned own server is reclaimed as owned', async () => {
     const orphan = spawn(process.execPath, [script, 'serve', '--socket', sockPath], { stdio: 'ignore' });
     children.push(orphan);
