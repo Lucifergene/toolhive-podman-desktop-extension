@@ -1,5 +1,7 @@
 <!-- /autoplan restore point: "/Users/akundu/Desktop/AIOpenShift/toolhive-podman-desktop-extension/.gstack/tmp/autoplan/no-branch-autoplan-restore-20261216-225344.md" -->
+
 ## Implementation plan
+
 # ToolHive Podman Desktop Extension Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -41,11 +43,13 @@ Most likely failure modes the task tests don't already pin — each gets a test 
 ### Task 1: Scaffold from extension-template-full
 
 **Files:**
+
 - Create: whole repo (from template `podman-desktop/extension-template-full`, tag/latest main)
 - Modify: root `package.json`, `packages/backend/package.json`, `packages/frontend/package.json`, `Containerfile`, `README.md`
 - Commit alongside: `TODOS.md` (deferred env-var edit item) and `docs/` (spec + plan) — `git add -A` covers them; keep them out of the template-overwrite step
 
 **Interfaces:**
+
 - Consumes: nothing (greenfield)
 - Produces: buildable monorepo where `npm run build` emits `packages/backend/dist/extension.js` and `packages/frontend` assets; `npm test` runs vitest in all three packages; `git` repository initialized.
 
@@ -83,11 +87,13 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 2: Shared contract — domain types and ToolHiveApi interface
 
 **Files:**
+
 - Create: `packages/shared/src/types.ts`, `packages/shared/src/toolhive-api.ts`
 - Test: `packages/shared/src/types.spec.ts`
 - Delete: `packages/shared/src/HelloWorldApi.ts` (template leftover)
 
 **Interfaces:**
+
 - Consumes: `MessageProxy.ts` (template, unchanged)
 - Produces (consumed by Tasks 7, 8, 9–13):
   - `types.ts`: `Workload { name: string; package: string; status: 'running' | 'stopped' | 'starting' | string; url?: string; port?: number; group?: string; created_at?: string }`; `RegistryServer { name: string; description?: string; image?: string; repository?: string }`; `CreateWorkloadRequest { name: string; image: string; env_vars?: Record<string,string>; group?: string; proxy_port?: number }`; `ServerInfo { mode: 'discovered' | 'spawned' | 'none'; socketPath?: string; thvVersion?: string; versionBelowFloor?: boolean; pid?: number; lastError?: string; noBinary?: boolean; reason?: 'no-binary' | 'spawn-failed' | 'spawn-timeout' | 'lock-race'; installState?: 'downloading' | 'verifying' | 'done' | 'failed'; installError?: string }` (structured `noBinary`/`reason` fields — never gate UI behavior on `lastError` message text; `reason` is the machine-readable failure class Task 13's download hint and the notification copy branch on) (Tasks 12–13 later add `getConfiguration(section)`, `updateConfiguration(section, values)` and `installThv()` to this interface — Task 2 defines the v1 core only); `LogsPayload { name: string; logs: string }`.
@@ -112,10 +118,12 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 3: thv binary locator
 
 **Files:**
+
 - Create: `packages/backend/src/thv-locator.ts`
 - Test: `packages/backend/src/thv-locator.spec.ts`
 
 **Interfaces:**
+
 - Consumes: none (pure Node: `fs`, `os`, `child_process`)
 - Produces: `findThvBinary(options?: { env?: NodeJS.ProcessEnv; storageDir?: string }): Promise<string | undefined>` — resolution order: `$HOME/.toolhive/bin/thv` (verified install location on this machine), `<storageDir>/bin/thv` (extension-managed download from Task 13), `thv` on PATH (via `which thv` spawn). Returns `undefined` when none found.
 
@@ -138,10 +146,12 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 4: ToolHive REST client over unix socket
 
 **Files:**
+
 - Create: `packages/backend/src/toolhive-rest-client.ts`
 - Test: `packages/backend/src/toolhive-rest-client.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `types.ts` (`Workload`, `RegistryServer`, `CreateWorkloadRequest`)
 - Produces: `class ToolHiveRestClient { constructor(socketPath: string); getHealth(): Promise<{ nonce?: string }>; getVersion(): Promise<{ version: string }>; listWorkloads(): Promise<Workload[]>; getWorkloadStatus(name: string): Promise<{ status: string }>; stopWorkload(name: string): Promise<void>; restartWorkload(name: string): Promise<void>; deleteWorkload(name: string): Promise<void>; getLogs(name: string): Promise<LogsPayload>; getProxyLogs(name: string): Promise<LogsPayload>; listRegistry(): Promise<RegistryServer[]>; createWorkload(request: CreateWorkloadRequest): Promise<{ name: string; port: number }>; }`
   - All requests use node:http with `socketPath`; base path `/api/v1beta`; **every interpolated path segment is `encodeURIComponent`-encoded** (workload names come from user input — a `/`, `?` or `..` in a name must not rewrite the request path); **every request carries a 10s timeout** (a hung socket that accepts connections but never responds rejects with `ToolHiveConnectionError` instead of leaking one pending request per 2s poll); registry list is `GET /api/v1beta/registry` (shape verified in Task 1 Step 2b); non-2xx responses reject with the shared `ToolHiveApiError` (Task 2); socket-connection failures (ECONNREFUSED/ENOENT, no listener) reject with the shared `ToolHiveConnectionError` (Task 2) so the UI can banner it (Review Focus 2). Spike-verified: workload endpoints require NO nonce header — the nonce is read-only identity verification (Task 5); do not send it on API calls.
@@ -175,10 +185,12 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 5: Server discovery
 
 **Files:**
+
 - Create: `packages/backend/src/server-discovery.ts`
 - Test: `packages/backend/src/server-discovery.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `ToolHiveRestClient` (Task 4)
 - Produces: `type DiscoveredServer = { socketPath: string; pid: number; nonce: string }; function discoverServer(options?: { stateDirs?: string[] }): Promise<DiscoveredServer | undefined>`
   - Reads `server.json` from candidate dirs (in order): `$XDG_STATE_HOME/toolhive/server`, `$HOME/Library/Application Support/ToolHive/server` (verified live on v0.79), `$HOME/Library/Application Support/toolhive/server` (current source layout), `$HOME/.local/state/toolhive/server`.
@@ -199,11 +211,13 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 6: Server manager — spawn, teardown, connect-only
 
 **Files:**
+
 - Create: `packages/backend/src/server-manager.ts`
 - Modify: `packages/backend/package.json` (contributes.configuration `toolhive.connectOnly`)
 - Test: `packages/backend/src/server-manager.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `discoverServer` (Task 5), `findThvBinary` (Task 3), `ToolHiveRestClient` (Task 4)
 - Produces: `class ServerManager { constructor(options: { storageDir: string; connectOnly: boolean; spawnFn?: (cmd: string, args: string[], opts: SpawnOptions) => ChildProcess; }); ensureServer(options?: { manual?: boolean }): Promise<ServerInfo>; shutdown(): Promise<void>; getClient(): ToolHiveRestClient | undefined }`
   - `ensureServer(options?)` **always resolves** to a `ServerInfo` (`mode:'none'` when no server is available — never null). Flow: `discoverServer()` → healthy: adopt (`mode: 'discovered'`, never kill — **except**: a discovered server whose `socketPath` equals the extension's own storageDir socket is treated as OWNED, safe to reclaim — a force-quit of Podman Desktop orphans exactly that server, and nothing else spawns on that path). None: if `connectOnly` and NOT `options?.manual` → `mode:'none'` (Review Focus 5). Else `findThvBinary()` → none → `mode:'none'` with `lastError: 'thv binary not found'`, `noBinary: true`, `reason: 'no-binary'`. **Before spawning: if the storageDir socket file exists but nothing answers health on it, unlink it** (a stale socket file from a dead orphan would make `thv serve` fail to bind — surfaced as undifferentiated `spawn-failed`). Spawn `thv serve --socket=<storageDir>/toolhive.sock` with `env: { ...process.env, TOOLHIVE_SKIP_DESKTOP_CHECK: 'true' }` and `stdio: ['ignore','ignore','pipe']` (capture stderr for diagnosis); poll `getHealth()` every 500ms up to 15s; set `ownedPid`; `mode: 'spawned'`. Spawn failures — child exits non-zero (e.g. single-instance lock held by an undiscoverable server) or health timeout — retry `discoverServer()` ONCE before resolving `mode:'none'` (a concurrently-started ToolHive.app may have won the lock race; its server is then discoverable and adoptable), with `reason: 'lock-race' | 'spawn-failed' | 'spawn-timeout'` and `lastError` composed as `thv serve exited <code>: <last ~1KB of stderr>` — never a bare cause string. `options?.manual: true` is the explicit user-consent path used by the connect-only "Start server" button: it spawns even when `connectOnly` is on. Concurrent `ensureServer` calls are deduped: an in-flight call shares its result with later callers instead of spawning twice. **Failed results are NEVER cached** — every call re-attempts; only in-flight calls dedupe (otherwise the Retry recovery loop would be dead on arrival).
@@ -236,10 +250,12 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 7: RPC implementation
 
 **Files:**
+
 - Create: `packages/backend/src/api-impl.ts`
 - Test: `packages/backend/src/api-impl.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `ToolHiveApi` (Task 2), `ServerManager` (Task 6), `ToolHiveRestClient` (Task 4)
 - Produces:
   - `class ToolHiveApiImpl implements ToolHiveApi` — constructor takes `{ manager: ServerManager }`. **Every method is short-lived (≤10s — the template MessageProxy's hard RPC timeout): no method polls or waits internally.** `deleteWorkload` issues stop and resolves `{stopIssued: true}` immediately — it does NOT wait for stopped and does NOT issue the DELETE; the FRONTEND drives the wait: poll `getWorkloadStatus` every 2s up to 30s; on `stopped` → call the raw delete (expose `finalizeDelete(name)` on the API for this, or reuse `stopWorkload`+delete via a small `deleteNow(name)` method — pick one at implementation, keep it short-lived); on 30s timeout surface the typed `ToolHiveDeleteTimeoutError` guidance inline on the row ("stop already issued; verify status before retrying delete") — never auto-DELETE a possibly-running workload, which the API would silently re-create. In `deleteWorkload`, proceed straight to DELETE (skip the stop call) ONLY when a pre-check `getWorkloadStatus` returns `stopped` — match by status, not by a stop-on-stopped error signature; all stop failures surface to the frontend as typed errors. `startWorkload(name)` delegates to `client.restartWorkload(name)` (global constraint: start = restart). `searchRegistry(query)` filters `listRegistry()` client-side by case-insensitive substring match on name and description — no server-side search endpoint is used (the full registry crosses the RPC bridge per debounced keystroke; acceptable at v1 scale). `startServer()` calls `manager.ensureServer({ manual: true })` **without waiting for health** — it returns `{starting: true}` as soon as the spawn is launched (or the adopted server is confirmed); the frontend polls `getServerInfo` (every 1s while `mode` is transitioning) for the outcome. `getServerInfo()` returns `{ mode, socketPath, thvVersion, versionBelowFloor, pid, lastError, noBinary, reason }`. All other methods delegate 1:1 to the client; when no client (no server) they reject with the shared typed `ToolHiveNoServerError` (Task 2 — the UI's empty-state suppression matches `err.name`, never a message string) — exempt methods that need no server: `getServerInfo`, `startServer`, `getConfiguration`, `updateConfiguration`, `installThv` (the last three added in Tasks 12–13). All rejections use the serializable error envelope (Task 2).
@@ -265,10 +281,12 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 8: Extension wiring — activate/deactivate, panel, commands
 
 **Files:**
+
 - Modify: `packages/backend/src/extension.ts`, `packages/backend/package.json` (contributes.commands)
 - Test: `packages/backend/src/extension.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `ServerManager`, `ToolHiveApiImpl`, `RpcExtension` (template), `__mocks__/@podman-desktop/api.ts` (template, extended for `window.createWebviewPanel`)
 - Produces: `activate(ctx: ExtensionContext)` / `deactivate()`:
   - activate: **create the webview panel FIRST**, then run server discovery/spawn — `createWebviewPanel('toolhive', 'ToolHive', { localResourceRoots: [media] })`, reuse the template's index.html script/css rewrite verbatim, `new RpcExtension(panel.webview).registerInstance(ToolHiveApiImpl, impl)`, and only then `ensureServer()` (never gated: the dashboard renders immediately; its loading state, `mode:'none'` empty state, and suppressed-poll rules cover the interim spawn window). Read `toolhive.connectOnly` from `extensionApi.configuration.getConfiguration('toolhive').get('connectOnly')`; build ServerManager with `ctx.storagePath`; when the returned `ServerInfo` carries `lastError` (spawn/binary failure — plain `mode:'none'` without `lastError` is a legitimate connect-only state and must NOT notify), call `extensionApi.window.showNotification` with severity error.
@@ -292,11 +310,13 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 9: Frontend shell + Workloads screen
 
 **Files:**
+
 - Create: `packages/frontend/src/api/client.ts` (RPC proxy + error-envelope hydration into the shared typed classes), `packages/frontend/src/routes/Workloads.svelte`, `packages/frontend/src/lib/StatusBadge.svelte`, `packages/frontend/src/lib/ErrorBanner.svelte`
 - Modify: `packages/frontend/src/App.svelte` (tinro routes), delete template `HelloWorld.svelte`
 - Test: `packages/frontend/src/routes/Workloads.spec.ts`, `packages/frontend/src/lib/StatusBadge.spec.ts`, `packages/frontend/src/lib/ErrorBanner.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `ToolHiveApi` proxy via `rpcBrowser.getProxy<ToolHiveApi>()` (template `RpcBrowser`); tinro `Route`
 - Produces: `toolhiveClient: ToolHiveApi` export from `client.ts`; **app shell**: a persistent nav rendered above the route outlet in `App.svelte` — Workloads / Registry / Settings, in that order, with active-route highlighting (current item visually distinct); WorkloadDetail renders a back affordance to `/`; `StatusBadge { status: string }` component (green `running`, grey `stopped`, amber `starting`/pending — Review Focus 3; any other status e.g. `error`/`unknown` renders the raw status text in a grey badge); **`ErrorBanner`** shared component (typed-error banner with Retry, reused by Registry/Logs/Run screens too); Workloads table with columns name/status/package/url/group (bound to `Workload.package` — the ToolHive API has no `image` field) and row actions Stop (`stopWorkload`), Start (`startWorkload`), Delete (two-step inline confirmation: the Delete action swaps to a `[Delete] [Cancel]` button row; confirming calls `deleteWorkload`, cancelling restores the row; a failed action surfaces a transient inline error on the row). **Inline-state preservation rule:** the two-step confirmation and transient row errors are keyed by workload name and SURVIVE poll re-renders — polling updates row data only, never resets interaction state. Screen-state precedence: when `getServerInfo().mode === 'none'`, the empty state (with "Start server") replaces the table and no-server rejections from the 2s poll are suppressed (matched via `err.name === 'ToolHiveNoServerError'`); a second empty state — server healthy, zero workloads — shows friendly copy ("No MCP servers running yet") plus a "Browse registry" CTA navigating to `/registry`; the error banner (with Retry) renders in place of the table only for typed errors (matched via the hydrated `err.name === 'ToolHiveConnectionError' | 'ToolHiveApiError'` — the classes live in `packages/shared`, hydrated in `client.ts` per Task 2); **delete/action failures are ROW-LEVEL transient errors, never the table-replacing banner — the banner is for poll/connection failures only**; **while the connection-error banner is showing, the 2s poll pauses** (no unbounded retries against a dead socket; clicking Retry re-runs the recovery path and re-enables polling on success); the banner's Retry shows a pending state (button disabled while the recovery is in flight — concurrent clicks are ignored; backend dedupes per Task 6) and calls `startServer()` — which returns `{starting:true}` immediately (Task 7 short-lived contract) — then polls `getServerInfo` every 1s until the mode leaves `none`/transition (with its own 20s bound), refreshing `getWorkloads` on success; a successful recovery transitions the dashboard from the empty state or banner to the table. **The delete flow is frontend-driven (Task 7):** confirm → `deleteWorkload(name)` resolves `{stopIssued:true}` → row shows a pending state while the component polls `getWorkloadStatus` every 2s up to 30s → on `stopped` call the finalize delete → on timeout show the row-level `ToolHiveDeleteTimeoutError` guidance. When `getServerInfo().versionBelowFloor` is true, render a dismissible once-per-session warning banner at the top of the dashboard. The workload row's name links to `/workloads/:name`. While the FIRST `getWorkloads` is pending, render the table with a subtle loading indicator (not the empty state). **Keyed inline state for rows that vanish from a poll is dropped** (a workload deleted externally mid-confirmation leaves no orphaned state). Build with `@podman-desktop/ui-svelte` primitives (its button and badge components) where they fit; do not force-fit exotic components.
 
@@ -328,11 +348,13 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 10: Workload detail + logs screen
 
 **Files:**
+
 - Create: `packages/frontend/src/routes/WorkloadDetail.svelte`, `packages/frontend/src/lib/LogViewer.svelte`
 - Modify: `packages/frontend/src/App.svelte` (register the `/workloads/:name` route)
 - Test: `packages/frontend/src/routes/WorkloadDetail.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `toolhiveClient` (`getWorkloads` — find-by-name for the workload's `url` and metadata — plus `getWorkloadStatus`, `getLogs`, `getProxyLogs`, `restartWorkload`), `StatusBadge`, tinro route param `/workloads/:name`
 - Produces: detail view with a back affordance to `/`, status card, URL with a copy-to-clipboard button (clipboard write via `navigator.clipboard` **with a graceful fallback** — webview clipboard-permission is not guaranteed; fall back to a select-and-copy affordance, never a silent no-op; transient "Copied" state), Restart button, tabbed `LogViewer { logs: string }` (workload logs / proxy logs tabs, refresh button, auto-scroll to bottom on update). Log fetch failures render the shared `ErrorBanner` (Retry re-fetches); empty logs render "No logs yet" placeholder copy. The detail screen refreshes on demand via its Refresh button rather than polling — intentional, unlike the dashboard's 2s poll.
 
@@ -352,11 +374,13 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 11: Registry browser + Run form
 
 **Files:**
+
 - Create: `packages/frontend/src/routes/Registry.svelte`, `packages/frontend/src/lib/RunForm.svelte`
 - Modify: `packages/frontend/src/App.svelte` (register the `/registry` and `/run` routes)
 - Test: `packages/frontend/src/lib/RunForm.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `toolhiveClient` (`listRegistry`, `searchRegistry`, `createWorkload`), `CreateWorkloadRequest` type
 - Produces: Registry list with search box (debounced `searchRegistry`); zero search results render `No matches for "<query>"` placeholder copy; registry load failures render the shared `ErrorBanner`; each entry's "Run" navigates to `/run?image=<image>&name=<name>`; `RunForm` fields: name (required), image (required, prefilled), group, env var key/value rows (add/remove), optional proxy_port; submit → `createWorkload` (submit button disabled with pending state while in flight — no double submit) → on success navigate to `/` (workloads); on rejection show inline error (Review Focus 4): connection errors (`ToolHiveConnectionError`/`ToolHiveNoServerError`) show "server unavailable — Retry" with a retry affordance; API 4xx shows the field-level error inline, **rendered sanitized and truncated to ~300 characters** (never echo the raw body verbatim — server error bodies may contain request echoes with env var values). The search box debounces at 300ms.
 
@@ -373,11 +397,13 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 12: Settings screen
 
 **Files:**
+
 - Create: `packages/frontend/src/routes/Settings.svelte`
 - Modify: `packages/frontend/src/App.svelte` (register the `/settings` route)
 - Test: `packages/frontend/src/routes/Settings.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `toolhiveClient` (`getServerInfo`), podman desktop configuration via rpc api extension (add `getConfiguration(section: string): Promise<Record<string, unknown>>` + `updateConfiguration(section: string, values: Record<string, unknown>): Promise<void>` to `ToolHiveApi` — backend delegates to `extensionApi.configuration`)
 - Produces: Settings view showing server mode (discovered/spawned/none with distinct badge), socket path, thv version with `⚠ below v0.79.0` warning when `versionBelowFloor` is true, connect-only toggle (writes `toolhive.connectOnly`; the change takes effect on the next extension activation — Podman Desktop reload — it is not hot-reloaded, and the toggle renders helper text saying exactly that: "Takes effect after reloading the extension / restarting Podman Desktop"), and — when mode is `none` — the "Start server" button (delegates to `startServer`). The "Download thv…" hint is added in Task 13 once the installer RPC exists.
 
@@ -390,11 +416,13 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 13: thv download installer (Kind pattern)
 
 **Files:**
+
 - Create: `packages/backend/src/thv-installer.ts`
 - Modify: `packages/shared/src/toolhive-api.ts` + `packages/backend/src/api-impl.ts` (add `installThv(): Promise<{ started: true }>` — a short-lived KICK-OFF (the template's 10s RPC timeout cannot carry a multi-MB download); `ServerInfo` gains `installState?: 'downloading' | 'verifying' | 'done' | 'failed' | undefined` and `installError?: string`, both exempt from the no-server rejection rule), `packages/frontend/src/routes/Settings.svelte` (add the "Download thv…" hint button shown when `getServerInfo()` reports `noBinary: true` — never by matching `lastError` text; clicking calls `installThv()` then polls `getServerInfo` every 1s while `installState` is `downloading`/`verifying`, rendering the state; on `done` re-run `getServerInfo` and offer the Start button; on `failed` show `installError`)
 - Test: `packages/backend/src/thv-installer.spec.ts`; extend `packages/backend/src/api-impl.spec.ts` and `packages/frontend/src/routes/Settings.spec.ts`
 
 **Interfaces:**
+
 - Consumes: GitHub releases API for `stacklok/toolhive` (asset naming pattern verified at implementation time — goreleaser default is `thv_<os>_<arch>`; check against an actual release before coding)
 - Produces: `class ThvInstaller { constructor(options?: { fetchImpl?: typeof fetch; storageDir: string }); install(): Promise<string> }` — resolves the **latest release ≥ v0.79.0** (no version picker; listVersions dropped as YAGNI), maps `process.platform`/`process.arch` to the release asset (darwin→darwin, arm64→arm64, x64→amd64), downloads to `<storageDir>/bin/.thv.download.tmp`, **verifies the asset against the release's checksums file** (goreleaser publishes `checksums.txt`; on mismatch or download failure, delete the temp file and reject with `download of <asset-url> failed: expected <sha>, got <sha>`), then **atomically renames** to `<storageDir>/bin/thv` (`.exe` on win32) and `chmod 0o755`; a failed install never leaves a findable partial binary at the locator's `<storageDir>/bin/thv` slot. Returns the path. `installThv()` on `ToolHiveApi`/`ToolHiveApiImpl` delegates to it (exempt from the no-server rejection rule).
 
@@ -413,9 +441,11 @@ git add -A && git commit -m "chore: scaffold toolhive extension from extension-t
 ### Task 14: Packaging, install, and the deferred spawn smoke test
 
 **Files:**
+
 - Modify: `Containerfile` (labels already set in Task 1)
 
 **Interfaces:**
+
 - Consumes: everything
 - Produces: installable OCI image + a verified spawn path on a machine with no other ToolHive server running.
 
@@ -436,6 +466,7 @@ Expected: "ToolHive" appears in the dashboard/extensions list.
 - [ ] **Step 4: The deferred spawn smoke test (spec: "first implementation step" — run it here where a clean state is achievable)**
 
 Precondition: **quit the ToolHive.app first** (it holds the single-instance lock), and stop any manually started `thv serve`. Then open the ToolHive panel in Podman Desktop and verify against the checklist:
+
 1. With no server running and connect-only off → extension spawns one; workloads (slack, google-workspace, atlassian) render with running status.
 2. "Start new" → run `mcp/fetch:latest` via the Run form → appears as running; `podman ps` shows the three containers (`<name>`, `<name>-egress`, `<name>-dns`).
 3. Stop it from the UI → `thv list` (CLI) shows it stopped; delete it → containers gone.
@@ -458,8 +489,8 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 - Do not let the extension touch workload containers via `containerEngine` — ToolHive owns their lifecycle (spec constraint).
 - The template's `media/` copy step in the Containerfile expects the frontend build output at `packages/backend/media` — the template's vite config already wires this; do not reorganize it.
 
-
 <!-- autoplan-accepted:ceo -->
+
 - Task 7 produces `ToolHiveApiImpl` only; the backend `WorkloadPoller` class, its tests, its start/stop wiring in Task 8, and the Task 9 double-polling note are removed (P3 fewer moving parts: the webview's 2s `getWorkloads` interval is the only refresh mechanism in v1). Verification: Tasks 7/8 test lists as amended above.
 - Task 10 includes a copy-to-clipboard button for the workload URL with a transient "Copied" state, plus the `copy button copies the workload URL` component test (P1 fidelity to the approved mockups).
 - Deferred to TODOS.md: workload env-var edit UI (`POST /workloads/{name}/edit`) — real gap, not blocking v1.
@@ -490,6 +521,7 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 <!-- /autoplan-accepted:ceo -->
 
 <!-- autoplan-accepted:design -->
+
 - App shell specified (Task 9): persistent nav Workloads/Registry/Settings above the route outlet with active-route highlighting; WorkloadDetail gains a back affordance to `/`; test `renders nav shell with active route`.
 - Activation order fixed (Task 8): webview panel is created BEFORE `ensureServer()` — the panel never blocks on spawn (up-to-15s first-run window); test `activate creates panel before awaiting server`.
 - Second empty state added (Task 9): healthy server + zero workloads renders friendly copy plus a "Browse registry" CTA; test `renders zero-workloads empty state with registry CTA`.
@@ -503,6 +535,7 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 <!-- /autoplan-accepted:design -->
 
 <!-- autoplan-accepted:dx -->
+
 - Agent-ready error content specified (Tasks 2/4): `ToolHiveApiError` message = `<METHOD> <path> failed: <status> <body-snippet>`; `ToolHiveConnectionError` carries `socketPath`, message = `<METHOD> <path> on unix:<socketPath> failed: <errno>`; new typed `ToolHiveDeleteTimeoutError` with recovery text ("stop already issued; verify with getWorkloadStatus before retrying delete") — the delete-timeout rejection no longer defeats the frontend's `err.name` routing.
 - Spawn failures are diagnosable (Task 6): `stdio: ['ignore','ignore','pipe']`; `lastError` composed as `thv serve exited <code>: <last ~1KB of stderr>` plus structured `reason: 'no-binary' | 'spawn-failed' | 'spawn-timeout' | 'lock-race'` and `noBinary: boolean` on `ServerInfo` (Task 2) — UI gates (Task 13's download hint) branch on the structured field, never message text.
 - Unbounded polling fixed (Task 9): the 2s poll pauses while the connection-error banner shows; Retry re-runs the recovery path and resumes polling on success (test updated).
@@ -514,6 +547,7 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 <!-- /autoplan-accepted:dx -->
 
 <!-- autoplan-accepted:eng -->
+
 - Short-lived RPC contract (F1): every `ToolHiveApi` method returns well inside the template MessageProxy's verified hard 10s timeout — `deleteWorkload` resolves `{stopIssued:true}` on stop-issued (frontend drives the 30s wait via `getWorkloadStatus` polling); `startServer` returns `{starting:true}` immediately (frontend polls `getServerInfo`); `installThv` is kick-off + `installState` polling via `getServerInfo` (`ServerInfo` gains `installState`/`installError`); `createWorkload` resolves `{name}` without depending on the response body. Tests updated per owning task.
 - Error envelope across the RPC boundary (F2): `ToolHiveApiImpl` rejects with a serializable `{name, message, status?, socketPath?, reason?}` object; frontend `client.ts` hydrates it into the shared typed classes before rethrowing; pinned by a round-trip test through the REAL template MessageProxy (`error envelope round-trips through the real MessageProxy`).
 - REST client hardening (F3/F6): every request carries a 10s timeout (`hung server rejects within 10s` test — a socket that accepts but never answers cannot leak one pending request per poll); every interpolated path segment is `encodeURIComponent`-encoded (`hostile workload name is URL-encoded` test).
@@ -522,9 +556,11 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 - Misc (F9/F10/F11/F13): create response shape captured in Step 2b; clipboard copy gains a graceful fallback (never a silent no-op); `ErrorBanner.svelte` added to Task 9's file list with its own component test; delete status-poll interval pinned at 2s and health-poll at 500ms; searchRegistry full-registry-per-keystroke noted as acceptable v1 scale.
 - Scope Challenge result: scope accepted as-is (complexity gate tripped at >8 files/2+ classes; the 3-package template arrangement is the community pattern — a smaller arrangement would deviate from the proven template with no real savings; all speculative moving parts already cut in prior phases).
 <!-- /autoplan-accepted:eng -->
+
 ## Review record
 
 <!-- autoplan-accepted:ceo -->
+
 - Task 7 produces `ToolHiveApiImpl` only; the backend `WorkloadPoller` class, its tests, its start/stop wiring in Task 8, and the Task 9 double-polling note are removed (P3 fewer moving parts: the webview's 2s `getWorkloads` interval is the only refresh mechanism in v1). Verification: Tasks 7/8 test lists as amended above.
 - Task 10 includes a copy-to-clipboard button for the workload URL with a transient "Copied" state, plus the `copy button copies the workload URL` component test (P1 fidelity to the approved mockups).
 - Deferred to TODOS.md: workload env-var edit UI (`POST /workloads/{name}/edit`) — real gap, not blocking v1.
@@ -555,6 +591,7 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 <!-- /autoplan-accepted:ceo -->
 
 <!-- autoplan-accepted:design -->
+
 - App shell specified (Task 9): persistent nav Workloads/Registry/Settings above the route outlet with active-route highlighting; WorkloadDetail gains a back affordance to `/`; test `renders nav shell with active route`.
 - Activation order fixed (Task 8): webview panel is created BEFORE `ensureServer()` — the panel never blocks on spawn (up-to-15s first-run window); test `activate creates panel before awaiting server`.
 - Second empty state added (Task 9): healthy server + zero workloads renders friendly copy plus a "Browse registry" CTA; test `renders zero-workloads empty state with registry CTA`.
@@ -568,6 +605,7 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 <!-- /autoplan-accepted:design -->
 
 <!-- autoplan-accepted:dx -->
+
 - Agent-ready error content specified (Tasks 2/4): `ToolHiveApiError` message = `<METHOD> <path> failed: <status> <body-snippet>`; `ToolHiveConnectionError` carries `socketPath`, message = `<METHOD> <path> on unix:<socketPath> failed: <errno>`; new typed `ToolHiveDeleteTimeoutError` with recovery text ("stop already issued; verify with getWorkloadStatus before retrying delete") — the delete-timeout rejection no longer defeats the frontend's `err.name` routing.
 - Spawn failures are diagnosable (Task 6): `stdio: ['ignore','ignore','pipe']`; `lastError` composed as `thv serve exited <code>: <last ~1KB of stderr>` plus structured `reason: 'no-binary' | 'spawn-failed' | 'spawn-timeout' | 'lock-race'` and `noBinary: boolean` on `ServerInfo` (Task 2) — UI gates (Task 13's download hint) branch on the structured field, never message text.
 - Unbounded polling fixed (Task 9): the 2s poll pauses while the connection-error banner shows; Retry re-runs the recovery path and resumes polling on success (test updated).
@@ -579,6 +617,7 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 <!-- /autoplan-accepted:dx -->
 
 <!-- autoplan-accepted:eng -->
+
 - Short-lived RPC contract (F1): every `ToolHiveApi` method returns well inside the template MessageProxy's verified hard 10s timeout — `deleteWorkload` resolves `{stopIssued:true}` on stop-issued (frontend drives the 30s wait via `getWorkloadStatus` polling); `startServer` returns `{starting:true}` immediately (frontend polls `getServerInfo`); `installThv` is kick-off + `installState` polling via `getServerInfo` (`ServerInfo` gains `installState`/`installError`); `createWorkload` resolves `{name}` without depending on the response body. Tests updated per owning task.
 - Error envelope across the RPC boundary (F2): `ToolHiveApiImpl` rejects with a serializable `{name, message, status?, socketPath?, reason?}` object; frontend `client.ts` hydrates it into the shared typed classes before rethrowing; pinned by a round-trip test through the REAL template MessageProxy (`error envelope round-trips through the real MessageProxy`).
 - REST client hardening (F3/F6): every request carries a 10s timeout (`hung server rejects within 10s` test — a socket that accepts but never answers cannot leak one pending request per poll); every interpolated path segment is `encodeURIComponent`-encoded (`hostile workload name is URL-encoded` test).
@@ -591,9 +630,11 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 ## CEO Review Output (autoplan, 2026-12-16)
 
 ### Reality rows
+
 7/7 tier-1 rows worked; `PLAN_REALITY: phase=ceo rows=7/7 verdict=complete`; `unverified=2` (registry response shape, goreleaser asset naming — both moved to Task 1 Step 2b early verification).
 
 ### NOT in scope (each with rationale)
+
 - **Secrets management screen** — declined: user constraint "Only MCP needed".
 - **Client registration UI (thv clients)** — declined: same constraint. CEO voice recommends it as the v1.1 adoption lever — surfaced at the Phase 4 gate, not silently added.
 - **Workload env-var edit UI** — deferred to TODOS.md (P2; not blocking).
@@ -602,6 +643,7 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 - **Kubernetes/OpenShift surface** — out of scope: local-podman is a deliberate v1 choice.
 
 ### What already exists
+
 - `extension-template-full` — scaffold, build plumbing, RPC MessageProxy, `__mocks__/` (Task 1 reuses wholesale).
 - Kind/minikube/kubectl-cli patterns — runtime binary download + `provider.getContainerConnections()` socket resolution (Tasks 3, 6, 13).
 - AI Lab pattern — monorepo layout, Svelte 5 + tinro + Tailwind v4 webview, backend-proxy RPC (Tasks 8–12).
@@ -609,11 +651,13 @@ Precondition: **quit the ToolHive.app first** (it holds the single-instance lock
 - ToolHive REST API + OpenAPI spec — the entire management surface; zero reimplementation.
 
 ### Dream state delta
+
 CURRENT (CLI + separate app) → THIS PLAN (workload dashboard, registry, run, logs inside Podman Desktop; extension owns nothing ToolHive owns) → 12-MONTH IDEAL (Podman Desktop as the single MCP cockpit: secrets, client registration, edit, catalog distribution; ToolHive-pods grouping if upstream builds it). This plan delivers ~60% of the ideal's daily-driver value at ~15% of the surface.
 
 ### Diagrams
 
 System architecture:
+
 ```
  Podman Desktop (Electron main)                 podman machine (applehv)
  ┌────────────────────────────────┐             ┌──────────────────────────┐
@@ -633,6 +677,7 @@ System architecture:
 Data flow (create workload, shadow paths): `RunForm → createWorkload RPC → ToolHiveRestClient POST /workloads → thv serve → podman socket → 3 containers`; shadow: nil name/image → form validation rejects; API 4xx → `ToolHiveApiError` → inline form error; socket gone → `ToolHiveConnectionError` → banner + Retry→startServer; 202-then-starting → poll until running/failed.
 
 State machine (ServerManager):
+
 ```
  [init] ──discover──► ADOPTED(discovered) ──┐ never killed
     │ no server                            │
@@ -649,39 +694,43 @@ Deployment sequence: `npm run build → podman build → podman desktop extensio
 Stale diagram audit: the design doc's architecture diagram predates the poller removal — UI refresh is frontend-poll-only; no other ASCII diagrams exist in touched files. Owner: Task 9 implementer updates the design-doc diagram if it renders the poller.
 
 ### Error & Rescue Registry (implementation-ready)
-| Method/codepath | What can go wrong | Exception class | Rescued? | Rescue action | User sees |
-|---|---|---|---|---|---|
-| discoverServer | stale server.json (dead pid / missing socket) | — | Y | skip candidate → next → undefined | empty state |
-| discoverServer | nonce mismatch | — | Y | reject candidate | empty state |
-| ServerManager.ensureServer | spawn child exits non-zero (lock race) | — | Y | re-discover once → adopt or mode:none + lastError | empty state + reason / notification |
-| ServerManager.ensureServer | health poll timeout 15s | — | Y | kill child, lastError | notification |
-| RestClient.request | socket connect refused | ToolHiveConnectionError | Y | typed reject | banner + Retry→startServer |
-| RestClient.request | non-2xx | ToolHiveApiError | Y | typed reject | inline error / banner |
-| ApiImpl.deleteWorkload | never reaches stopped in 30s | Error(typed msg) | Y | reject, no DELETE | transient row error |
-| ApiImpl.deleteWorkload | stop-on-stopped 4xx | — | Y | tolerant match → proceed to DELETE | none |
-| ApiImpl (no server) | any workload call | Error('no toolhive server') | Y | suppressed in empty state; banner otherwise | empty state |
-| RpcExtension channel | message malformed/timeout | — | Y | RpcBrowser promise rejects | banner |
-| ThvInstaller.install | checksum mismatch | Error | Y | reject, no file | settings error |
-| activate | panel/html load failure | — | Y | try/catch → notification | notification |
+
+| Method/codepath            | What can go wrong                             | Exception class             | Rescued? | Rescue action                                     | User sees                           |
+| -------------------------- | --------------------------------------------- | --------------------------- | -------- | ------------------------------------------------- | ----------------------------------- |
+| discoverServer             | stale server.json (dead pid / missing socket) | —                           | Y        | skip candidate → next → undefined                 | empty state                         |
+| discoverServer             | nonce mismatch                                | —                           | Y        | reject candidate                                  | empty state                         |
+| ServerManager.ensureServer | spawn child exits non-zero (lock race)        | —                           | Y        | re-discover once → adopt or mode:none + lastError | empty state + reason / notification |
+| ServerManager.ensureServer | health poll timeout 15s                       | —                           | Y        | kill child, lastError                             | notification                        |
+| RestClient.request         | socket connect refused                        | ToolHiveConnectionError     | Y        | typed reject                                      | banner + Retry→startServer          |
+| RestClient.request         | non-2xx                                       | ToolHiveApiError            | Y        | typed reject                                      | inline error / banner               |
+| ApiImpl.deleteWorkload     | never reaches stopped in 30s                  | Error(typed msg)            | Y        | reject, no DELETE                                 | transient row error                 |
+| ApiImpl.deleteWorkload     | stop-on-stopped 4xx                           | —                           | Y        | tolerant match → proceed to DELETE                | none                                |
+| ApiImpl (no server)        | any workload call                             | Error('no toolhive server') | Y        | suppressed in empty state; banner otherwise       | empty state                         |
+| RpcExtension channel       | message malformed/timeout                     | —                           | Y        | RpcBrowser promise rejects                        | banner                              |
+| ThvInstaller.install       | checksum mismatch                             | Error                       | Y        | reject, no file                                   | settings error                      |
+| activate                   | panel/html load failure                       | —                           | Y        | try/catch → notification                          | notification                        |
 
 ### Failure Modes Registry
-| Codepath | Failure mode | Rescued? | Test? | User sees? | Logged? |
-|---|---|---|---|---|---|
-| discoverServer | dead pid | Y | Y | empty state | Y |
-| discoverServer | nonce mismatch | Y | Y | empty state | Y |
-| ensureServer | lock race spawn fail | Y | Y | empty state+reason | Y |
-| ensureServer | binary missing | Y | Y | empty state+reason | Y |
-| ensureServer | version below floor | Y | Y | warning in Settings | Y |
-| RestClient | connection refused | Y | Y | banner+Retry | Y |
-| RestClient | API 4xx/5xx | Y | Y | inline/banner | Y |
-| deleteWorkload | stop timeout | Y | Y | row error | Y |
-| createWorkload | duplicate name 4xx | Y | Y | inline form error | Y |
-| Workloads poll | plain no-server rejects | Y | Y | suppressed (empty state) | Y |
-| shutdown | owned server survives SIGTERM | Y (SIGKILL) | Y (fake-thv) | none | Y |
-| installer | checksum mismatch | Y | Y | settings error | Y |
+
+| Codepath       | Failure mode                  | Rescued?    | Test?        | User sees?               | Logged? |
+| -------------- | ----------------------------- | ----------- | ------------ | ------------------------ | ------- |
+| discoverServer | dead pid                      | Y           | Y            | empty state              | Y       |
+| discoverServer | nonce mismatch                | Y           | Y            | empty state              | Y       |
+| ensureServer   | lock race spawn fail          | Y           | Y            | empty state+reason       | Y       |
+| ensureServer   | binary missing                | Y           | Y            | empty state+reason       | Y       |
+| ensureServer   | version below floor           | Y           | Y            | warning in Settings      | Y       |
+| RestClient     | connection refused            | Y           | Y            | banner+Retry             | Y       |
+| RestClient     | API 4xx/5xx                   | Y           | Y            | inline/banner            | Y       |
+| deleteWorkload | stop timeout                  | Y           | Y            | row error                | Y       |
+| createWorkload | duplicate name 4xx            | Y           | Y            | inline form error        | Y       |
+| Workloads poll | plain no-server rejects       | Y           | Y            | suppressed (empty state) | Y       |
+| shutdown       | owned server survives SIGTERM | Y (SIGKILL) | Y (fake-thv) | none                     | Y       |
+| installer      | checksum mismatch             | Y           | Y            | settings error           | Y       |
+
 0 CRITICAL GAPS (no row with RESCUED=N, TEST=N, USER SEES=Silent).
 
 ### Completion Summary
+
 ```
 +====================================================================+
 |            MEGA PLAN REVIEW — COMPLETION SUMMARY                   |
@@ -723,6 +772,7 @@ Stale diagram audit: the design doc's architecture diagram predates the poller r
 ```
 
 ### Unresolved decisions (to Phase 4 gate)
+
 1. Publisher/ownership strategy before any publishing (`akundu` personal vs. upstream contribution).
 2. Product-ceiling advisory: client registration as the v1.1 TODOS priority (user-declined for v1).
 3. Upstream-contribution posture (offer to stacklok/toolhive after Task 14 smoke test).
@@ -731,6 +781,7 @@ Stale diagram audit: the design doc's architecture diagram predates the poller r
 ## Design Review Output (autoplan, 2026-12-21)
 
 ### Litmus scorecard (single-model; Codex N/A)
+
 ```
 DESIGN OUTSIDE VOICES — LITMUS SCORECARD:
   Check                                    Claude  Codex  Consensus
@@ -745,6 +796,7 @@ DESIGN OUTSIDE VOICES — LITMUS SCORECARD:
 ```
 
 ### Pass ratings (before → after amendments)
+
 - Pass 1 Info Architecture: 6 → **9** (app shell + nav + back affordance specified)
 - Pass 2 Interaction States: 7 → **9** (second empty state, cross-screen banners, pending states, zero-results)
 - Pass 3 Journey & Arc: 7 → **9** (panel-first activation removes the 15s dead window; recovery loop complete)
@@ -756,15 +808,18 @@ DESIGN OUTSIDE VOICES — LITMUS SCORECARD:
 **Overall design score: 6.5/10 → 8/10** (lowest pass governs: Pass 5 at 8).
 
 ### NOT in scope (design)
+
 - Bespoke design system / DESIGN.md — deferred: the extension intentionally inherits Podman Desktop's native design system.
 - Mobile/touch layouts — n/a: desktop webview surface only.
 - Animations beyond pending spinners — skipped (OPERATE mode: minimal motion).
 
 ### What already exists (design)
+
 - `@podman-desktop/ui-svelte` component library (Podman Desktop's own design system) — buttons, badges, inputs.
 - The user-approved session mockups (chat-scratch HTML) — visual reference for layout and hierarchy.
 
 ### Design Review Completion Summary
+
 ```
 +====================================================================+
 |         DESIGN PLAN REVIEW — COMPLETION SUMMARY                    |
@@ -788,29 +843,35 @@ DESIGN OUTSIDE VOICES — LITMUS SCORECARD:
 | Overall design score | 6.5/10 → 8/10                                 |
 +====================================================================+
 ```
+
 Plan is design-complete (all passes 8+). Run /design-review after implementation for visual QA of the rendered extension.
 
 ## DX Review Output (autoplan, 2026-12-21)
 
 ### Developer Persona Card
+
 Who: platform-savvy AI-tooling developer (the extension's own user) who runs ToolHive MCP servers for coding-agent workflows and lives inside Podman Desktop. Context: wants MCP workloads managed where containers are already visible; switches tools at the first dead end. Tolerance: ~3 minutes from install to seeing their workloads. Expects: zero-config adopt path, typed errors, no message-string fragility.
 
 ### Developer Empathy Narrative
+
 "I install the extension, click ToolHive, and within seconds my three running MCP servers are rows in a table inside Podman Desktop — same tool I keep open all day. I stop one, run a new one from the registry, and never open a terminal. If something breaks, the banner tells me what failed against which socket and Retry actually fixes it. If my thv is too old, I get a dismissible warning, not a wall."
 
 ### Competitive DX Benchmark
-| Tool | Start → result | Time + evidence | DX choice | Source |
-|---|---|---|---|---|
-| Kind extension | install → create cluster | ~5 min (reported docs) | runtime binary download + version picker | podman-desktop/extension-kind |
-| This plan (post-review) | install extension → workloads visible | ~3-4 min [estimated: build+install+adopt] | adopt-first, zero-config spawn | plan Tasks 8/14 |
-| ToolHive CLI alone | install thv → thv run | ~5 min (docs) | terminal-first | stacklok/toolhive docs |
+
+| Tool                    | Start → result                        | Time + evidence                           | DX choice                                | Source                        |
+| ----------------------- | ------------------------------------- | ----------------------------------------- | ---------------------------------------- | ----------------------------- |
+| Kind extension          | install → create cluster              | ~5 min (reported docs)                    | runtime binary download + version picker | podman-desktop/extension-kind |
+| This plan (post-review) | install extension → workloads visible | ~3-4 min [estimated: build+install+adopt] | adopt-first, zero-config spawn           | plan Tasks 8/14               |
+| ToolHive CLI alone      | install thv → thv run                 | ~5 min (docs)                             | terminal-first                           | stacklok/toolhive docs        |
 
 TTHW target: **Competitive (2–5 min)** — adopted-server path needs no config; spawn path adds ≤15s health wait. (Override 0C auto-decided: Competitive is the honest target; Champion would require catalog distribution, a deferred gate item.)
 
 ### Magical Moment Specification
+
 The moment: opening the ToolHive panel seconds after install and seeing your LIVE MCP workloads (adopted server path — zero config, zero spawn). Vehicle: already in the plan (adopt-first + panel-first activation). Implementation requirement: none beyond existing Tasks 5–9.
 
 ### Developer Journey Map
+
 ```
 STAGE           | DEVELOPER DOES                | FRICTION POINTS            | STATUS
 1. Discover     | sees extension in PD catalog/ | none (catalog deferred)    | ok
@@ -822,18 +883,22 @@ STAGE           | DEVELOPER DOES                | FRICTION POINTS            | S
 ```
 
 ### First-Time Developer Confusion Report (post-fixes)
+
 T+0:00 installs image, opens panel — loading state, then workloads (or empty state with Browse-registry CTA). T+0:30 tries Run form — submits, pending spinner, lands on dashboard. T+2:00 kills spawned server by accident — poll pauses, banner names socket + errno, Retry restarts. T+3:00 old thv — dismissible warning. Final state: succeeded. (Pre-fix risks — string-matched errors, unbounded polling, silent spawn failure — all amended.)
 
 ### NOT in scope (DX)
+
 - Catalog distribution (Champion TTHW) — deferred 10x lever (gate item).
 - Telemetry/TTHW instrumentation — skipped: local personal tool; boomerang via /devex-review manual run.
 - Community channels — personal tool; posture is the upstream-contribution gate item.
 - `toolhive.podmanSocket` config key — documented env passthrough (`TOOLHIVE_PODMAN_SOCKET`) suffices for v1.
 
 ### What already exists (DX)
+
 - extension-template-full scaffolding + build pipeline; Kind's download pattern; the spike-verified live reference server; `thv` CLI docs.
 
 ### DX Review Scorecard
+
 ```
 +====================================================================+
 |              DX PLAN REVIEW — SCORECARD                             |
@@ -866,9 +931,11 @@ T+0:00 installs image, opens panel — loading state, then workloads (or empty s
 | Agents Are Users    | covered (structured errors, stable err.name)   |
 +====================================================================+
 ```
+
 Residual: Community 5 and DX Measurement 6 are honest floors for a personal tool, not adoption blockers; Error Messages 7 residual = no error-code doc anchor registry (deferred with upstream-doc gate item).
 
 ### DX Implementation Checklist
+
 ```
 [ ] Time to hello world < 5 min (build+install+adopt ~3-4 min)
 [ ] Installation is two commands (documented in README)
@@ -886,22 +953,26 @@ Residual: Community 5 and DX Measurement 6 are honest floors for a personal tool
 ## Eng Review Output (autoplan, 2026-12-21)
 
 ### ENG DUAL VOICES — CONSENSUS TABLE (single-model; Codex N/A)
-| Dimension | Claude | Codex | Consensus |
-|---|---|---|---|
-| 1. Architecture sound? | Yes — with two critical template-integration flaws found and fixed (F1 RPC timeout, F2 error flattening) | N/A | Yes after amendments |
-| 2. Test coverage sufficient? | Yes after amendments — every Review Focus item and every new branch has a named test; live integration suite optional | N/A | Yes |
-| 3. Perf risks + budget/bench named? | Yes — 2s poll trivial, 10s client timeout bounds every request, intervals pinned | N/A | Yes |
-| 4. Security threats covered? | 0 concrete harms — local unix socket trust model, checksummed installer, sanitized 4xx rendering, URL-encoded paths | N/A | Yes |
-| 5. Error paths handled? | Yes after amendments — typed envelope survives RPC; no silent failures (debug logs on discovery rejection) | N/A | Yes |
-| 6. Deployment risk manageable? | Yes — uninstall = rollback; orphan reclaim + stale-socket cleanup added | N/A | Yes |
+
+| Dimension                           | Claude                                                                                                                | Codex | Consensus            |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----- | -------------------- |
+| 1. Architecture sound?              | Yes — with two critical template-integration flaws found and fixed (F1 RPC timeout, F2 error flattening)              | N/A   | Yes after amendments |
+| 2. Test coverage sufficient?        | Yes after amendments — every Review Focus item and every new branch has a named test; live integration suite optional | N/A   | Yes                  |
+| 3. Perf risks + budget/bench named? | Yes — 2s poll trivial, 10s client timeout bounds every request, intervals pinned                                      | N/A   | Yes                  |
+| 4. Security threats covered?        | 0 concrete harms — local unix socket trust model, checksummed installer, sanitized 4xx rendering, URL-encoded paths   | N/A   | Yes                  |
+| 5. Error paths handled?             | Yes after amendments — typed envelope survives RPC; no silent failures (debug logs on discovery rejection)            | N/A   | Yes                  |
+| 6. Deployment risk manageable?      | Yes — uninstall = rollback; orphan reclaim + stale-socket cleanup added                                               | N/A   | Yes                  |
 
 ### Architecture (Section 1)
+
 Dependency graph unchanged from the CEO phase diagram — amendments deepened contracts, not structure. Design-twice check: the plan's shape (3-package monorepo, backend proxy, shared contracts) vs the alternative (single-package extension with inline types) — the monorepo hides MORE behind LESS (shared typed contracts behind one import boundary), and it is the template/AI-Lab-proven shape. Red-flag screen: no shallow modules (REST client = one request helper behind 12 methods), no information leakage (wire shapes parsed into domain types at the boundary via envelope hydration), no temporal decomposition (locator/discovery/manager split by knowledge owned), no split ownership (ServerManager is the single owner of server state). 2 critical + 1 high findings, all amended.
 
 ### Code Quality (Section 2)
+
 Naming consistent (getWorkloads/stopWorkload/... mirror the API); directories unified (src/lib for shared components); no shared-code extraction opportunities beyond the template (the rubric's two-caller test fails everywhere else). 1 finding (ErrorBanner missing from file list) — amended.
 
 ### Test Review (Section 3)
+
 ```
 CODE PATHS                                              USER FLOWS
 [+] discoverServer (T5)                                 [+] Open dashboard first time
@@ -924,25 +995,32 @@ CODE PATHS                                              USER FLOWS
 Legend: [TESTED] = named test in the plan's task lists                        └── [TESTED] helper text + config write (T12)
 COVERAGE: 100% of diagrammed paths have named tests (post-amendment). GAPS: 0.
 ```
+
 LLM/eval scope: none (no LLM steps). Test Plan Artifact: `$GSTACK_STATE_ROOT/projects/<slug>/akundu-no-branch-eng-review-test-plan-20261221-054208.md`.
 
 ### Performance (Section 4)
+
 No N+1s (single REST call per operation); memory trivial; the 2s poll is one local unix-socket GET; the 10s request timeout bounds every call; intervals pinned (poll 2s, health 500ms, delete-wait 2s, recovery 1s). 0 issues.
 
 ### Failure modes (post-amendment)
+
 All 13 CEO-registry rows remain accurate; the 5 new failure modes (hung server, orphaned owned server, stale socket, poisoned installer cache, error-flattening) each gained a named test — 0 critical gaps.
 
 ### NOT in scope (eng)
+
 - Browser-automation e2e against live Podman Desktop — Task 14 manual smoke checklist covers it for v1.
 - Per-method MessageProxy timeout overrides — short-lived contract methods chosen instead (P3 fewer moving parts).
 
 ### What already exists (eng)
-Template MessageProxy + spec (extended, not forked); template __mocks__; `@testing-library/svelte` (Svelte-5-compatible, verified in template); tinro+Svelte 5 combination (proven by the template itself).
+
+Template MessageProxy + spec (extended, not forked); template **mocks**; `@testing-library/svelte` (Svelte-5-compatible, verified in template); tinro+Svelte 5 combination (proven by the template itself).
 
 ### Worktree parallelization strategy
+
 Sequential implementation, no parallelization opportunity — one primary module stream with hard interface dependencies (shared → client → manager → RPC → UI); the tasks already encode the order.
 
 ### Eng Completion Summary
+
 - Step 0: Scope Challenge — scope accepted as-is (complexity gate tripped; original arrangement kept per community-pattern argument)
 - Reality rows: 7/7 applicable rows emitted (`PLAN_REALITY: ... verdict=complete`), 3 unverified premises (all moved to Task 1 Step 2b live capture)
 - Architecture Review: 3 issues found (2 critical, 1 high) — all amended
@@ -957,8 +1035,8 @@ Sequential implementation, no parallelization opportunity — one primary module
 - Parallelization: sequential
 - Lake Score: N/A
 
-
 ## Implementation Tasks
+
 Synthesized across all four review phases. All substantive findings were amended INTO the plan's 14 tasks (see Review record accepted obligations per phase). Cross-phase standalone tasks:
 
 - [ ] **T1 (P1, human: ~2h / CC: ~15min)** — backend — Task 1 Step 2b early shape verifications (registry/create/stop-on-stopped responses + goreleaser asset naming)
@@ -993,18 +1071,19 @@ Synthesized across all four review phases. All substantive findings were amended
 
 ## GSTACK REVIEW REPORT
 
-| Review | Trigger | Why | Runs | Status | Findings |
-|--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` (via /autoplan) | Scope & strategy | 1 | ISSUES OPEN | SELECTIVE EXPANSION; spec loop 7→8→8.5/10, 36 findings all amended; 4 gate decisions open |
-| Design Review | `/plan-design-review` (via /autoplan) | UI/UX gaps | 1 | CLEAR (PLAN) | score 6.5/10 → 8/10; 10 decisions made; all passes 8+ |
-| DX Review | `/plan-devex-review` (via /autoplan) | Developer experience gaps | 1 | CLEAR (PLAN) | score 6/10 → 7/10; 17 findings amended (7 CAP6); TTHW ~5→~3 min |
-| Eng Review | `/plan-eng-review` (via /autoplan) | Architecture & tests (required) | 1 | ISSUES OPEN (PLAN) | FULL_REVIEW; 17 findings (2 critical template-integration flaws) ALL AMENDED during review; 0 unresolved, 0 critical gaps remaining; 100% path coverage post-amendment |
-| Outside Review | codex (all four phases) | Independent 2nd opinion | 4 | UNAVAILABLE | Model policy blocked custom endpoint in every phase; Claude subagents single-model coverage throughout |
+| Review         | Trigger                               | Why                             | Runs | Status             | Findings                                                                                                                                                               |
+| -------------- | ------------------------------------- | ------------------------------- | ---- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CEO Review     | `/plan-ceo-review` (via /autoplan)    | Scope & strategy                | 1    | ISSUES OPEN        | SELECTIVE EXPANSION; spec loop 7→8→8.5/10, 36 findings all amended; 4 gate decisions open                                                                              |
+| Design Review  | `/plan-design-review` (via /autoplan) | UI/UX gaps                      | 1    | CLEAR (PLAN)       | score 6.5/10 → 8/10; 10 decisions made; all passes 8+                                                                                                                  |
+| DX Review      | `/plan-devex-review` (via /autoplan)  | Developer experience gaps       | 1    | CLEAR (PLAN)       | score 6/10 → 7/10; 17 findings amended (7 CAP6); TTHW ~5→~3 min                                                                                                        |
+| Eng Review     | `/plan-eng-review` (via /autoplan)    | Architecture & tests (required) | 1    | ISSUES OPEN (PLAN) | FULL_REVIEW; 17 findings (2 critical template-integration flaws) ALL AMENDED during review; 0 unresolved, 0 critical gaps remaining; 100% path coverage post-amendment |
+| Outside Review | codex (all four phases)               | Independent 2nd opinion         | 4    | UNAVAILABLE        | Model policy blocked custom endpoint in every phase; Claude subagents single-model coverage throughout                                                                 |
 
 - **OUTSIDE COVERAGE:** provider codex, phases ceo+design+dx+eng, UNAVAILABLE — model policy (`custom_provider_model_not_tier`, rechecked at every phase); no Codex call made; no clean-review credit. Native Claude subagents completed all four phases (single-model). Repair: `GSTACK_CODEX_MODEL=<model>` or `gstack-config set plan_review_tier host`.
 - **VERDICT:** DESIGN + DX CLEARED; CEO and ENG ISSUES OPEN with all findings amended into the plan (verified against plan text; 0 unresolved in-phase decisions) — ready to implement, with 4 taste/strategy decisions queued for the Phase 4 gate.
 
 **UNRESOLVED DECISIONS:**
+
 - Publisher/ownership strategy before publishing (personal `akundu` vs. upstream contribution)
 - Client registration as v1.1 TODOS priority (user-declined for v1; CEO voice recommends as adoption lever)
 - Upstream-contribution posture (offer to stacklok/toolhive after Task 14 smoke test)

@@ -61,7 +61,7 @@ podman 6.2.1 with a running podman machine, ToolHive v0.79.1):
 
 ## Approaches considered (binary/deployment strategy)
 
-1. **Detect existing `thv`, download on demand if missing** — *chosen.*
+1. **Detect existing `thv`, download on demand if missing** — _chosen._
    Extension looks for `thv` in PATH, `~/.toolhive/bin/thv`, then its own storage dir.
    If absent, it offers a download from ToolHive's GitHub releases (Kind-installer
    pattern, per-OS/arch asset). Matches the community pattern; small extension image;
@@ -136,7 +136,7 @@ Same shape as AI Lab. Two planes:
   process): owns the connection to a ToolHive API server and exposes an RPC-style API
   to the webview over Podman Desktop webview messaging.
 - **Frontend plane** (`packages/frontend`, Svelte 5 + `@podman-desktop/ui-svelte`
-  + Tailwind, rendered in a webview panel): all UI; performs zero direct I/O.
+  - Tailwind, rendered in a webview panel): all UI; performs zero direct I/O.
 
 ```
 ┌─────────────────────────────  Podman Desktop  ─────────────────────────────┐
@@ -228,8 +228,8 @@ Podman Desktop, Tailwind for layout.
 ### Non-functional
 
 - **Distribution**: OCI image (`FROM scratch` + `/extension`), installable via
-   `podman desktop extension install <image>`. Catalog PR is a possible follow-up,
-   not part of v1.
+  `podman desktop extension install <image>`. Catalog PR is a possible follow-up,
+  not part of v1.
 - **Monorepo**: pnpm workspaces, `packages/backend`, `packages/frontend`,
   `packages/shared` (RPC types), vite builds; CI later.
 - **Poll-only** refresh (no webhooks in ToolHive's API today).

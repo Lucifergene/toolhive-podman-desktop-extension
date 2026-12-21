@@ -15,12 +15,14 @@ All backend-related code can be separated into its own package, which improves b
 The template offers flexibility in creating a Podman Desktop extension that can use the underlying Podman Desktop API and pre-built UI components via [@podman-desktop/ui-svelte](https://www.npmjs.com/package/@podman-desktop/ui-svelte).
 
 With this template, it's as easy as:
-* **Backend:** Write 100% TypeScript code.
-* **Frontend:** Use Svelte & pre-made UI components from Podman Desktop for rapid UI development.
+
+- **Backend:** Write 100% TypeScript code.
+- **Frontend:** Use Svelte & pre-made UI components from Podman Desktop for rapid UI development.
 
 Tips for using this template:
-* Every section is heavily commented to aid understanding. Start with the `backend`, then move on to the `frontend`, and finally explore the `shared` package.
-* Adding a new function to connect the frontend and backend requires updates to both `packages/backend/src/api-impl.ts` and `packages/shared/src/HelloWorldApi.ts`.
+
+- Every section is heavily commented to aid understanding. Start with the `backend`, then move on to the `frontend`, and finally explore the `shared` package.
+- Adding a new function to connect the frontend and backend requires updates to both `packages/backend/src/api-impl.ts` and `packages/shared/src/HelloWorldApi.ts`.
 
 ![hello world](/images/helloworld.png)
 ![hello world notification](/images/helloworld_notification.png)
@@ -29,29 +31,31 @@ Tips for using this template:
 
 The tech stack for this extension template includes:
 
-* TypeScript
-* Svelte 5
-* TailwindCSS
-* npm
+- TypeScript
+- Svelte 5
+- TailwindCSS
+- npm
 
 ## Architecture
 
 The template is organized into three packages:
 
-* `packages/frontend`: A Svelte/Tailwind-based frontend designed for easy integration with the Podman Desktop official [@podman-desktop/ui-svelte](https://www.npmjs.com/package/@podman-desktop/ui-svelte) package.
-* `packages/backend`: The backend code and central configuration area for the extension, managed within `package.json`.
-* `packages/shared`: Intermediary code that creates a connection between the frontend and backend via an RPC connection.
+- `packages/frontend`: A Svelte/Tailwind-based frontend designed for easy integration with the Podman Desktop official [@podman-desktop/ui-svelte](https://www.npmjs.com/package/@podman-desktop/ui-svelte) package.
+- `packages/backend`: The backend code and central configuration area for the extension, managed within `package.json`.
+- `packages/shared`: Intermediary code that creates a connection between the frontend and backend via an RPC connection.
 
 ## Development
 
 To build and develop the extension, follow these steps:
 
 1. Clone the project or your fork:
+
 ```sh
 $ git clone https://github.com/containers/podman-desktop-extension-template-webview/
 ```
 
 2. Run `npm install` to install all relevant packages:
+
 ```sh
 $ npm install
 ```
@@ -106,8 +110,7 @@ We will load the extension within Podman Desktop to test it. This requires Podma
 1. Click on the 'Add a local folder...' button and select the path of the `packages/backend` folder of this extension and click OK.
 1. Now the extension is part of Podman Desktop and you can see it listed in the `installed` tab of the Extensions panel.
 
-
-5. Confirm that the extension has been loaded:
+1. Confirm that the extension has been loaded:
 
 You will now see a "Hello World" webview in the Podman Desktop navbar. You can also check the developer console for any logging information indicating that the extension has been loaded successfully.
 
@@ -120,16 +123,19 @@ Example of extension loading:
 We include additional tools to assist in development, which can be found in the main `package.json` file.
 
 Formatter:
+
 ```sh
 $ npm run format:fix
 ```
 
 Linter:
+
 ```sh
 $ npm run lint:fix
 ```
 
 Typechecker:
+
 ```sh
 $ npm run typecheck
 ```

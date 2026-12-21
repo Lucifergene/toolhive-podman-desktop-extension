@@ -1,6 +1,7 @@
 # TODOS
 
 ## Client registration UI (thv clients) — v1.1 priority
+
 - **What:** Expose ToolHive's client-registration capability (register an MCP server endpoint into AI clients like Claude Desktop/Cursor/VS Code) as a screen in the extension.
 - **Why:** The CEO review identified this as the adoption lever — it closes the loop from "manage MCP servers" to "get a working endpoint into your AI client," which is the actual job-to-be-done. Declined for v1 by user constraint ("Only MCP needed"); recorded here per gate decision uc1b.
 - **Pros:** Turns the extension from an operations surface into the complete MCP workflow; the natural next thing every user hits after running their first server.
@@ -11,6 +12,7 @@
 - **Depends on / blocked by:** v1 plan Task 12 (Settings) landing first; workload detail flows exist to register from.
 
 ## Workload env-var edit UI
+
 - **What:** Add an "Edit" action to the workload detail screen exposing env vars, group, and name-safe fields via `POST /api/v1beta/workloads/{name}/edit`.
 - **Why:** After creating a workload with a wrong env var (e.g. a rotated token), the only path today is delete + re-create, losing the workload record.
 - **Pros:** No destructive round-trip to fix config; matches ToolHive app capability.
