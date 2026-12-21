@@ -41,7 +41,7 @@ export function hydrateError(err: unknown): unknown {
 /** Wrap an RPC proxy so every rejection is hydrated before it reaches callers. */
 export function withHydratedErrors<T extends object>(proxy: T): T {
   return new Proxy(proxy, {
-    // eslint-disable-next-line sonarjs/function-return-type
+     
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
       if (typeof value !== 'function') return value as unknown;
