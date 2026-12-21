@@ -10,6 +10,7 @@ import { getRouterState } from './api/client';
 import Workloads from './routes/Workloads.svelte';
 import Registry from './routes/Registry.svelte';
 import Settings from './routes/Settings.svelte';
+import RunForm from './lib/RunForm.svelte';
 import WorkloadDetail from './routes/WorkloadDetail.svelte';
 
 // Using our router instance, we can determine if the application has been mounted.
@@ -36,6 +37,9 @@ onMount(() => {
       </Route>
       <Route path="/registry" breadcrumb="Registry">
         <Registry />
+      </Route>
+      <Route path="/run" breadcrumb="Run" let:meta>
+        <RunForm image={meta.query.image ?? ''} name={meta.query.name ?? ''} />
       </Route>
       <Route path="/settings" breadcrumb="Settings">
         <Settings />
