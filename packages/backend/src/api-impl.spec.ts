@@ -217,6 +217,27 @@ describe('ToolHiveApiImpl', () => {
     expect(serializedStatus).toContain('[redacted]');
   });
 
+  test('redacts a long echoed secret before the ToolHive error-body snippet is truncated', async () => {
+    const canary = 'long-secret-canary-'.repeat(20);
+    expect(canary.length).toBeGreaterThan(200);
+    const { api } = setup({
+      listSecretKeys: vi.fn().mockResolvedValue([]),
+      createSecretKey: vi.fn().mockResolvedValue('long-token'),
+      createWorkload: vi.fn().mockRejectedValue(new ToolHiveApiError(500, canary, 'POST', '/workloads')),
+    });
+
+    await api.createWorkload({
+      name: 'fetch',
+      image: 'mcp/fetch',
+      newSecrets: [{ name: 'long-token', target: 'TOKEN', value: canary }],
+    });
+    await new Promise(r => setTimeout(r, 0));
+
+    const serializedStatus = JSON.stringify(await api.getServerInfo());
+    expect(serializedStatus).not.toContain(canary.slice(0, 64));
+    expect(serializedStatus).toContain('[redacted]');
+  });
+
   test('returns source-verified ToolHive capability flags at the supported version thresholds', () => {
     expect(getToolHiveCapabilities('v0.79.0')).toEqual({
       packages: true,

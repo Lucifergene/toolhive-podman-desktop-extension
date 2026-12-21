@@ -1,8 +1,14 @@
-import type { CreateWorkloadRequest, ToolHiveCapabilities, WorkloadSecretReference } from '/@shared/src/types';
+import {
+  ToolHiveApiError,
+  type CreateWorkloadRequest,
+  type ToolHiveCapabilities,
+  type WorkloadSecretReference,
+} from '/@shared/src/types';
 import type { ToolHiveRestClient } from './toolhive-rest-client';
 
 const VERSION_FLOOR = [0, 79, 0] as const;
 const PODMAN_HOST_ACCESS_VERSION = [0, 80, 0] as const;
+const TOOLHIVE_ERROR_BODY_SNIPPET_MAX = 200;
 
 /**
  * ToolHive v0.79.0's workload API documents package create, secret references,
@@ -81,8 +87,17 @@ function nextAvailableKey(requestedKey: string, knownKeys: Set<string>): string 
 
 /** Converts any echoed submitted value in an upstream error into a safe placeholder. */
 export function safeCreateError(err: unknown, submittedValues: readonly string[]): string {
+  const redact = (text: string): string =>
+    [...new Set(submittedValues.filter(Boolean))]
+      .sort((left, right) => right.length - left.length)
+      .reduce((safeText, value) => safeText.split(value).join('[redacted]'), text);
+
+  if (err instanceof ToolHiveApiError) {
+    const prefix = redact(`${err.method} ${err.path} failed: ${err.status} `);
+    const safeBody = redact(err.body).slice(0, TOOLHIVE_ERROR_BODY_SNIPPET_MAX);
+    return `${prefix}${safeBody}`;
+  }
+
   const message = err instanceof Error ? err.message : String(err);
-  return [...new Set(submittedValues.filter(Boolean))]
-    .sort((left, right) => right.length - left.length)
-    .reduce((safeMessage, value) => safeMessage.split(value).join('[redacted]'), message);
+  return redact(message);
 }
