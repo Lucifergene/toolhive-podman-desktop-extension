@@ -77,7 +77,7 @@ export class ThvInstaller {
         .map(l => l.trim().split(/\s+/))
         .find(p => p[1]?.replace(/^\*/, '') === archiveName)?.[0];
       const actual = createHash('sha256').update(bytes).digest('hex');
-      if (!expected || expected.toLowerCase() !== actual) {
+      if (expected?.toLowerCase() !== actual) {
         throw new Error(
           `download of ${archive.browser_download_url} failed: expected ${expected ?? '(none listed)'}, got ${actual}`,
         );
