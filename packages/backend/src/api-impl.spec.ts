@@ -141,6 +141,19 @@ describe('ToolHiveApiImpl', () => {
     }
   });
 
+  test('picker bookkeeping helpers are not exposed as RPC methods', () => {
+    const { api } = setup();
+    const registeredRpcMethods = Object.getOwnPropertyNames(ToolHiveApiImpl.prototype).filter(
+      name => name !== 'constructor' && typeof api[name as keyof ToolHiveApiImpl] === 'function',
+    );
+
+    expect(
+      registeredRpcMethods.filter(name =>
+        ['finishVolumePathSelection', 'removeExpiredVolumePickerOperations'].includes(name),
+      ),
+    ).toEqual([]);
+  });
+
   test('api-impl lists workloads through the client', async () => {
     const w = [
       { name: 'a', package: 'p', status: 'running' },

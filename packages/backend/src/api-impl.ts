@@ -60,6 +60,40 @@ async function withClient<T>(manager: ServerManager, fn: (client: ToolHiveRestCl
   }
 }
 
+function finishVolumePathSelection(
+  operations: Map<string, VolumePickerOperation>,
+  operationId: string,
+  path: string | undefined,
+): void {
+  const operation = operations.get(operationId);
+  if (!operation) return;
+  if (operation.expiresAt <= Date.now()) {
+    operations.delete(operationId);
+    return;
+  }
+  if (operation.state !== 'pending') return;
+
+  if (path) {
+    operations.set(operationId, {
+      state: 'selected',
+      path,
+      expiresAt: Date.now() + VOLUME_PICKER_OPERATION_TTL_MS,
+    });
+  } else {
+    operations.set(operationId, {
+      state: 'cancelled',
+      expiresAt: Date.now() + VOLUME_PICKER_OPERATION_TTL_MS,
+    });
+  }
+}
+
+function removeExpiredVolumePickerOperations(operations: Map<string, VolumePickerOperation>): void {
+  const now = Date.now();
+  for (const [operationId, operation] of operations) {
+    if (operation.expiresAt <= now) operations.delete(operationId);
+  }
+}
+
 export class ToolHiveApiImpl implements ToolHiveApi {
   private readonly manager: ServerManager;
   private readonly configProvider: ToolHiveApiImplOptions['configProvider'];
@@ -194,7 +228,7 @@ export class ToolHiveApiImpl implements ToolHiveApi {
   }
 
   async beginVolumePathSelection(): Promise<{ operationId: string }> {
-    this.removeExpiredVolumePickerOperations();
+    removeExpiredVolumePickerOperations(this.volumePickerOperations);
     if (this.volumePickerOperations.size >= MAX_VOLUME_PICKER_OPERATIONS) {
       throw new Error('too many volume path selections are already active');
     }
@@ -209,8 +243,8 @@ export class ToolHiveApiImpl implements ToolHiveApi {
     // Never await the user-facing dialog in an RPC: it may remain open beyond the 10s proxy timeout.
     Promise.resolve()
       .then(() => this.pickHostPath?.())
-      .then(path => this.finishVolumePathSelection(operationId, path))
-      .catch(() => this.finishVolumePathSelection(operationId, undefined));
+      .then(path => finishVolumePathSelection(this.volumePickerOperations, operationId, path))
+      .catch(() => finishVolumePathSelection(this.volumePickerOperations, operationId, undefined));
 
     return { operationId };
   }
@@ -293,36 +327,6 @@ export class ToolHiveApiImpl implements ToolHiveApi {
 
   async updateConfiguration(section: string, values: Record<string, unknown>): Promise<void> {
     await this.configProvider?.update(section, values);
-  }
-
-  private finishVolumePathSelection(operationId: string, path: string | undefined): void {
-    const operation = this.volumePickerOperations.get(operationId);
-    if (!operation) return;
-    if (operation.expiresAt <= Date.now()) {
-      this.volumePickerOperations.delete(operationId);
-      return;
-    }
-    if (operation.state !== 'pending') return;
-
-    if (path) {
-      this.volumePickerOperations.set(operationId, {
-        state: 'selected',
-        path,
-        expiresAt: Date.now() + VOLUME_PICKER_OPERATION_TTL_MS,
-      });
-    } else {
-      this.volumePickerOperations.set(operationId, {
-        state: 'cancelled',
-        expiresAt: Date.now() + VOLUME_PICKER_OPERATION_TTL_MS,
-      });
-    }
-  }
-
-  private removeExpiredVolumePickerOperations(): void {
-    const now = Date.now();
-    for (const [operationId, operation] of this.volumePickerOperations) {
-      if (operation.expiresAt <= now) this.volumePickerOperations.delete(operationId);
-    }
   }
 }
 
