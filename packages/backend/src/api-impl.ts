@@ -10,7 +10,7 @@ import {
 } from '/@shared/src/types';
 import type { ServerManager } from './server-manager';
 import type { InstallPhase } from './thv-installer';
-import { REQUEST_TIMEOUT_MS, type ToolHiveRestClient } from './toolhive-rest-client';
+import { REQUEST_TIMEOUT_MS, toToolHiveCreateWorkloadRequest, type ToolHiveRestClient } from './toolhive-rest-client';
 
 export interface ToolHiveApiImplOptions {
   manager: ServerManager;
@@ -119,6 +119,14 @@ export class ToolHiveApiImpl implements ToolHiveApi {
     return withClient(this.manager, c => c.listRegistry());
   }
 
+  refreshRegistry(): Promise<void> {
+    return withClient(this.manager, c => c.refreshRegistry());
+  }
+
+  listSecretKeys(): Promise<string[]> {
+    return withClient(this.manager, c => c.listSecretKeys());
+  }
+
   async searchRegistry(query: string): Promise<RegistryServer[]> {
     const all = await this.listRegistry();
     const q = query.toLowerCase();
@@ -131,13 +139,16 @@ export class ToolHiveApiImpl implements ToolHiveApi {
    */
   createWorkload(request: CreateWorkloadRequest): Promise<{ name: string }> {
     return withClient(this.manager, async c => {
+      // Reject before REST or retained status until background secret storage is implemented.
+      if (request.newSecrets?.length) throw new Error('Creating new secrets is not available yet.');
+      const wireRequest = toToolHiveCreateWorkloadRequest(request);
       const { name } = request;
       if (this.creates.get(name)?.state === 'creating') {
         throw new Error(`workload ${name} is already being created`);
       }
       const entry: CreateStatus = { name, state: 'creating' };
       this.creates.set(name, entry);
-      c.createWorkload(request).then(
+      c.createWorkload(wireRequest).then(
         () => {
           if (this.creates.get(name) === entry) this.creates.delete(name);
         },

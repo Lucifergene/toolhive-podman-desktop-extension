@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import { ToolHiveApiError, ToolHiveConnectionError } from '/@shared/src/types';
+import { ToolHiveApiError, ToolHiveConnectionError, type CreateWorkloadRequest } from '/@shared/src/types';
 import { ToolHiveApiImpl } from './api-impl';
 import { REQUEST_TIMEOUT_MS } from './toolhive-rest-client';
 
@@ -81,6 +81,107 @@ describe('ToolHiveApiImpl', () => {
     settle.ok({ name: 'fetch', port: 1 });
     await new Promise(r => setTimeout(r, 0));
     expect((await api.getServerInfo()).creates).toBeUndefined();
+  });
+
+  test('rejects new secrets with a static safe envelope before REST calls or status retention', async () => {
+    const canary = 'never-forward-or-retain-this-secret';
+    const createWorkload = vi.fn().mockRejectedValue(new Error(canary));
+    const listSecretKeys = vi.fn();
+    const createSecretKey = vi.fn();
+    const { api } = setup(
+      { createWorkload, listSecretKeys, createSecretKey },
+      { getInfo: () => ({ mode: 'discovered' }) },
+    );
+    const result = await api
+      .createWorkload({
+        name: canary,
+        image: 'mcp/fetch',
+        newSecrets: [{ name: 'token', target: 'TOKEN', value: canary }],
+      })
+      .then(
+        value => ({ value }),
+        error => ({ error }),
+      );
+    expect(createWorkload).not.toHaveBeenCalled();
+    expect(listSecretKeys).not.toHaveBeenCalled();
+    expect(createSecretKey).not.toHaveBeenCalled();
+    expect(result).toEqual({ error: { name: 'Error', message: 'Creating new secrets is not available yet.' } });
+    expect(JSON.stringify(result)).not.toContain(canary);
+    expect(await api.getServerInfo()).toEqual({ mode: 'discovered' });
+    await Promise.resolve();
+    expect(JSON.stringify(await api.getServerInfo())).not.toContain(canary);
+  });
+
+  test('maps normal create input to the REST wire payload and omits empty newSecrets', async () => {
+    const createWorkload = vi.fn().mockReturnValue(new Promise(() => {}));
+    const { api } = setup({ createWorkload }, { getInfo: () => ({ mode: 'discovered' }) });
+    const request: CreateWorkloadRequest = {
+      name: 'custom',
+      image: 'npx://@example/server',
+      transport: 'stdio',
+      proxy_mode: 'streamable-http',
+      target_port: 3000,
+      proxy_port: 8080,
+      group: 'dev',
+      env_vars: { REGION: 'eu' },
+      cmd_arguments: ['--verbose'],
+      secrets: [{ name: 'existing-token', target: 'TOKEN' }],
+      newSecrets: [],
+      volumes: [{ host: '/Users/test/data', container: '/data', accessMode: 'ro' }],
+      networkAccess: {
+        mode: 'proxy',
+        destinations: 'selected',
+        hosts: ['api.example.com'],
+        ports: [443],
+        allowHostAccess: false,
+      },
+    };
+    expect(await api.createWorkload(request)).toEqual({ name: 'custom' });
+    expect(createWorkload).toHaveBeenCalledExactlyOnceWith({
+      name: 'custom',
+      image: 'npx://@example/server',
+      transport: 'stdio',
+      proxy_mode: 'streamable-http',
+      target_port: 3000,
+      proxy_port: 8080,
+      group: 'dev',
+      env_vars: { REGION: 'eu' },
+      cmd_arguments: ['--verbose'],
+      secrets: [{ name: 'existing-token', target: 'TOKEN' }],
+      volumes: ['/Users/test/data:/data:ro'],
+      network_isolation: true,
+      permission_profile: {
+        network: { outbound: { allow_host: ['api.example.com'], allow_port: [443], insecure_allow_all: false } },
+      },
+      allow_docker_gateway: false,
+    });
+    expect((await api.getServerInfo()).creates).toEqual([{ name: 'custom', state: 'creating' }]);
+  });
+
+  test('refreshRegistry delegates to the REST client', async () => {
+    const refreshRegistry = vi.fn().mockResolvedValue(undefined);
+    const { api } = setup({ refreshRegistry });
+    await expect(api.refreshRegistry()).resolves.toBeUndefined();
+    expect(refreshRegistry).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  test('listSecretKeys returns names through the REST client', async () => {
+    const listSecretKeys = vi.fn().mockResolvedValue(['token', 'other']);
+    const { api } = setup({ listSecretKeys });
+    expect(await api.listSecretKeys()).toEqual(['token', 'other']);
+    expect(listSecretKeys).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  test.each(['refreshRegistry', 'listSecretKeys'] as const)('%s preserves typed RPC error envelopes', async method => {
+    const { api } = setup({
+      [method]: vi.fn().mockRejectedValue(new ToolHiveApiError(503, 'unavailable', 'GET', '/endpoint')),
+    });
+    await expect(api[method]()).rejects.toMatchObject({ name: 'ToolHiveApiError', status: 503 });
+  });
+
+  test.each(['refreshRegistry', 'listSecretKeys'] as const)('%s rejects safely with no server', async method => {
+    const { api } = setup({}, { getClient: () => undefined });
+    await expect(api[method]()).rejects.toMatchObject({ name: 'ToolHiveNoServerError' });
   });
 
   test('failed background create surfaces via getServerInfo and is dismissible', async () => {
