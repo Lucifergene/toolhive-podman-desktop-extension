@@ -13,9 +13,16 @@ const isWindows = process.platform === 'win32';
 
 export type InstallPhase = 'downloading' | 'verifying';
 
+/** Per-request wall-clock limits (body included): a stalled fetch must fail so installState leaves 'downloading'. */
+const METADATA_TIMEOUT_MS = 30_000;
+const ARCHIVE_TIMEOUT_MS = 5 * 60_000;
+
 export interface ThvInstallerOptions {
   fetchImpl?: typeof fetch;
   storageDir: string;
+  /** Test seams. */
+  metadataTimeoutMs?: number;
+  archiveTimeoutMs?: number;
 }
 
 interface ReleaseAsset {
@@ -45,10 +52,14 @@ function assetArch(): string {
 export class ThvInstaller {
   private readonly fetchImpl: typeof fetch;
   private readonly storageDir: string;
+  private readonly metadataTimeoutMs: number;
+  private readonly archiveTimeoutMs: number;
 
   constructor(options: ThvInstallerOptions) {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.storageDir = options.storageDir;
+    this.metadataTimeoutMs = options.metadataTimeoutMs ?? METADATA_TIMEOUT_MS;
+    this.archiveTimeoutMs = options.archiveTimeoutMs ?? ARCHIVE_TIMEOUT_MS;
   }
 
   async install(onPhase?: (phase: InstallPhase) => void): Promise<string> {
@@ -69,9 +80,11 @@ export class ThvInstaller {
     const finalPath = join(binDir, isWindows ? 'thv.exe' : 'thv');
     await mkdir(binDir, { recursive: true });
     try {
-      const bytes = await this.getBytes(archive.browser_download_url);
+      const bytes = await this.getBytes(archive.browser_download_url, this.archiveTimeoutMs);
       onPhase?.('verifying');
-      const sumsText = Buffer.from(await this.getBytes(checksums.browser_download_url)).toString('utf8');
+      const sumsText = Buffer.from(
+        await this.getBytes(checksums.browser_download_url, this.metadataTimeoutMs),
+      ).toString('utf8');
       const expected = sumsText
         .split('\n')
         .map(l => l.trim().split(/\s+/))
@@ -99,17 +112,40 @@ export class ThvInstaller {
   }
 
   private async findRelease(): Promise<Release> {
-    const res = await this.fetchImpl(RELEASES_URL, { headers: { Accept: 'application/vnd.github+json' } });
-    if (!res.ok) throw new Error(`failed to list releases: HTTP ${res.status}`);
-    const releases = (await res.json()) as Release[];
+    const releases = await this.withTimeout(RELEASES_URL, this.metadataTimeoutMs, async signal => {
+      const res = await this.fetchImpl(RELEASES_URL, {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal,
+      });
+      if (!res.ok) throw new Error(`failed to list releases: HTTP ${res.status}`);
+      return (await res.json()) as Release[];
+    });
     const eligible = releases.find(r => !r.draft && !r.prerelease && !isVersionBelowFloor(r.tag_name));
     if (!eligible) throw new Error('no thv release at or above v0.79.0 is available');
     return eligible;
   }
 
-  private async getBytes(url: string): Promise<Buffer> {
-    const res = await this.fetchImpl(url);
-    if (!res.ok) throw new Error(`download of ${url} failed: HTTP ${res.status}`);
-    return Buffer.from(await res.arrayBuffer());
+  private async getBytes(url: string, timeoutMs: number): Promise<Buffer> {
+    return this.withTimeout(url, timeoutMs, async signal => {
+      const res = await this.fetchImpl(url, { signal });
+      if (!res.ok) throw new Error(`download of ${url} failed: HTTP ${res.status}`);
+      return Buffer.from(await res.arrayBuffer());
+    });
+  }
+
+  /** The signal covers headers and body; a timeout/abort becomes a readable error (install() cleans up). */
+  private async withTimeout<T>(url: string, timeoutMs: number, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const signal = AbortSignal.timeout(timeoutMs);
+    try {
+      return await fn(signal);
+    } catch (err) {
+      if (signal.aborted) {
+        // The backend tsconfig lib predates ErrorOptions; attach the cause manually.
+        throw Object.assign(new Error(`request to ${url} timed out after ${Math.round(timeoutMs / 1000)}s`), {
+          cause: err,
+        });
+      }
+      throw err;
+    }
   }
 }

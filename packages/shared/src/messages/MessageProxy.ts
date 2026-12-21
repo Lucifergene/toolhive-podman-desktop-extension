@@ -9,6 +9,9 @@ import type { Webview } from '@podman-desktop/api';
  * So calls that take longer than 10 seconds should be avoided, this can be adjusted by increasing the timeout.
  */
 
+/** Hard per-call RPC timeout (webview side). Backend calls must settle well inside it. */
+export const RPC_TIMEOUT_MS = 10_000;
+
 export interface IMessage {
   id: number;
   channel: string;
@@ -196,7 +199,7 @@ export class RpcBrowser {
       if (!reject) return;
       reject(new Error('Timeout'));
       this.promises.delete(requestId);
-    }, 10000); // 10 seconds
+    }, RPC_TIMEOUT_MS);
 
     // Create a Promise
     return promise;

@@ -75,4 +75,25 @@ describe('ThvInstaller', () => {
     const fetchImpl = mockFetch([release('0.70.0')], makeTarball('BIN'));
     await expect(new ThvInstaller({ fetchImpl, storageDir: dir }).install()).rejects.toThrow(/no thv release/);
   });
+
+  test('stalled download times out, cleans up, and a retry can succeed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'thv-store-'));
+    const tarball = makeTarball('BIN');
+    const good = mockFetch([release('0.79.1')], tarball);
+    let stall = true;
+    const fetchImpl = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      if (stall && String(url).endsWith(ext)) {
+        // Never resolves on its own; only the abort signal ends it.
+        return new Promise<Response>((_res, rej) =>
+          init?.signal?.addEventListener('abort', () => rej(init.signal!.reason)),
+        );
+      }
+      return (good as unknown as (u: string | URL, i?: RequestInit) => Promise<Response>)(url, init);
+    }) as unknown as typeof fetch;
+    const installer = new ThvInstaller({ fetchImpl, storageDir: dir, archiveTimeoutMs: 100 });
+    await expect(installer.install()).rejects.toThrow(/timed out/);
+    expect(readdirSync(join(dir, 'bin'))).toEqual([]);
+    stall = false;
+    expect(readFileSync(await installer.install(), 'utf8')).toBe('BIN');
+  });
 });

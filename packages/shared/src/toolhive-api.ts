@@ -19,7 +19,13 @@ export interface ToolHiveApi {
   getProxyLogs(name: string): Promise<LogsPayload>;
   listRegistry(): Promise<RegistryServer[]>;
   searchRegistry(query: string): Promise<RegistryServer[]>;
+  /**
+   * Kick-off only: thv pulls the image before answering, which can take minutes. Resolves once the
+   * create is queued; progress/failure surfaces via getServerInfo().creates.
+   */
   createWorkload(request: CreateWorkloadRequest): Promise<{ name: string }>;
+  /** Clears a failed create entry from getServerInfo().creates. */
+  dismissCreate(name: string): Promise<void>;
   getServerInfo(): Promise<ServerInfo>;
   /** Resolves immediately; the frontend polls getServerInfo for the outcome. */
   startServer(): Promise<{ starting: true }>;

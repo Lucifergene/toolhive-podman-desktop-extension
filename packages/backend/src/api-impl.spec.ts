@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import { ToolHiveConnectionError } from '/@shared/src/types';
+import { ToolHiveApiError, ToolHiveConnectionError } from '/@shared/src/types';
 import { ToolHiveApiImpl } from './api-impl';
+import { REQUEST_TIMEOUT_MS } from './toolhive-rest-client';
 
 function setup(clientOverrides: Record<string, unknown> | null = {}, managerOverrides: Record<string, unknown> = {}) {
   const client = clientOverrides
@@ -47,7 +48,7 @@ describe('ToolHiveApiImpl', () => {
   test('deleteWorkload issues stop and returns immediately', async () => {
     const { api, client } = setup({ getWorkloadStatus: vi.fn().mockResolvedValue({ status: 'running' }) });
     expect(await api.deleteWorkload('x')).toEqual({ stopIssued: true });
-    expect(client.stopWorkload).toHaveBeenCalledWith('x');
+    expect(client.stopWorkload).toHaveBeenCalledWith('x', expect.any(Number));
     expect(client.deleteWorkload).not.toHaveBeenCalled();
   });
 
@@ -55,7 +56,57 @@ describe('ToolHiveApiImpl', () => {
     const { api, client } = setup({ getWorkloadStatus: vi.fn().mockResolvedValue({ status: 'stopped' }) });
     await api.deleteWorkload('x');
     expect(client.stopWorkload).not.toHaveBeenCalled();
-    expect(client.deleteWorkload).toHaveBeenCalledWith('x');
+    expect(client.deleteWorkload).toHaveBeenCalledWith('x', expect.any(Number));
+  });
+
+  test('deleteWorkload status + stop share one REST deadline under the RPC timeout', async () => {
+    const { api, client } = setup({ getWorkloadStatus: vi.fn().mockResolvedValue({ status: 'running' }) });
+    await api.deleteWorkload('x');
+    const statusBudget = client.getWorkloadStatus.mock.calls[0][1] as number;
+    const stopBudget = client.stopWorkload.mock.calls[0][1] as number;
+    expect(statusBudget).toBeLessThanOrEqual(REQUEST_TIMEOUT_MS);
+    expect(stopBudget).toBeLessThanOrEqual(statusBudget);
+    expect(stopBudget).toBeGreaterThan(0);
+  });
+
+  test('createWorkload kicks off and resolves before the POST settles', async () => {
+    let settle!: { ok: (v: unknown) => void; fail: (e: Error) => void };
+    const createWorkload = vi.fn(() => new Promise((ok, fail) => (settle = { ok, fail: fail as (e: Error) => void })));
+    const { api } = setup({ createWorkload }, { getInfo: () => ({ mode: 'discovered' }) });
+    const req = { name: 'fetch', image: 'mcp/fetch:latest' };
+    expect(await api.createWorkload(req)).toEqual({ name: 'fetch' });
+    expect(createWorkload).toHaveBeenCalledWith(req);
+    expect((await api.getServerInfo()).creates).toEqual([{ name: 'fetch', state: 'creating' }]);
+    await expect(api.createWorkload(req)).rejects.toMatchObject({ message: expect.stringContaining('already') });
+    settle.ok({ name: 'fetch', port: 1 });
+    await new Promise(r => setTimeout(r, 0));
+    expect((await api.getServerInfo()).creates).toBeUndefined();
+  });
+
+  test('failed background create surfaces via getServerInfo and is dismissible', async () => {
+    const err = new ToolHiveApiError(500, 'pull failed', 'POST', '/api/v1beta/workloads');
+    const { api } = setup(
+      { createWorkload: vi.fn().mockRejectedValue(err) },
+      { getInfo: () => ({ mode: 'discovered' }) },
+    );
+    await api.createWorkload({ name: 'bad', image: 'nope' });
+    await new Promise(r => setTimeout(r, 0));
+    expect((await api.getServerInfo()).creates).toEqual([
+      { name: 'bad', state: 'failed', error: expect.stringContaining('pull failed') },
+    ]);
+    await api.dismissCreate('bad');
+    expect((await api.getServerInfo()).creates).toBeUndefined();
+  });
+
+  test('createWorkload with no server rejects with ToolHiveNoServerError envelope', async () => {
+    const { api } = setup(null);
+    await expect(api.createWorkload({ name: 'a', image: 'b' })).rejects.toMatchObject({
+      name: 'ToolHiveNoServerError',
+    });
+  });
+
+  test('withClient is not exposed as an RPC channel (not a prototype method)', () => {
+    expect(Object.getOwnPropertyNames(ToolHiveApiImpl.prototype)).not.toContain('withClient');
   });
 
   test('finalizeDelete issues the raw DELETE', async () => {

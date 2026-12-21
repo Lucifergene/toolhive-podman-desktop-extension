@@ -1,6 +1,7 @@
 import type { ToolHiveApi } from '/@shared/src/toolhive-api';
 import {
   ToolHiveNoServerError,
+  type CreateStatus,
   type CreateWorkloadRequest,
   type LogsPayload,
   type RegistryServer,
@@ -9,7 +10,7 @@ import {
 } from '/@shared/src/types';
 import type { ServerManager } from './server-manager';
 import type { InstallPhase } from './thv-installer';
-import type { ToolHiveRestClient } from './toolhive-rest-client';
+import { REQUEST_TIMEOUT_MS, type ToolHiveRestClient } from './toolhive-rest-client';
 
 export interface ToolHiveApiImplOptions {
   manager: ServerManager;
@@ -31,6 +32,22 @@ function toEnvelope(err: unknown): unknown {
   return err;
 }
 
+const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/**
+ * Module-level (not a class method) so RpcExtension.registerInstance, which exposes every prototype
+ * method as an RPC channel, does not publish it.
+ */
+async function withClient<T>(manager: ServerManager, fn: (client: ToolHiveRestClient) => Promise<T>): Promise<T> {
+  try {
+    const client = manager.getClient();
+    if (!client) throw new ToolHiveNoServerError();
+    return await fn(client);
+  } catch (err) {
+    throw toEnvelope(err);
+  }
+}
+
 export class ToolHiveApiImpl implements ToolHiveApi {
   private readonly manager: ServerManager;
   private readonly configProvider: ToolHiveApiImplOptions['configProvider'];
@@ -42,6 +59,8 @@ export class ToolHiveApiImpl implements ToolHiveApi {
   private installState: ServerInfo['installState'];
   private installError: string | undefined;
   private readonly installer: ToolHiveApiImplOptions['installer'];
+  /** Background creates keyed by workload name (pending + failed); merged into getServerInfo(). */
+  private readonly creates = new Map<string, CreateStatus>();
 
   constructor(options: ToolHiveApiImplOptions) {
     this.installer = options.installer;
@@ -49,62 +68,55 @@ export class ToolHiveApiImpl implements ToolHiveApi {
     this.configProvider = options.configProvider;
   }
 
-  private async withClient<T>(fn: (client: ToolHiveRestClient) => Promise<T>): Promise<T> {
-    try {
-      const client = this.manager.getClient();
-      if (!client) throw new ToolHiveNoServerError();
-      return await fn(client);
-    } catch (err) {
-      throw toEnvelope(err);
-    }
-  }
-
   getWorkloads(): Promise<Workload[]> {
-    return this.withClient(c => c.listWorkloads());
+    return withClient(this.manager, c => c.listWorkloads());
   }
 
   getWorkloadStatus(name: string): Promise<{ status: string }> {
-    return this.withClient(c => c.getWorkloadStatus(name));
+    return withClient(this.manager, c => c.getWorkloadStatus(name));
   }
 
   stopWorkload(name: string): Promise<void> {
-    return this.withClient(c => c.stopWorkload(name));
+    return withClient(this.manager, c => c.stopWorkload(name));
   }
 
   startWorkload(name: string): Promise<void> {
-    return this.withClient(c => c.restartWorkload(name));
+    return withClient(this.manager, c => c.restartWorkload(name));
   }
 
   restartWorkload(name: string): Promise<void> {
-    return this.withClient(c => c.restartWorkload(name));
+    return withClient(this.manager, c => c.restartWorkload(name));
   }
 
   deleteWorkload(name: string): Promise<{ stopIssued: boolean }> {
-    return this.withClient(async c => {
-      const { status } = await c.getWorkloadStatus(name);
+    return withClient(this.manager, async c => {
+      // Two serial requests share one REST deadline so the pair still settles inside the RPC timeout.
+      const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+      const remaining = (): number => Math.max(deadline - Date.now(), 1);
+      const { status } = await c.getWorkloadStatus(name, remaining());
       if (status === 'stopped') {
-        await c.deleteWorkload(name);
+        await c.deleteWorkload(name, remaining());
         return { stopIssued: false };
       }
-      await c.stopWorkload(name);
+      await c.stopWorkload(name, remaining());
       return { stopIssued: true };
     });
   }
 
   finalizeDelete(name: string): Promise<void> {
-    return this.withClient(c => c.deleteWorkload(name));
+    return withClient(this.manager, c => c.deleteWorkload(name));
   }
 
   getLogs(name: string): Promise<LogsPayload> {
-    return this.withClient(c => c.getLogs(name));
+    return withClient(this.manager, c => c.getLogs(name));
   }
 
   getProxyLogs(name: string): Promise<LogsPayload> {
-    return this.withClient(c => c.getProxyLogs(name));
+    return withClient(this.manager, c => c.getProxyLogs(name));
   }
 
   listRegistry(): Promise<RegistryServer[]> {
-    return this.withClient(c => c.listRegistry());
+    return withClient(this.manager, c => c.listRegistry());
   }
 
   async searchRegistry(query: string): Promise<RegistryServer[]> {
@@ -113,15 +125,40 @@ export class ToolHiveApiImpl implements ToolHiveApi {
     return all.filter(s => [s.name, s.title, s.description].some(f => f?.toLowerCase().includes(q)));
   }
 
+  /**
+   * Kick-off only: thv pulls the image before answering (minutes for an uncached image), far past the
+   * RPC timeout. The POST runs in the background; getServerInfo().creates reports pending/failed.
+   */
   createWorkload(request: CreateWorkloadRequest): Promise<{ name: string }> {
-    return this.withClient(async c => {
-      const res = await c.createWorkload(request);
-      return { name: res.name };
+    return withClient(this.manager, async c => {
+      const { name } = request;
+      if (this.creates.get(name)?.state === 'creating') {
+        throw new Error(`workload ${name} is already being created`);
+      }
+      const entry: CreateStatus = { name, state: 'creating' };
+      this.creates.set(name, entry);
+      c.createWorkload(request).then(
+        () => {
+          if (this.creates.get(name) === entry) this.creates.delete(name);
+        },
+        err => {
+          if (this.creates.get(name) === entry)
+            this.creates.set(name, { name, state: 'failed', error: errMessage(err) });
+        },
+      );
+      return { name };
     });
   }
 
+  async dismissCreate(name: string): Promise<void> {
+    if (this.creates.get(name)?.state === 'failed') this.creates.delete(name);
+  }
+
   async getServerInfo(): Promise<ServerInfo> {
-    const info = this.manager.getInfo();
+    const base = this.manager.getInfo();
+    const info: ServerInfo = this.creates.size
+      ? { ...base, creates: [...this.creates.values()].map(c => ({ ...c })) }
+      : base;
     if (!this.installState) return info;
     const merged: ServerInfo = { ...info, installState: this.installState };
     if (this.installError) merged.installError = this.installError;
@@ -149,7 +186,7 @@ export class ToolHiveApiImpl implements ToolHiveApi {
       })
       .catch(err => {
         this.installState = 'failed';
-        this.installError = err instanceof Error ? err.message : String(err);
+        this.installError = errMessage(err);
       });
     return { started: true };
   }

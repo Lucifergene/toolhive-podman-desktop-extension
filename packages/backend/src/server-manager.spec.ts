@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { discoverServer } from './server-discovery';
 import { findThvBinary } from './thv-locator';
-import { ServerManager, isVersionBelowFloor } from './server-manager';
+import { ServerManager, defaultSocketPath, isVersionBelowFloor } from './server-manager';
 
 vi.mock('./server-discovery', () => ({ discoverServer: vi.fn() }));
 vi.mock('./thv-locator', () => ({ findThvBinary: vi.fn() }));
@@ -65,6 +65,7 @@ async function listenFake(path: string): Promise<http.Server> {
 function make(opts: { connectOnly?: boolean; spawnFn?: ReturnType<typeof realSpawn> } = {}) {
   return new ServerManager({
     storageDir: tmp,
+    socketPath: sockPath,
     connectOnly: opts.connectOnly ?? false,
     spawnFn: opts.spawnFn ?? realSpawn(),
     pollIntervalMs: 50,
@@ -144,7 +145,7 @@ describe('ServerManager', () => {
     let release!: (v: undefined) => void;
     vi.mocked(discoverServer).mockReturnValueOnce(new Promise(r => (release = r)));
     const p = m.ensureServer({ manual: true });
-    expect(m.getInfo()).toEqual({ mode: 'none' });
+    expect(m.getInfo()).toEqual({ mode: 'none', starting: true });
     release(undefined);
     await p;
     expect(m.getInfo().mode).toBe('spawned');
@@ -238,6 +239,7 @@ describe('ServerManager', () => {
     });
     const m = new ServerManager({
       storageDir: tmp,
+      socketPath: sockPath,
       connectOnly: true,
       spawnFn,
       pollIntervalMs: 50,
@@ -287,6 +289,40 @@ describe('ServerManager', () => {
     await m.shutdown();
     await new Promise(r => setTimeout(r, 100));
     expect(isAlive(orphan.pid!)).toBe(false);
+  });
+
+  test('default socket path is short and uid-scoped (macOS sun_path limit)', () => {
+    const p = defaultSocketPath();
+    expect(Buffer.byteLength(p)).toBeLessThan(104);
+    if (process.platform !== 'win32') expect(p).toBe(`/tmp/toolhive-ext-${process.getuid!()}.sock`);
+  });
+
+  test('spawn uses the default short socket path when none is injected', async () => {
+    const spawnFn = vi.fn(() => {
+      throw new Error('no spawn in this test');
+    });
+    const m = new ServerManager({ storageDir: tmp, connectOnly: false, spawnFn });
+    await m.ensureServer();
+    expect((spawnFn.mock.calls[0] as unknown[])[1]).toEqual(['serve', '--socket', defaultSocketPath()]);
+  });
+
+  test('orphan reclaim compares against the same default socket path', async () => {
+    // A discovered server reporting the default path is ours (owned), not a foreign 'discovered' one.
+    vi.mocked(discoverServer).mockResolvedValue({ socketPath: defaultSocketPath(), pid: 999999, nonce: 'n1' });
+    const m = new ServerManager({ storageDir: tmp, connectOnly: false, spawnFn: realSpawn() });
+    const info = await m.ensureServer();
+    expect(info.mode).toBe('spawned');
+  });
+
+  test('shutdown during an in-flight spawn waits and kills the child (no orphan)', async () => {
+    const spawnFn = realSpawn();
+    const m = make({ spawnFn });
+    const ensuring = m.ensureServer();
+    expect(m.getInfo().starting).toBe(true);
+    await m.shutdown();
+    const info = await ensuring;
+    expect(info.mode).toBe('spawned');
+    expect(isAlive(info.pid!)).toBe(false);
   });
 
   test('shutdown kills only an owned server', async () => {

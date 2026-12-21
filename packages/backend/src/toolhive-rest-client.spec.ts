@@ -6,9 +6,10 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { RPC_TIMEOUT_MS } from '/@shared/src/messages/MessageProxy';
 import { ToolHiveApiError, ToolHiveConnectionError } from '/@shared/src/types';
 
-import { ToolHiveRestClient } from './toolhive-rest-client';
+import { CREATE_TIMEOUT_MS, REQUEST_TIMEOUT_MS, ToolHiveRestClient } from './toolhive-rest-client';
 
 interface Recorded {
   method?: string;
@@ -122,16 +123,37 @@ describe('ToolHiveRestClient', () => {
     expect(err.errno).toBe('ENOENT');
   });
 
-  test('hung server rejects within 10s', async () => {
+  test('hung server rejects with a typed ETIMEDOUT at the deadline', async () => {
     respond = (): void => {
       /* never respond */
     };
     const start = Date.now();
-    const err = await new ToolHiveRestClient(sock).listWorkloads().catch(e => e);
+    const err = await new ToolHiveRestClient(sock, 300).listWorkloads().catch(e => e);
     expect(err).toBeInstanceOf(ToolHiveConnectionError);
     expect(err.errno).toBe('ETIMEDOUT');
-    expect(Date.now() - start).toBeLessThan(11_000);
-  }, 15_000);
+    expect(Date.now() - start).toBeLessThan(2_000);
+  });
+
+  test('deadline is total, not socket-idle: a trickling server still times out', async () => {
+    let iv: ReturnType<typeof setInterval> | undefined;
+    respond = (_req, res): void => {
+      res.writeHead(200);
+      iv = setInterval(() => res.write(' '), 50);
+      res.on('close', () => clearInterval(iv));
+    };
+    const start = Date.now();
+    const err = await new ToolHiveRestClient(sock, 400).listWorkloads().catch(e => e);
+    clearInterval(iv);
+    expect(err).toBeInstanceOf(ToolHiveConnectionError);
+    expect(err.errno).toBe('ETIMEDOUT');
+    expect(Date.now() - start).toBeLessThan(2_000);
+  });
+
+  test('REST deadline leaves headroom under the RPC timeout so typed errors win', () => {
+    // The backend's typed rejection must reach the webview before RpcBrowser's own untyped Error('Timeout').
+    expect(REQUEST_TIMEOUT_MS).toBeLessThanOrEqual(RPC_TIMEOUT_MS - 2_000);
+    expect(CREATE_TIMEOUT_MS).toBeGreaterThanOrEqual(6 * 60_000);
+  });
 
   test('hostile workload name is URL-encoded', async () => {
     reply(200, 'hi');

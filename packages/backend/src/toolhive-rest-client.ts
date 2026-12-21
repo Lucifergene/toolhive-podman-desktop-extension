@@ -4,7 +4,17 @@ import type { CreateWorkloadRequest, LogsPayload, RegistryServer, Workload } fro
 import { ToolHiveApiError, ToolHiveConnectionError } from '/@shared/src/types';
 
 const BASE = '/api/v1beta';
-const REQUEST_TIMEOUT_MS = 10_000;
+/**
+ * Total wall-clock deadline per request. Must stay below the webview RPC timeout (RPC_TIMEOUT_MS, 10s)
+ * so a hung server reaches the UI as a typed ToolHiveConnectionError instead of the RPC layer's
+ * untyped `Error('Timeout')`.
+ */
+export const REQUEST_TIMEOUT_MS = 8_000;
+/**
+ * POST /workloads pulls the image before answering (thv mounts it with imageRetrievalTimeout + 1m).
+ * Only the background create task in api-impl calls it, never an RPC hot path.
+ */
+export const CREATE_TIMEOUT_MS = 7 * 60_000;
 
 interface RawResponse {
   status: number;
@@ -24,7 +34,11 @@ const enc = encodeURIComponent;
 
 /** REST client for `thv serve` over a unix socket. Workload endpoints need no nonce header. */
 export class ToolHiveRestClient {
-  constructor(private readonly socketPath: string) {}
+  constructor(
+    private readonly socketPath: string,
+    /** Default per-request deadline (test seam). */
+    private readonly timeoutMs: number = REQUEST_TIMEOUT_MS,
+  ) {}
 
   async getHealth(): Promise<{ nonce?: string }> {
     const res = await this.request('GET', '/health');
@@ -41,12 +55,12 @@ export class ToolHiveRestClient {
     return data.workloads ?? [];
   }
 
-  async getWorkloadStatus(name: string): Promise<{ status: string }> {
-    return this.json(await this.request('GET', `${BASE}/workloads/${enc(name)}/status`));
+  async getWorkloadStatus(name: string, timeoutMs?: number): Promise<{ status: string }> {
+    return this.json(await this.request('GET', `${BASE}/workloads/${enc(name)}/status`, undefined, timeoutMs));
   }
 
-  async stopWorkload(name: string): Promise<void> {
-    await this.request('POST', `${BASE}/workloads/${enc(name)}/stop`);
+  async stopWorkload(name: string, timeoutMs?: number): Promise<void> {
+    await this.request('POST', `${BASE}/workloads/${enc(name)}/stop`, undefined, timeoutMs);
   }
 
   async restartWorkload(name: string): Promise<void> {
@@ -54,8 +68,8 @@ export class ToolHiveRestClient {
   }
 
   /** Raw DELETE only; stop-then-delete composition lives in api-impl. */
-  async deleteWorkload(name: string): Promise<void> {
-    await this.request('DELETE', `${BASE}/workloads/${enc(name)}`);
+  async deleteWorkload(name: string, timeoutMs?: number): Promise<void> {
+    await this.request('DELETE', `${BASE}/workloads/${enc(name)}`, undefined, timeoutMs);
   }
 
   async getLogs(name: string): Promise<LogsPayload> {
@@ -82,16 +96,34 @@ export class ToolHiveRestClient {
   }
 
   async createWorkload(request: CreateWorkloadRequest): Promise<{ name: string; port: number }> {
-    return this.json(await this.request('POST', `${BASE}/workloads`, request));
+    return this.json(await this.request('POST', `${BASE}/workloads`, request, CREATE_TIMEOUT_MS));
   }
 
   private json<T>(res: RawResponse): T {
     return JSON.parse(res.body) as T;
   }
 
-  private request(method: string, path: string, body?: unknown): Promise<RawResponse> {
+  private request(
+    method: string,
+    path: string,
+    body?: unknown,
+    timeoutMs: number = this.timeoutMs,
+  ): Promise<RawResponse> {
     const payload = body === undefined ? undefined : JSON.stringify(body);
-    return new Promise<RawResponse>((resolve, reject) => {
+    return new Promise<RawResponse>((resolvePromise, rejectPromise) => {
+      // Total deadline (not socket-idle): a server trickling bytes still times out.
+      const timer = setTimeout(() => {
+        rejectPromise(new ToolHiveConnectionError(this.socketPath, method, path, 'ETIMEDOUT'));
+        req.destroy();
+      }, timeoutMs);
+      const resolve = (v: RawResponse): void => {
+        clearTimeout(timer);
+        resolvePromise(v);
+      };
+      const reject = (e: Error): void => {
+        clearTimeout(timer);
+        rejectPromise(e);
+      };
       const headers: Record<string, string | number> = {};
       if (payload !== undefined) {
         headers['Content-Type'] = 'application/json';
@@ -110,10 +142,6 @@ export class ToolHiveRestClient {
           }
           resolve({ status, headers: res.headers, body: text });
         });
-      });
-      req.setTimeout(REQUEST_TIMEOUT_MS, () => {
-        req.destroy();
-        reject(new ToolHiveConnectionError(this.socketPath, method, path, 'ETIMEDOUT'));
       });
       req.on('error', err => reject(this.connError(method, path, err)));
       if (payload !== undefined) req.write(payload);

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { ServerInfo } from '/@shared/src/types';
@@ -16,10 +17,26 @@ const KILL_GRACE_MS = 2000;
 export interface ServerManagerOptions {
   storageDir: string;
   connectOnly: boolean;
+  /** Test seam; defaults to defaultSocketPath(). */
+  socketPath?: string;
   spawnFn?: (cmd: string, args: string[], opts: SpawnOptions) => ChildProcess;
   /** Test seams; defaults are 500ms / 15s. */
   pollIntervalMs?: number;
   healthTimeoutMs?: number;
+}
+
+/**
+ * Short, deterministic socket path for a server this extension spawns.
+ * macOS caps `sun_path` at 104 bytes (103 usable); `<storageDir>/toolhive.sock` under PD's
+ * extensions-storage is $HOME + 88 chars, which overflows for usernames longer than 8 characters.
+ * `/tmp/toolhive-ext-<uid>.sock` is at most ~35 bytes. Permissions: thv creates the socket itself
+ * (net.Listen, umask-default, typically srwxr-xr-x); connecting requires write permission, so only
+ * the owning user can connect, and /tmp's sticky bit stops other users from unlinking it. The uid
+ * suffix keeps multiple local users apart. Windows (unverified) uses the per-user temp dir.
+ */
+export function defaultSocketPath(): string {
+  if (process.platform === 'win32') return join(tmpdir(), 'toolhive-ext.sock');
+  return `/tmp/toolhive-ext-${process.getuid?.() ?? 0}.sock`;
 }
 
 /** Numeric per-segment compare; tolerates a leading `v`. Unparseable versions are not flagged. */
@@ -56,7 +73,7 @@ export class ServerManager {
   private lastInfo: ServerInfo | undefined;
 
   constructor(private readonly options: ServerManagerOptions) {
-    this.socketPath = join(options.storageDir, 'toolhive.sock');
+    this.socketPath = options.socketPath ?? defaultSocketPath();
     this.spawnFn = options.spawnFn ?? ((cmd, args, opts) => spawn(cmd, args, opts));
     this.pollIntervalMs = options.pollIntervalMs ?? 500;
     this.healthTimeoutMs = options.healthTimeoutMs ?? 15_000;
@@ -66,7 +83,7 @@ export class ServerManager {
     return this.client;
   }
 
-  /** Last resolved ServerInfo; transitional `{mode:'none'}` while an attempt is in flight. */
+  /** Last resolved ServerInfo; transitional `{mode:'none', starting:true}` while an attempt is in flight. */
   getInfo(): ServerInfo {
     return this.lastInfo ? { ...this.lastInfo } : { mode: 'none' };
   }
@@ -74,7 +91,7 @@ export class ServerManager {
   /** Only in-flight calls dedupe; results (including failures) are never cached. */
   ensureServer(options?: { manual?: boolean }): Promise<ServerInfo> {
     if (!this.inFlight) {
-      this.lastInfo = { mode: 'none' };
+      this.lastInfo = { mode: 'none', starting: true };
       this.inFlight = this.doEnsure(options)
         .then(info => {
           this.lastInfo = info;
@@ -217,6 +234,8 @@ export class ServerManager {
 
   /** Kills only a server this extension owns (spawned, or reclaimed from its own storage socket). */
   async shutdown(): Promise<void> {
+    // A deactivate during activation's spawn window must wait for it, or the child outlives PD unowned.
+    if (this.inFlight) await this.inFlight.catch(() => undefined);
     const pid = this.ownedPid;
     const child = this.ownedChild;
     this.ownedPid = undefined;

@@ -43,6 +43,16 @@ export interface ServerInfo {
   reason?: 'no-binary' | 'spawn-failed' | 'spawn-timeout' | 'lock-race';
   installState?: 'downloading' | 'verifying' | 'done' | 'failed';
   installError?: string;
+  /** Set while an ensureServer attempt (discover/spawn/health) is in flight; mode is 'none' meanwhile. */
+  starting?: true;
+  /** Background workload creates (image pull can take minutes): pending and failed only; success drops the entry. */
+  creates?: CreateStatus[];
+}
+
+export interface CreateStatus {
+  name: string;
+  state: 'creating' | 'failed';
+  error?: string;
 }
 
 export interface LogsPayload {
