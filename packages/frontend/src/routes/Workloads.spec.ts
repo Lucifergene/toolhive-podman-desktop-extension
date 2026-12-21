@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { router } from 'tinro';
 import Workloads from './Workloads.svelte';
 import { resetSessionState } from '../lib/session';
-import { ToolHiveConnectionError, ToolHiveNoServerError, type ServerInfo, type Workload } from '/@shared/src/types';
+import {
+  ToolHiveApiError,
+  ToolHiveConnectionError,
+  ToolHiveNoServerError,
+  type ServerInfo,
+  type Workload,
+} from '/@shared/src/types';
 
 const api = vi.hoisted(() => ({
   getWorkloads: vi.fn(),
@@ -15,6 +21,8 @@ const api = vi.hoisted(() => ({
   finalizeDelete: vi.fn(),
   getServerInfo: vi.fn(),
   startServer: vi.fn(),
+  getConfiguration: vi.fn(),
+  dismissCreate: vi.fn(),
 }));
 vi.mock('../api/client', () => ({
   toolhiveClient: api,
@@ -50,6 +58,8 @@ beforeEach(() => {
   api.stopWorkload.mockResolvedValue(undefined);
   api.startWorkload.mockResolvedValue(undefined);
   api.startServer.mockResolvedValue({ starting: true });
+  api.getConfiguration.mockResolvedValue({ connectOnly: false });
+  api.dismissCreate.mockResolvedValue(undefined);
 });
 afterEach(() => {
   cleanup();
@@ -251,5 +261,99 @@ describe('Workloads', () => {
     await waitFor(() => expect(screen.getByTestId('row-error')).toHaveTextContent('stop blew up'));
     expect(screen.getAllByTestId('workload-row')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  test('first-load untyped rejection (RPC Timeout) shows the banner, not the false empty state', async () => {
+    api.getWorkloads.mockRejectedValue(new Error('Timeout'));
+    render(Workloads);
+    await tick(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('Timeout');
+    expect(screen.queryByText('No MCP servers running yet')).toBeNull();
+  });
+
+  test('already-stopped delete ({stopIssued:false}) hides the row without polling', async () => {
+    await mountWith();
+    api.deleteWorkload.mockResolvedValue({ stopIssued: false });
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete beta' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Confirm delete beta' }));
+    await tick(0);
+    expect(screen.queryByRole('link', { name: 'beta' })).toBeNull();
+    await tick(4000); // poll still returning beta must not resurrect it
+    expect(screen.queryByRole('link', { name: 'beta' })).toBeNull();
+    expect(api.getWorkloadStatus).not.toHaveBeenCalled();
+    expect(api.finalizeDelete).not.toHaveBeenCalled();
+  });
+
+  test('404 from the delete status poll means deleted: row pruned, no error', async () => {
+    await mountWith();
+    api.deleteWorkload.mockResolvedValue({ stopIssued: true });
+    api.getWorkloadStatus.mockRejectedValue(new ToolHiveApiError(404, 'not found', 'GET', '/s'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Confirm delete alpha' }));
+    await tick(2000);
+    expect(screen.queryByRole('link', { name: 'alpha' })).toBeNull();
+    expect(screen.queryByTestId('row-error')).toBeNull();
+    expect(api.finalizeDelete).not.toHaveBeenCalled();
+  });
+
+  test('server starting renders a transitional state, not the not-running empty state', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'none', starting: true });
+    await mountWith([]);
+    expect(screen.getByTestId('server-starting')).toHaveTextContent('Starting ToolHive server…');
+    expect(screen.queryByText('ToolHive server is not running')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start server' })).toBeNull();
+  });
+
+  test('recover stops waiting as soon as the attempt fails', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'none' });
+    await mountWith([]);
+    api.getServerInfo.mockResolvedValue({ mode: 'none', lastError: 'thv binary not found', noBinary: true });
+    await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
+    await tick(1000);
+    expect(screen.getAllByText('thv binary not found').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Start server' })).not.toBeDisabled();
+  });
+
+  test('no binary: empty state links to Settings for the thv download', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'none', noBinary: true, lastError: 'thv binary not found' });
+    await mountWith([]);
+    await fireEvent.click(screen.getByRole('link', { name: 'Open Settings to install thv' }));
+    let path = '';
+    router.subscribe(r => (path = r.path))();
+    expect(path).toBe('/settings');
+  });
+
+  test('connect-only: connection banner action is labelled Start server', async () => {
+    api.getConfiguration.mockResolvedValue({ connectOnly: true });
+    api.getWorkloads.mockRejectedValue(conn());
+    render(Workloads);
+    await tick(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('ECONNREFUSED');
+    expect(screen.getByRole('button', { name: 'Start server' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  test('pending create shows progress instead of the empty state', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', creates: [{ name: 'fetch', state: 'creating' }] });
+    await mountWith([]);
+    expect(screen.getByTestId('create-pending')).toHaveTextContent('Creating fetch');
+    expect(screen.queryByText('No MCP servers running yet')).toBeNull();
+    api.getWorkloads.mockResolvedValue([w('fetch', 'starting')]);
+    await tick(2000);
+    expect(screen.queryByTestId('create-pending')).toBeNull();
+    expect(screen.getByRole('link', { name: 'fetch' })).toBeInTheDocument();
+  });
+
+  test('failed create shows a dismissible error banner', async () => {
+    api.getServerInfo.mockResolvedValue({
+      mode: 'discovered',
+      creates: [{ name: 'bad', state: 'failed', error: 'image pull failed' }],
+    });
+    await mountWith();
+    expect(screen.getByTestId('create-error')).toHaveTextContent('image pull failed');
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Dismiss create error for bad' }));
+    expect(api.dismissCreate).toHaveBeenCalledWith('bad');
+    expect(screen.queryByTestId('create-error')).toBeNull();
   });
 });

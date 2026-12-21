@@ -1,4 +1,5 @@
 <script lang="ts">
+import { focusHeading } from './focusHeading';
 import { router } from 'tinro';
 import { toolhiveClient } from '../api/client';
 import { ToolHiveConnectionError, ToolHiveNoServerError, type CreateWorkloadRequest } from '/@shared/src/types';
@@ -54,7 +55,7 @@ async function submit(e?: Event): Promise<void> {
 </script>
 
 <form class="flex max-w-xl flex-col gap-3 p-4" onsubmit={submit}>
-  <h1 class="text-xl font-semibold">Run MCP server</h1>
+  <h1 class="text-xl font-semibold outline-none" use:focusHeading>Run MCP server</h1>
   <label class="flex flex-col gap-1"
     >Name *
     <input class="rounded border px-2 py-1 text-black" required bind:value={wName} />

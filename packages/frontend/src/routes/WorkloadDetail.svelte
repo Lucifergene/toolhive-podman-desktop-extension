@@ -1,4 +1,5 @@
 <script lang="ts">
+import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
 import type { Workload } from '/@shared/src/types';
@@ -115,7 +116,7 @@ async function copyUrl() {
       e.preventDefault();
       router.goto('/');
     }}>← Back to workloads</a>
-  <h1 class="text-2xl font-semibold">{name}</h1>
+  <h1 class="text-2xl font-semibold outline-none" use:focusHeading>{name}</h1>
 
   <div class="flex flex-col gap-2 rounded border p-3" data-testid="status-card">
     <div class="flex items-center gap-3">

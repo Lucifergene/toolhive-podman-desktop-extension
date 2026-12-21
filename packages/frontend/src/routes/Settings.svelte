@@ -1,4 +1,5 @@
 <script lang="ts">
+import { focusHeading } from '../lib/focusHeading';
 import { onMount } from 'svelte';
 import type { ServerInfo } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
@@ -29,6 +30,8 @@ onMount(() => {
     .getServerInfo()
     .then(i => {
       info = i;
+      // Mounted mid-spawn (e.g. during activation): follow the attempt to its outcome.
+      if (i.starting) follow().catch(e => (error = e instanceof Error ? e.message : String(e)));
     })
     .catch(e => {
       error = e instanceof Error ? e.message : String(e);
@@ -72,27 +75,34 @@ async function onToggle(event: Event): Promise<void> {
   }
 }
 
-async function start(): Promise<void> {
+/** Polls getServerInfo until the in-flight attempt resolves (server up, or failed with lastError). */
+async function follow(): Promise<void> {
+  starting = true;
   try {
-    await toolhiveClient.startServer();
-    starting = true;
     const deadline = Date.now() + POLL_MAX_MS;
     while (!destroyed && Date.now() < deadline) {
       await new Promise(r => setTimeout(r, POLL_MS));
       if (destroyed) break;
       info = await toolhiveClient.getServerInfo();
-      if (info.mode !== 'none') break;
+      if (info.mode !== 'none' || !info.starting) break;
     }
-  } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
   } finally {
     starting = false;
+  }
+}
+
+async function start(): Promise<void> {
+  try {
+    await toolhiveClient.startServer();
+    await follow();
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
   }
 }
 </script>
 
 <div class="p-4 space-y-4">
-  <h1 class="text-xl font-semibold">Settings</h1>
+  <h1 class="text-xl font-semibold outline-none" use:focusHeading>Settings</h1>
   {#if error}<div role="alert" class="text-red-500">{error}</div>{/if}
   {#if info}
     <dl class="grid grid-cols-[10rem_1fr] gap-2">
@@ -130,7 +140,14 @@ async function start(): Promise<void> {
       <button class="rounded bg-purple-600 px-3 py-1 text-white" onclick={download} disabled={installing}
         >Download thv…</button>
     {/if}
-    {#if info.mode === 'none'}
+    {#if info.mode === 'none' && info.starting && !starting}
+      <div role="status" data-testid="server-starting">Starting ToolHive server…</div>
+    {:else if info.mode === 'none'}
+      {#if info.lastError && !starting}
+        <div role="alert" data-testid="last-error" class="text-red-500">
+          Server failed to start{info.reason ? ` (${info.reason})` : ''}: {info.lastError}
+        </div>
+      {/if}
       <button class="rounded bg-purple-600 px-3 py-1 text-white" onclick={start} disabled={starting}
         >{starting ? 'Starting…' : 'Start server'}</button>
     {/if}

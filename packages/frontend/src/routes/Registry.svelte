@@ -1,4 +1,5 @@
 <script lang="ts">
+import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
 import { toolhiveClient } from '../api/client';
@@ -61,7 +62,7 @@ onDestroy(() => clearTimeout(timer));
 </script>
 
 <div class="flex flex-col gap-3 p-4">
-  <h1 class="text-xl font-semibold">Registry</h1>
+  <h1 class="text-xl font-semibold outline-none" use:focusHeading>Registry</h1>
   <input
     type="search"
     class="rounded border px-2 py-1 text-black"

@@ -66,7 +66,7 @@ describe('Settings', () => {
     try {
       api.getServerInfo
         .mockResolvedValueOnce({ mode: 'none' })
-        .mockResolvedValueOnce({ mode: 'none' })
+        .mockResolvedValueOnce({ mode: 'none', starting: true })
         .mockResolvedValue({ mode: 'spawned', thvVersion: 'v0.80.0' });
       render(Settings);
       await vi.advanceTimersByTimeAsync(0);
@@ -133,5 +133,46 @@ describe('Settings', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('start stops polling on a fast failure and renders lastError with reason', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo
+        .mockResolvedValueOnce({ mode: 'none' })
+        .mockResolvedValue({ mode: 'none', reason: 'spawn-failed', lastError: 'thv serve exited 1: bind' });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(screen.getByTestId('last-error')).toHaveTextContent('(spawn-failed): thv serve exited 1: bind');
+      expect(screen.getByRole('button', { name: 'Start server' })).not.toBeDisabled();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(api.getServerInfo).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('mounted mid-spawn shows a transitional state and follows it to the outcome', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo
+        .mockResolvedValueOnce({ mode: 'none', starting: true })
+        .mockResolvedValue({ mode: 'spawned', thvVersion: 'v0.80.0' });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(screen.getByTestId('mode-badge')).toHaveTextContent('spawned');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('focuses the screen heading on mount', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+    render(Settings);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Settings' }));
   });
 });

@@ -3,7 +3,16 @@ let {
   error,
   onRetry,
   pending = false,
-}: { error: { name?: string; message: string }; onRetry?: () => void; pending?: boolean } = $props();
+  retryLabel = 'Retry',
+  pendingLabel = 'Retrying…',
+}: {
+  error: { name?: string; message: string };
+  onRetry?: () => void;
+  pending?: boolean;
+  /** Override when the action is more than a retry (e.g. "Start server" in connect-only mode). */
+  retryLabel?: string;
+  pendingLabel?: string;
+} = $props();
 </script>
 
 <div role="alert" class="flex items-center gap-3 rounded border border-red-600 bg-red-600/10 p-3">
@@ -21,6 +30,6 @@ let {
       aria-busy={pending}
       onclick={() => {
         if (!pending) onRetry();
-      }}>{pending ? 'Retrying…' : 'Retry'}</button>
+      }}>{pending ? pendingLabel : retryLabel}</button>
   {/if}
 </div>

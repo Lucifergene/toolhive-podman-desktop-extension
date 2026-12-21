@@ -1,4 +1,5 @@
 <script lang="ts">
+import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
 import type { ServerInfo, Workload } from '/@shared/src/types';
@@ -29,6 +30,9 @@ let bannerError = $state<{ name?: string; message: string } | undefined>();
 let recovering = $state(false);
 let recoverError = $state<string | undefined>();
 let versionDismissed = $state(isVersionWarningDismissed());
+let connectOnly = $state(false);
+// True once a getWorkloads call has succeeded: the zero-workloads empty state is only truthful after that.
+let loaded = false;
 // Interaction state keyed by workload name: survives polls, pruned only when the row vanishes.
 let rows = $state<Record<string, RowState>>({});
 // Names whose DELETE completed locally; hidden until a poll stops reporting them.
@@ -91,18 +95,32 @@ async function refresh() {
       workloads = list.filter(w => !deletedLocally.has(w.name));
       for (const n of Object.keys(rows)) if (!names.has(n)) delete rows[n];
       bannerError = undefined;
+      loaded = true;
     } catch (e) {
       const n = errName(e);
-      if (n === 'ToolHiveConnectionError' || n === 'ToolHiveApiError') bannerError = e as Error;
-      // ToolHiveNoServerError and anything untyped: suppressed, next poll decides.
+      if (n === 'ToolHiveConnectionError' || n === 'ToolHiveApiError') {
+        bannerError = e as Error;
+      } else if (n !== 'ToolHiveNoServerError' && (!loaded || errMsg(e) === 'Timeout')) {
+        // Untyped (e.g. the RPC layer's own Error('Timeout')): on first load an empty list would be a
+        // false "no servers" claim, and a timeout means the server is not answering; show the banner.
+        bannerError = { name: n ?? 'Error', message: errMsg(e) };
+      }
+      // ToolHiveNoServerError (and untyped errors after a successful load): suppressed, next poll decides.
     }
   } finally {
-    loading = false;
+    // Stay in "Loading…" until something truthful is known (data, an error banner, or no server).
+    if (loaded || bannerError || serverInfo?.mode === 'none') loading = false;
     refreshing = false;
   }
 }
 
 onMount(() => {
+  toolhiveClient
+    .getConfiguration('toolhive')
+    .then(cfg => {
+      connectOnly = !!cfg?.connectOnly;
+    })
+    .catch(() => undefined);
   void refresh();
   timer = setInterval(() => {
     if (bannerError) return; // paused while the connection banner shows
@@ -137,6 +155,8 @@ async function recover() {
         ok = true;
         break;
       }
+      // Attempt finished without a server: report now instead of spinning to the deadline.
+      if (last?.mode === 'none' && !last.starting && !transitioning) break;
     }
     if (ok) {
       bannerError = undefined;
@@ -164,21 +184,46 @@ async function runAction(name: string, fn: () => Promise<unknown>) {
   }
 }
 
+function markDeleted(name: string) {
+  deletedLocally.add(name);
+  workloads = workloads.filter(w => w.name !== name);
+  delete rows[name];
+}
+
+const isNotFound = (e: unknown): boolean =>
+  errName(e) === 'ToolHiveApiError' && (e as { status?: number }).status === 404;
+
 async function confirmDelete(name: string) {
   patchRow(name, { confirming: false, deleting: true, error: undefined });
   try {
-    await toolhiveClient.deleteWorkload(name);
+    const res = await toolhiveClient.deleteWorkload(name);
+    if (res?.stopIssued === false) {
+      // Already stopped: the backend issued the DELETE itself. Nothing to wait for.
+      markDeleted(name);
+      return;
+    }
     const start = Date.now();
     while (!destroyed && Date.now() - start < DELETE_MAX_MS) {
       await sleep(DELETE_POLL_MS);
       if (destroyed) return;
       if (!workloads.some(w => w.name === name)) return; // vanished externally: nothing left to do
-      const { status } = await toolhiveClient.getWorkloadStatus(name);
+      let status: string;
+      try {
+        ({ status } = await toolhiveClient.getWorkloadStatus(name));
+      } catch (e) {
+        if (isNotFound(e)) {
+          markDeleted(name); // already gone
+          return;
+        }
+        throw e;
+      }
       if (status === 'stopped') {
-        await toolhiveClient.finalizeDelete(name);
-        deletedLocally.add(name);
-        workloads = workloads.filter(w => w.name !== name);
-        delete rows[name];
+        try {
+          await toolhiveClient.finalizeDelete(name);
+        } catch (e) {
+          if (!isNotFound(e)) throw e;
+        }
+        markDeleted(name);
         return;
       }
     }
@@ -202,6 +247,16 @@ function go(e: Event, href: string) {
 const locked = (r: RowState): boolean => Boolean(r.busy) || Boolean(r.deleting);
 const isActiveStatus = (s: string) => s === 'running' || s === 'starting';
 const noServer = $derived(serverInfo?.mode === 'none');
+const serverStarting = $derived(noServer && Boolean(serverInfo?.starting));
+const failedCreates = $derived((serverInfo?.creates ?? []).filter(c => c.state === 'failed'));
+const pendingCreates = $derived(
+  (serverInfo?.creates ?? []).filter(c => c.state === 'creating' && !workloads.some(w => w.name === c.name)),
+);
+
+async function dismissCreate(name: string) {
+  if (serverInfo?.creates) serverInfo = { ...serverInfo, creates: serverInfo.creates.filter(c => c.name !== name) };
+  await toolhiveClient.dismissCreate(name).catch(() => undefined);
+}
 </script>
 
 <div class="flex flex-col gap-3 p-4">
@@ -220,9 +275,32 @@ const noServer = $derived(serverInfo?.mode === 'none');
     </div>
   {/if}
 
-  <h1 class="text-2xl font-semibold">Workloads</h1>
+  <h1 class="text-2xl font-semibold outline-none" use:focusHeading>Workloads</h1>
 
-  {#if noServer}
+  {#each failedCreates as c (c.name)}
+    <div
+      role="alert"
+      data-testid="create-error"
+      class="flex items-center gap-3 rounded border border-red-600 bg-red-600/10 p-3">
+      <div class="flex-1">
+        <div class="font-semibold">Could not create {c.name}</div>
+        <div class="text-sm opacity-80">{c.error ?? 'Unknown error'}</div>
+      </div>
+      <button type="button" aria-label="Dismiss create error for {c.name}" onclick={() => dismissCreate(c.name)}
+        >Dismiss</button>
+    </div>
+  {/each}
+  {#each pendingCreates as c (c.name)}
+    <div role="status" data-testid="create-pending" class="rounded border border-purple-500 bg-purple-500/10 p-3">
+      <StatusBadge status="starting" /> Creating {c.name}… pulling the image can take a few minutes.
+    </div>
+  {/each}
+
+  {#if serverStarting && !recovering}
+    <div class="flex flex-col items-center gap-3 p-8 text-center" data-testid="server-starting">
+      <div role="status" class="text-lg font-semibold">Starting ToolHive server…</div>
+    </div>
+  {:else if noServer}
     <div class="flex flex-col items-center gap-3 p-8 text-center" data-testid="no-server">
       <div class="text-lg font-semibold">ToolHive server is not running</div>
       {#if serverInfo?.lastError}<div class="text-sm opacity-80">{serverInfo.lastError}</div>{/if}
@@ -232,9 +310,17 @@ const noServer = $derived(serverInfo?.mode === 'none');
         class="rounded bg-purple-500 px-3 py-1 text-white disabled:opacity-50"
         disabled={recovering}
         onclick={recover}>{recovering ? 'Starting…' : 'Start server'}</button>
+      {#if serverInfo?.noBinary}
+        <a href="/settings" class="underline" onclick={e => go(e, '/settings')}>Open Settings to install thv</a>
+      {/if}
     </div>
   {:else if bannerError}
-    <ErrorBanner error={bannerError} onRetry={recover} pending={recovering} />
+    <ErrorBanner
+      error={bannerError}
+      onRetry={recover}
+      pending={recovering}
+      retryLabel={connectOnly ? 'Start server' : 'Retry'}
+      pendingLabel={connectOnly ? 'Starting…' : 'Retrying…'} />
     {#if recoverError}<div role="alert" class="text-sm text-red-600">{recoverError}</div>{/if}
   {:else if loading}
     <table class="w-full text-left" aria-busy="true">
@@ -242,12 +328,16 @@ const noServer = $derived(serverInfo?.mode === 'none');
       <tbody><tr><td colspan="6" class="p-3 opacity-70"><div role="status">Loading workloads…</div></td></tr></tbody>
     </table>
   {:else if workloads.length === 0}
-    <div class="flex flex-col items-center gap-3 p-8 text-center" data-testid="no-workloads">
-      <div class="text-lg font-semibold">No MCP servers running yet</div>
-      <div class="text-sm opacity-80">Pick one from the registry to get started.</div>
-      <button type="button" class="rounded bg-purple-500 px-3 py-1 text-white" onclick={() => router.goto('/registry')}
-        >Browse registry</button>
-    </div>
+    {#if !pendingCreates.length}
+      <div class="flex flex-col items-center gap-3 p-8 text-center" data-testid="no-workloads">
+        <div class="text-lg font-semibold">No MCP servers running yet</div>
+        <div class="text-sm opacity-80">Pick one from the registry to get started.</div>
+        <button
+          type="button"
+          class="rounded bg-purple-500 px-3 py-1 text-white"
+          onclick={() => router.goto('/registry')}>Browse registry</button>
+      </div>
+    {/if}
   {:else}
     <table class="w-full text-left">
       <thead>
