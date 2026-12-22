@@ -107,7 +107,7 @@ export interface ServerInfo {
   /** Structured flag; never gate UI behavior on `lastError` message text. */
   noBinary?: boolean;
   /** Machine-readable failure class (download hint and notification copy branch on it). */
-  reason?: 'no-binary' | 'spawn-failed' | 'spawn-timeout' | 'lock-race' | 'unhealthy';
+  reason?: 'no-binary' | 'spawn-failed' | 'spawn-timeout' | 'lock-race' | 'unhealthy' | 'runtime-unavailable';
   installState?: 'downloading' | 'verifying' | 'done' | 'failed';
   installError?: string;
   /** Set while an ensureServer attempt (discover/spawn/health) is in flight; mode is 'none' meanwhile. */
