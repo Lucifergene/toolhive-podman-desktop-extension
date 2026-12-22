@@ -2,7 +2,7 @@
   "name": "toolhive",
   "displayName": "ToolHive",
   "description": "Manage ToolHive MCP servers",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "icon": "icon.png",
   "publisher": "akundu",
   "license": "Apache-2.0",
