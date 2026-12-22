@@ -310,7 +310,19 @@ async function dismissCreate(name: string) {
     </div>
   {:else if noServer}
     <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="no-server">
-      <div class="text-lg font-semibold">ToolHive server is not running</div>
+      {#if serverInfo?.reason === 'runtime-unavailable'}
+        <div class="text-lg font-semibold">ToolHive can't reach a container runtime</div>
+        <ol class="list-decimal pl-5 text-left text-sm text-[var(--thv-muted)]">
+          <li>Open Podman Desktop's Resources tab and confirm the Podman machine shows "Running".</li>
+          <li>
+            If you just started Podman Desktop or restarted the machine, wait a few seconds — it can take a moment
+            to become reachable.
+          </li>
+          <li>Click Start server below to retry.</li>
+        </ol>
+      {:else}
+        <div class="text-lg font-semibold">ToolHive server is not running</div>
+      {/if}
       {#if serverInfo?.lastError}<div class="text-sm text-[var(--thv-muted)]">{serverInfo.lastError}</div>{/if}
       {#if recoverError}<div role="alert" class="thv-error-text text-sm">{recoverError}</div>{/if}
       <button type="button" class="thv-button thv-button-primary" disabled={recovering} onclick={recover}
