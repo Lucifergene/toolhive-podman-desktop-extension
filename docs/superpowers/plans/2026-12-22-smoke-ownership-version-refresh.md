@@ -50,9 +50,12 @@
 
 **Files:** root/backend package manifests and lockfile only for the new release version; no PR workflow.
 
-- [ ] Run E2E helper tests, lint, format, Svelte check, typecheck, full tests, and build.
-- [ ] Fast-forward the tested commits onto local `main`; verify the full suite there.
-- [ ] Push `main` directly and wait for the exact-HEAD CI run to pass.
-- [ ] Bump root/backend package versions together, sync lockfile, commit and push to `main`; publish the matching new `vX.Y.Z` tag.
-- [ ] Verify release workflow success, public GHCR pull, package version, and image digest.
-- [ ] Install the new OCI image in Podman Desktop and run both custom-image and Registry scenarios; confirm both reach Running, generated workloads are cleaned, and the baseline workload set is unchanged.
+- [x] Run E2E helper tests, lint, format, Svelte check, typecheck, full tests, and build.
+- [x] Fast-forward the tested commits onto local `main`; the exact `main` commit passed CI.
+- [x] Push `main` directly and wait for the exact-HEAD CI run to pass (`713b345`; CI run `51136941702`).
+- [x] Bump root/backend package versions together, sync lockfile, commit and push to `main`; publish the matching `v0.1.1` tag.
+- [x] Verify release workflow success (run `51128764369`), anonymous GHCR pull, packaged version `0.1.1`, and OCI index digest `sha256:82e53537e55a21ee6791810dc7a980b8d77e6dbebdb7d12fe03d87cecaa94efc`.
+- [x] Install the new OCI image in Podman Desktop and run both custom-image and Registry scenarios; both reached Running and were cleaned, with the eight-workload baseline unchanged.
+- [x] Run the optional smoke create on the OCI-installed extension; it reached Running, was deleted, and preserved the same baseline. Fix the smoke submit race in `713b345` and rerun successfully.
+
+**Final evidence:** The live source-free verification log and screenshots are in the ignored `.webwright/runs/run_1/` workspace. GHCR also serves linux/amd64 (`sha256:d001737df23ae79f8959b04e6dad9229bb7af5478342312e736d409b3815db8f`) and linux/arm64 (`sha256:3e30b837aebfb7715acf7e4d476d9ed830fada4a33cd233b039c96a90cfea768`).
