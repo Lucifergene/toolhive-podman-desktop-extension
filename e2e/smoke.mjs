@@ -10,8 +10,13 @@
  */
 
 import { findWebview, openPanel, Session } from './cdp.mjs';
+import { withOwnedRunDialog } from './create-workloads-utils.mjs';
 import {
   backendReachable as backendReachableInDocument,
+  generateSmokeName,
+  hasSmokeWorkload,
+  runOwnedSmokeCreate,
+  SMOKE_CREATE_TIMEOUT_MS,
   runSmokeFormCheck,
   setSmokeName,
   SMOKE_SETTLE_TIMEOUT_MS,
@@ -19,7 +24,7 @@ import {
 } from './smoke-utils.mjs';
 
 const CREATE = process.argv.includes('--create');
-const NAME = 'e2e-smoke-memory';
+const NAME = generateSmokeName();
 const IMAGE_FRAGMENT = 'server-memory';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -85,54 +90,130 @@ if (formCheck.formOpened) {
 
 // ---- optional: full create → running → delete -----------------------------
 if (CREATE) {
-  await s.eval(`location.hash = '#/registry'; 1`);
-  await sleep(2500);
-  const clicked = await s.eval(`(() => {
-    const btns = [...document.querySelectorAll('button[aria-label^="Run "]')];
-    for (const b of btns) {
-      let n = b;
-      for (let i = 0; i < 8 && n; i++) {
-        if ((n.innerText || '').includes(${JSON.stringify(IMAGE_FRAGMENT)})) { b.click(); return 'OK'; }
-        const p = n.parentElement;
-        if (p && p.querySelectorAll('button[aria-label^="Run "]').length > 1) break;
-        n = p;
-      }
-    }
-    return 'NOT_FOUND';
-  })()`);
-  check(`registry has ${IMAGE_FRAGMENT}`, clicked === 'OK', clicked);
+  try {
+    const result = await withOwnedRunDialog(s, async markOpened =>
+      runOwnedSmokeCreate({
+        name: NAME,
+        prepare: async name => {
+          await s.eval(`location.hash = '#/'; 1`);
+          const settled = await s.until(`(${workloadsViewReadyInDocument.toString()})(document)`, {
+            timeoutMs: SMOKE_SETTLE_TIMEOUT_MS,
+            intervalMs: 250,
+          });
+          if (!settled) throw new Error('Workloads view did not settle before checking the smoke name');
+          if (!(await s.eval(`(${backendReachableInDocument.toString()})(document)`))) {
+            throw new Error('ToolHive backend is not reachable before optional smoke creation');
+          }
+          if (await s.eval(`(${hasSmokeWorkload.toString()})(document, ${JSON.stringify(name)})`)) return false;
 
-  if (clicked === 'OK') {
-    await sleep(2000);
-    const nameResult = await s.eval(`(${setSmokeName.toString()})(document, ${JSON.stringify(NAME)})`);
-    const nameSet = nameResult === 'OK';
-    check('run form name set', nameSet, nameSet ? '' : nameResult);
+          await s.eval(`location.hash = '#/registry'; 1`);
+          const registryReady = await s.until(
+            `(() => [...document.querySelectorAll('button[aria-label^="Run "]')].some(button => {
+              let node = button;
+              for (let i = 0; i < 8 && node; i++, node = node.parentElement) {
+                if ((node.innerText || '').includes(${JSON.stringify(IMAGE_FRAGMENT)})) return true;
+                if (node.parentElement?.querySelectorAll('button[aria-label^="Run "]').length > 1) break;
+              }
+              return false;
+            }))()`,
+            { timeoutMs: SMOKE_SETTLE_TIMEOUT_MS, intervalMs: 500 },
+          );
+          if (!registryReady) throw new Error(`Registry has no runnable ${IMAGE_FRAGMENT} entry`);
+          const opened = await s.eval(`(() => {
+            const buttons = [...document.querySelectorAll('button[aria-label^="Run "]')];
+            for (const button of buttons) {
+              let node = button;
+              for (let i = 0; i < 8 && node; i++, node = node.parentElement) {
+                if ((node.innerText || '').includes(${JSON.stringify(IMAGE_FRAGMENT)})) { button.click(); return 'OK'; }
+                if (node.parentElement?.querySelectorAll('button[aria-label^="Run "]').length > 1) break;
+              }
+            }
+            return 'NOT_FOUND';
+          })()`);
+          if (opened !== 'OK') throw new Error(`Could not open the ${IMAGE_FRAGMENT} Run form: ${opened}`);
+          markOpened();
 
-    if (nameSet) {
-      await sleep(500);
-      await s.eval(`(() => {
-        const dialog = document.querySelector('[role="dialog"]');
-        const button = [...(dialog?.querySelectorAll('button') ?? [])].find(x => /^run$/i.test(x.innerText.trim()));
-        if (button) button.click();
-        return !!button;
-      })()`);
+          const formReady = await s.until(
+            `document.querySelector('[role="dialog"] input[aria-label="Name"]') !== null`,
+            {
+              timeoutMs: 10_000,
+              intervalMs: 250,
+            },
+          );
+          if (!formReady) throw new Error('Memory Run form did not open');
+          const nameResult = await s.eval(`(${setSmokeName.toString()})(document, ${JSON.stringify(name)})`);
+          if (nameResult !== 'OK') throw new Error(`Could not set unique smoke workload name: ${nameResult}`);
+          return true;
+        },
+        submit: async () => {
+          const clicked = await s.eval(`(() => {
+            const dialog = document.querySelector('[role="dialog"]');
+            const button = [...(dialog?.querySelectorAll('button') ?? [])].find(candidate => /^run$/i.test(candidate.innerText.trim()));
+            if (!button) return 'NOT_FOUND';
+            if (button.disabled) return 'DISABLED';
+            button.click();
+            return 'OK';
+          })()`);
+          return clicked === 'OK';
+        },
+        waitForCreated: async name => {
+          await s.eval(`location.hash = '#/'; 1`);
+          const settled = await s.until(`(${workloadsViewReadyInDocument.toString()})(document)`, {
+            timeoutMs: SMOKE_SETTLE_TIMEOUT_MS,
+            intervalMs: 250,
+          });
+          if (!settled || !(await s.eval(`(${backendReachableInDocument.toString()})(document)`))) return false;
+          const outcomeObserved = await s.until(
+            `(${hasSmokeWorkload.toString()})(document, ${JSON.stringify(name)}) ||
+              [...document.querySelectorAll('[data-testid="create-error"]')].some(error => error.innerText.includes(${JSON.stringify(name)}))`,
+            {
+              timeoutMs: SMOKE_CREATE_TIMEOUT_MS,
+              intervalMs: 2_000,
+            },
+          );
+          if (!outcomeObserved) return false;
+          return s.eval(`(${hasSmokeWorkload.toString()})(document, ${JSON.stringify(name)})`);
+        },
+        waitForRunning: name =>
+          s.until(
+            `(() => {
+              const row = [...document.querySelectorAll('tr[data-testid="workload-row"]')]
+                .find(candidate => candidate.getAttribute('data-name') === ${JSON.stringify(name)});
+              return !!row && /\\brunning\\b/i.test(row.innerText);
+            })()`,
+            { timeoutMs: SMOKE_CREATE_TIMEOUT_MS, intervalMs: 5_000 },
+          ),
+        cleanup: async name => {
+          if (!(await s.eval(`(${hasSmokeWorkload.toString()})(document, ${JSON.stringify(name)})`))) return;
+          const armed = await s.click(`Delete ${name}`);
+          if (armed !== 'OK') throw new Error(`Could not arm delete for owned smoke workload ${name}: ${armed}`);
+          const confirming = await s.until(
+            `document.querySelector('button[aria-label=${JSON.stringify(`Confirm delete ${name}`)}]') !== null`,
+            { timeoutMs: 10_000, intervalMs: 250 },
+          );
+          if (!confirming) throw new Error(`Delete confirmation did not appear for owned smoke workload ${name}`);
+          const confirmed = await s.click(`Confirm delete ${name}`);
+          if (confirmed !== 'OK')
+            throw new Error(`Could not confirm delete for owned smoke workload ${name}: ${confirmed}`);
+          const gone = await s.until(`!(${hasSmokeWorkload.toString()})(document, ${JSON.stringify(name)})`, {
+            timeoutMs: 180_000,
+            intervalMs: 5_000,
+          });
+          if (!gone) throw new Error(`Could not confirm deletion of owned smoke workload ${name}`);
+        },
+      }),
+    );
 
-      const running = await s.until(
-        `[...document.querySelectorAll('tbody tr')].some(r => r.innerText.includes(${JSON.stringify(NAME)}) && /running/.test(r.innerText))`,
-        { timeoutMs: 300000, intervalMs: 5000 },
-      );
-      check('workload reaches running', running);
-
-      // Two-step confirm: the first Delete arms it, the second commits.
-      console.log('      delete:', await s.click(`Delete ${NAME}`));
-      await sleep(1200);
-      console.log('      confirm:', await s.click(`Confirm delete ${NAME}`));
-      const gone = await s.until(
-        `![...document.querySelectorAll('tbody tr')].some(r => r.innerText.includes(${JSON.stringify(NAME)}))`,
-        { timeoutMs: 180000, intervalMs: 5000 },
-      );
-      check('workload deleted', gone);
-    }
+    check(
+      'smoke workload name is available',
+      result.nameAvailable,
+      result.reason === 'name-collision' ? NAME : 'unique name',
+    );
+    check('smoke workload submit is accepted', result.submitted, result.reason);
+    check('smoke workload reaches running', result.running, result.created ? NAME : result.reason);
+    if (result.created) check('smoke workload deleted', result.deleted, NAME);
+  } catch (error) {
+    check('optional smoke create lifecycle', false, error instanceof Error ? error.message : String(error));
   }
 }
 

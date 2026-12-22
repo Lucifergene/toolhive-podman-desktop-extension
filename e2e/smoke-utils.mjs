@@ -1,6 +1,74 @@
+import { randomBytes } from 'node:crypto';
+
 import { withOwnedRunDialog } from './create-workloads-utils.mjs';
 
 export const SMOKE_SETTLE_TIMEOUT_MS = 45_000;
+export const SMOKE_CREATE_TIMEOUT_MS = 300_000;
+
+export function generateSmokeName() {
+  return `e2e-smoke-memory-${Date.now().toString(36)}-${randomBytes(6).toString('hex')}`;
+}
+
+export function hasSmokeWorkload(document, name) {
+  return [...document.querySelectorAll('tr[data-testid="workload-row"]')].some(
+    row => row.getAttribute('data-name') === name,
+  );
+}
+
+export async function runOwnedSmokeCreate({ name, prepare, submit, waitForCreated, waitForRunning, cleanup }) {
+  if (!(await prepare(name))) {
+    return {
+      nameAvailable: false,
+      submitted: false,
+      created: false,
+      running: false,
+      deleted: false,
+      reason: 'name-collision',
+    };
+  }
+
+  if (!(await submit(name))) {
+    return {
+      nameAvailable: true,
+      submitted: false,
+      created: false,
+      running: false,
+      deleted: false,
+      reason: 'submit-not-accepted',
+    };
+  }
+
+  if (!(await waitForCreated(name))) {
+    return {
+      nameAvailable: true,
+      submitted: true,
+      created: false,
+      running: false,
+      deleted: false,
+      reason: 'create-not-observed',
+    };
+  }
+
+  let running = false;
+  let runningError;
+  try {
+    running = await waitForRunning(name);
+  } catch (error) {
+    runningError = error;
+  }
+
+  await cleanup(name);
+  if (runningError) throw runningError;
+
+  return {
+    nameAvailable: true,
+    submitted: true,
+    created: true,
+    running: running === true,
+    deleted: true,
+    reason: 'complete',
+  };
+}
 
 export function backendReachable(document) {
   return (

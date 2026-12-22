@@ -138,6 +138,126 @@ test('does not report the smoke workload name as set when the Run dialog has no 
   );
 });
 
+test('generates a distinct run-specific name for each optional smoke create', () => {
+  assert.equal(typeof smokeUtils.generateSmokeName, 'function');
+  const first = smokeUtils.generateSmokeName();
+  const second = smokeUtils.generateSmokeName();
+
+  assert.match(first, /^e2e-smoke-memory-[a-z0-9-]+$/);
+  assert.notEqual(first, second);
+});
+
+test('matches only an exact workload row name for smoke collision checks', () => {
+  assert.equal(typeof smokeUtils.hasSmokeWorkload, 'function');
+  const document = {
+    querySelectorAll: () => [
+      { getAttribute: () => 'e2e-smoke-memory-existing' },
+      { getAttribute: () => 'e2e-smoke-memory-run-a' },
+    ],
+  };
+
+  assert.equal(smokeUtils.hasSmokeWorkload(document, 'e2e-smoke-memory-run-a'), true);
+  assert.equal(smokeUtils.hasSmokeWorkload(document, 'e2e-smoke-memory'), false);
+  assert.equal(smokeUtils.hasSmokeWorkload(document, 'e2e-smoke-memory-run-b'), false);
+});
+
+test('smoke cleanup requires a successful submit and an observed exact-name workload', async () => {
+  assert.equal(typeof smokeUtils.runOwnedSmokeCreate, 'function');
+  const name = 'e2e-smoke-memory-run-token';
+  const execute = options => smokeUtils.runOwnedSmokeCreate({ name, ...options });
+
+  for (const scenario of [
+    {
+      label: 'collision',
+      prepare: false,
+      submit: true,
+      created: true,
+      expectedCalls: ['prepare'],
+      expectedReason: 'name-collision',
+    },
+    {
+      label: 'submit failure',
+      prepare: true,
+      submit: false,
+      created: true,
+      expectedCalls: ['prepare', 'submit'],
+      expectedReason: 'submit-not-accepted',
+    },
+    {
+      label: 'unobserved create',
+      prepare: true,
+      submit: true,
+      created: false,
+      expectedCalls: ['prepare', 'submit', 'created'],
+      expectedReason: 'create-not-observed',
+    },
+    {
+      label: 'created but did not reach Running',
+      prepare: true,
+      submit: true,
+      created: true,
+      running: false,
+      expectedCalls: ['prepare', 'submit', 'created', 'running', `cleanup:${name}`],
+      expectedReason: 'complete',
+    },
+  ]) {
+    const calls = [];
+    const result = await execute({
+      prepare: async exactName => {
+        calls.push('prepare');
+        assert.equal(exactName, name);
+        return scenario.prepare;
+      },
+      submit: async exactName => {
+        calls.push('submit');
+        assert.equal(exactName, name);
+        return scenario.submit;
+      },
+      waitForCreated: async exactName => {
+        calls.push('created');
+        assert.equal(exactName, name);
+        return scenario.created;
+      },
+      waitForRunning: async exactName => {
+        calls.push('running');
+        assert.equal(exactName, name);
+        return scenario.running ?? true;
+      },
+      cleanup: async exactName => {
+        calls.push(`cleanup:${exactName}`);
+      },
+    });
+
+    assert.deepEqual(calls, scenario.expectedCalls, scenario.label);
+    assert.equal(result.reason, scenario.expectedReason, scenario.label);
+    assert.equal(
+      result.deleted,
+      scenario.expectedCalls.some(call => call.startsWith('cleanup:')),
+      scenario.label,
+    );
+  }
+});
+
+test('cleans an observed smoke workload even when the Running check throws', async () => {
+  const name = 'e2e-smoke-memory-run-token';
+  const calls = [];
+  await assert.rejects(
+    smokeUtils.runOwnedSmokeCreate({
+      name,
+      prepare: async () => true,
+      submit: async () => true,
+      waitForCreated: async () => true,
+      waitForRunning: async () => {
+        calls.push('running');
+        throw new Error('CDP disconnected');
+      },
+      cleanup: async exactName => calls.push(`cleanup:${exactName}`),
+    }),
+    /CDP disconnected/,
+  );
+  assert.deepEqual(calls, ['running', `cleanup:${name}`]);
+});
+
 test('the smoke Run-form check leaves a pre-existing draft untouched', async () => {
   let evalCalls = 0;
   let closeCalls = 0;
