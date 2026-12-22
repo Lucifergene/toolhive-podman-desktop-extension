@@ -15,7 +15,6 @@ let connectOnly = $state(false);
 let error = $state<string | undefined>();
 
 const POLL_MS = 1000;
-const POLL_MAX_MS = 20_000;
 
 onMount(() => {
   toolhiveClient
@@ -79,8 +78,7 @@ async function onToggle(event: Event): Promise<void> {
 async function follow(): Promise<void> {
   starting = true;
   try {
-    const deadline = Date.now() + POLL_MAX_MS;
-    while (!destroyed && Date.now() < deadline) {
+    while (!destroyed) {
       await new Promise(r => setTimeout(r, POLL_MS));
       if (destroyed) break;
       info = await toolhiveClient.getServerInfo();

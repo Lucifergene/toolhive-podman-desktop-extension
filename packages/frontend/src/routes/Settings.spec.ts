@@ -154,6 +154,30 @@ describe('Settings', () => {
     }
   });
 
+  test('keeps following a server start until retries settle after 20 seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      let polls = 0;
+      api.getServerInfo.mockResolvedValueOnce({ mode: 'none' }).mockImplementation(async () => {
+        polls++;
+        if (polls <= 20) return { mode: 'none', starting: true };
+        return {
+          mode: 'none',
+          reason: 'runtime-unavailable',
+          lastError: 'thv serve exited 1: no container runtime available',
+        };
+      });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(screen.getByText(`ToolHive can't reach a container runtime`)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Start server' })).not.toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('runtime-unavailable: shows the recovery checklist alongside the raw error', async () => {
     api.getServerInfo.mockResolvedValue({
       mode: 'none',
