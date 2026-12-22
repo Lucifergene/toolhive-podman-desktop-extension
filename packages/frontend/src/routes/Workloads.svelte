@@ -95,7 +95,7 @@ async function refresh() {
       if (destroyed) return;
       const names = new Set(list.map(w => w.name));
       for (const n of [...deletedLocally]) if (!names.has(n)) deletedLocally.delete(n);
-      workloads = list.filter(w => !deletedLocally.has(w.name));
+      workloads = list.filter(w => !deletedLocally.has(w.name)).sort((a, b) => a.name.localeCompare(b.name));
       for (const n of Object.keys(rows)) if (!names.has(n)) delete rows[n];
       bannerError = undefined;
       loaded = true;

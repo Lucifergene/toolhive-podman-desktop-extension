@@ -83,6 +83,21 @@ describe('Workloads', () => {
     expect(screen.getByText('img/alpha')).toBeInTheDocument();
   });
 
+  test('keeps workload rows alphabetically ordered across refreshes', async () => {
+    api.getWorkloads
+      .mockResolvedValueOnce([w('zeta'), w('alpha')])
+      .mockResolvedValueOnce([w('beta'), w('zeta'), w('alpha')]);
+    render(Workloads);
+    await tick(0);
+
+    const rowNames = () => screen.getAllByTestId('workload-row').map(row => row.getAttribute('data-name'));
+    expect(rowNames()).toEqual(['alpha', 'zeta']);
+
+    await tick(2000);
+
+    expect(rowNames()).toEqual(['alpha', 'beta', 'zeta']);
+  });
+
   test('shows loading indicator, not empty state, while first fetch pending', async () => {
     api.getWorkloads.mockReturnValue(new Promise(() => {}));
     render(Workloads);
