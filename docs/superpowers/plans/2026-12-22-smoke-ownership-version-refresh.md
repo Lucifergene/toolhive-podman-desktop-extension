@@ -52,9 +52,9 @@
 
 - [x] Run E2E helper tests, lint, format, Svelte check, typecheck, full tests, and build.
 - [x] Fast-forward the tested commits onto local `main`; the exact `main` commit passed CI.
-- [x] Push `main` directly and wait for the exact-HEAD CI run to pass (`713b345`; CI run `51136941702`).
+- [x] Push `main` directly and wait for the exact-HEAD CI run to pass (`713b345`).
 - [x] Bump root/backend package versions together, sync lockfile, commit and push to `main`; publish the matching `v0.1.1` tag.
-- [x] Verify release workflow success (run `51128764369`), anonymous GHCR pull, packaged version `0.1.1`, and OCI index digest `sha256:82e53537e55a21ee6791810dc7a980b8d77e6dbebdb7d12fe03d87cecaa94efc`.
+- [x] Verify release workflow success, anonymous GHCR pull, packaged version `0.1.1`, and OCI index digest `sha256:82e53537e55a21ee6791810dc7a980b8d77e6dbebdb7d12fe03d87cecaa94efc`.
 - [x] Install the new OCI image in Podman Desktop and run both custom-image and Registry scenarios; both reached Running and were cleaned, with the eight-workload baseline unchanged.
 - [x] Run the optional smoke create on the OCI-installed extension; it reached Running, was deleted, and preserved the same baseline. Fix the smoke submit race in `713b345` and rerun successfully.
 
