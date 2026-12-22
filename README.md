@@ -67,3 +67,16 @@ THV_INTEGRATION=1 npm run test:backend
 ```
 
 Quit ToolHive.app first (it holds the single-instance lock). Skipped unless the flag is set and a `thv` binary is found.
+
+Remote-extension creation E2E (creates and deletes one custom-image server and one Registry server):
+
+```sh
+bash e2e/start-remote.sh
+# In Podman Desktop: Extensions → Install custom... → install the published OCI image
+PD_EXPECTED_TOOLHIVE_VERSION=0.1.0 npm run test:e2e:create
+```
+
+This requires the remote OCI extension to be installed and Podman Desktop to be
+running with CDP enabled. It refuses source/dev-mode installs and removes only
+the unique workload names created by that test run. See `docs/DEVELOPMENT.md`
+for the full remote-testing flow.

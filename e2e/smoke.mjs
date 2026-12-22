@@ -10,6 +10,13 @@
  */
 
 import { findWebview, openPanel, Session } from './cdp.mjs';
+import {
+  backendReachable as backendReachableInDocument,
+  runSmokeFormCheck,
+  setSmokeName,
+  SMOKE_SETTLE_TIMEOUT_MS,
+  workloadsViewReady as workloadsViewReadyInDocument,
+} from './smoke-utils.mjs';
 
 const CREATE = process.argv.includes('--create');
 const NAME = 'e2e-smoke-memory';
@@ -25,19 +32,25 @@ function check(label, ok, detail = '') {
 
 await openPanel('ToolHive');
 const s = await Session.open((await findWebview()).webSocketDebuggerUrl);
+const existingDialog = await s.eval(`document.querySelector('[role="dialog"]') !== null`);
+if (existingDialog) {
+  throw new Error('Refusing to run smoke checks while a Run dialog is already open; its draft must be preserved');
+}
 // The panel keeps its route between runs; start from the workload list.
 await s.eval(`location.hash = '#/'; 1`);
-await sleep(3000); // let the first workload fetch settle
+const workloadsSettled = await s.until(`(${workloadsViewReadyInDocument.toString()})(document)`, {
+  timeoutMs: SMOKE_SETTLE_TIMEOUT_MS,
+  intervalMs: 250,
+});
 
 // ---- panel loads and the RPC round-trip works -----------------------------
 const text = await s.text();
 check('webview rendered', /MCP Servers/.test(text), text.slice(0, 60).replace(/\n/g, ' '));
+check('workloads view settled', workloadsSettled, workloadsSettled ? '' : 'still loading or ToolHive is starting');
 // A failed startup renders the no-server card, while a ToolHive REST/API
 // connection failure renders ErrorBanner. Neither should be mistaken for a
 // reachable backend merely because the copy differs from an old error string.
-const backendReachable = await s.eval(
-  `document.querySelector('[data-testid="no-server"]') === null && document.querySelector('[role="alert"]') === null`,
-);
+const backendReachable = workloadsSettled && (await s.eval(`(${backendReachableInDocument.toString()})(document)`));
 check('backend reachable (no startup or connection error)', backendReachable);
 
 const rows = await s.eval(`document.querySelectorAll('tbody tr').length`);
@@ -61,19 +74,13 @@ check('registry lists servers', regCount > 0, `${regCount} entries`);
 // ---- the Run form receives a decoded image --------------------------------
 // tinro does not decodeURIComponent query values; without lib/queryParam the
 // image arrives as "ghcr.io%2F…%3A0.3.0" and the create POST fails with 500.
-const opened = await s.eval(`(() => {
-  const b = [...document.querySelectorAll('button[aria-label^="Run "]')]
-    .find(b => (b.getAttribute('aria-label') || '').length > 0);
-  if (!b) return 'NO_RUN_BUTTON';
-  b.click();
-  return 'OK';
-})()`);
-if (opened === 'OK') {
-  await sleep(2500);
-  const image = await s.eval(`document.querySelector('[role="dialog"] input[aria-label="Image"]')?.value || ''`);
+const formCheck = await runSmokeFormCheck(s);
+if (formCheck.formOpened) {
+  const image = formCheck.image ?? '';
   check('run form image is decoded', image.length > 0 && !/%2F|%3A/i.test(image), image.slice(0, 70));
+  check('run form closed after smoke check', formCheck.dialogClosed, formCheck.dialogClosed ? 'OK' : 'still open');
 } else {
-  check('run form opens', false, opened);
+  check('run form opens', false, formCheck.detail);
 }
 
 // ---- optional: full create → running → delete -----------------------------
@@ -97,36 +104,35 @@ if (CREATE) {
 
   if (clicked === 'OK') {
     await sleep(2000);
-    await s.eval(`(() => {
-      const i = document.querySelectorAll('input')[0];
-      if (!i) return 0;
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      set.call(i, ${JSON.stringify(NAME)});
-      i.dispatchEvent(new Event('input', { bubbles: true }));
-      return 1;
-    })()`);
-    await sleep(500);
-    await s.eval(`(() => {
-      const b = [...document.querySelectorAll('button')].find(x => /^run$/i.test(x.innerText.trim()));
-      if (b) b.click();
-      return 1;
-    })()`);
+    const nameResult = await s.eval(`(${setSmokeName.toString()})(document, ${JSON.stringify(NAME)})`);
+    const nameSet = nameResult === 'OK';
+    check('run form name set', nameSet, nameSet ? '' : nameResult);
 
-    const running = await s.until(
-      `[...document.querySelectorAll('tbody tr')].some(r => r.innerText.includes(${JSON.stringify(NAME)}) && /running/.test(r.innerText))`,
-      { timeoutMs: 300000, intervalMs: 5000 },
-    );
-    check('workload reaches running', running);
+    if (nameSet) {
+      await sleep(500);
+      await s.eval(`(() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        const button = [...(dialog?.querySelectorAll('button') ?? [])].find(x => /^run$/i.test(x.innerText.trim()));
+        if (button) button.click();
+        return !!button;
+      })()`);
 
-    // Two-step confirm: the first Delete arms it, the second commits.
-    console.log('      delete:', await s.click(`Delete ${NAME}`));
-    await sleep(1200);
-    console.log('      confirm:', await s.click(`Confirm delete ${NAME}`));
-    const gone = await s.until(
-      `![...document.querySelectorAll('tbody tr')].some(r => r.innerText.includes(${JSON.stringify(NAME)}))`,
-      { timeoutMs: 180000, intervalMs: 5000 },
-    );
-    check('workload deleted', gone);
+      const running = await s.until(
+        `[...document.querySelectorAll('tbody tr')].some(r => r.innerText.includes(${JSON.stringify(NAME)}) && /running/.test(r.innerText))`,
+        { timeoutMs: 300000, intervalMs: 5000 },
+      );
+      check('workload reaches running', running);
+
+      // Two-step confirm: the first Delete arms it, the second commits.
+      console.log('      delete:', await s.click(`Delete ${NAME}`));
+      await sleep(1200);
+      console.log('      confirm:', await s.click(`Confirm delete ${NAME}`));
+      const gone = await s.until(
+        `![...document.querySelectorAll('tbody tr')].some(r => r.innerText.includes(${JSON.stringify(NAME)}))`,
+        { timeoutMs: 180000, intervalMs: 5000 },
+      );
+      check('workload deleted', gone);
+    }
   }
 }
 

@@ -44,6 +44,19 @@ node e2e/smoke.mjs             # read-only checks
 node e2e/smoke.mjs --create    # also run, verify and delete a throwaway server
 ```
 
+The smoke check allows up to 45 seconds for the backend startup retry to settle.
+Its optional `--create` path writes the throwaway name to the Run dialog's
+explicit **Name** field and refuses to submit if that field is unavailable.
+
+For tests against the published extension instead of a source-loaded build, use
+`bash e2e/start-remote.sh`. It restarts Podman Desktop with CDP enabled and no
+`--extension-folder`; then install the OCI extension from **Extensions → Install
+custom...** (for example,
+`ghcr.io/lucifergene/toolhive-podman-desktop-extension:v0.1.0`). Run
+`npm run test:e2e:create` to create, verify, and remove one custom-image server
+and one server launched directly from the ToolHive Registry. The runner refuses
+development-mode/source extensions and deletes only its own unique test names.
+
 `e2e/smoke.mjs` asserts the panel renders, the backend is reachable (which
 transitively covers spawning `thv serve`, the REST call and the RPC bridge),
 stopped workloads expose a **Start** action, the registry loads, and the Run
