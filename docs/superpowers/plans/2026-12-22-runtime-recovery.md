@@ -144,7 +144,7 @@ test('does not retry a spawn failure unrelated to the container runtime', async 
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `npx vitest run packages/backend/src/server-manager.spec.ts -t "runtime"`
+Run: `npx vitest run --config packages/backend/vitest.config.js packages/backend/src/server-manager.spec.ts -t "runtime"`
 Expected: FAIL (`runtime-unavailable` is never produced yet; retry never happens; `runtimeRetryBudgetMs`/`runtimeRetryDelayMs` are unused/untyped options).
 
 - [ ] **Step 3: Implement the retry loop in `packages/backend/src/server-manager.ts`**
@@ -158,7 +158,7 @@ Expected: FAIL (`runtime-unavailable` is never produced yet; retry never happens
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `npx vitest run packages/backend/src/server-manager.spec.ts`
+Run: `npx vitest run --config packages/backend/vitest.config.js packages/backend/src/server-manager.spec.ts`
 Expected: PASS, including every pre-existing test in the file unmodified (in particular `spawn failure sets lastError`, `socket of a live server answering 503 is not unlinked`, and `spawn failure retries discovery once`, which must all still pass with zero added delay since none of their stderr matches the runtime-unavailable pattern).
 
 - [ ] **Step 5: Typecheck and lint**
