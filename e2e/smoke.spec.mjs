@@ -161,6 +161,53 @@ test('matches only an exact workload row name for smoke collision checks', () =>
   assert.equal(smokeUtils.hasSmokeWorkload(document, 'e2e-smoke-memory-run-b'), false);
 });
 
+test('clicks the smoke dialog submit control even when it is labeled Install', () => {
+  let clicks = 0;
+  const dialog = {
+    querySelectorAll(selector) {
+      assert.equal(selector, 'button[type="submit"]');
+      return [{ innerText: 'Install', disabled: false, click: () => clicks++ }];
+    },
+  };
+  const document = {
+    querySelector(selector) {
+      assert.equal(selector, '[role="dialog"]');
+      return dialog;
+    },
+  };
+
+  assert.equal(typeof smokeUtils.clickSmokeSubmit, 'function');
+  assert.equal(smokeUtils.clickSmokeSubmit(document), 'OK');
+  assert.equal(clicks, 1);
+});
+
+test('waits for the smoke submit control to enable before clicking it', async () => {
+  let readinessPolls = 0;
+  let clicks = 0;
+  const session = {
+    async until(expression, options) {
+      assert.match(expression, /button\[type="submit"\]/);
+      assert.match(expression, /!button\.disabled/);
+      assert.deepEqual(options, { timeoutMs: 20_000, intervalMs: 250 });
+      for (const enabled of [false, false, true]) {
+        readinessPolls++;
+        if (enabled) return true;
+      }
+      return false;
+    },
+    async eval(expression) {
+      assert.match(expression, /button\[type="submit"\]/);
+      clicks++;
+      return 'OK';
+    },
+  };
+
+  assert.equal(typeof smokeUtils.submitSmokeCreate, 'function');
+  assert.equal(await smokeUtils.submitSmokeCreate(session), 'OK');
+  assert.equal(readinessPolls, 3);
+  assert.equal(clicks, 1);
+});
+
 test('smoke cleanup requires a successful submit and an observed exact-name workload', async () => {
   assert.equal(typeof smokeUtils.runOwnedSmokeCreate, 'function');
   const name = 'e2e-smoke-memory-run-token';

@@ -19,6 +19,7 @@ import {
   SMOKE_CREATE_TIMEOUT_MS,
   runSmokeFormCheck,
   setSmokeName,
+  submitSmokeCreate,
   SMOKE_SETTLE_TIMEOUT_MS,
   workloadsViewReady as workloadsViewReadyInDocument,
 } from './smoke-utils.mjs';
@@ -145,17 +146,7 @@ if (CREATE) {
           if (nameResult !== 'OK') throw new Error(`Could not set unique smoke workload name: ${nameResult}`);
           return true;
         },
-        submit: async () => {
-          const clicked = await s.eval(`(() => {
-            const dialog = document.querySelector('[role="dialog"]');
-            const button = [...(dialog?.querySelectorAll('button') ?? [])].find(candidate => /^run$/i.test(candidate.innerText.trim()));
-            if (!button) return 'NOT_FOUND';
-            if (button.disabled) return 'DISABLED';
-            button.click();
-            return 'OK';
-          })()`);
-          return clicked === 'OK';
-        },
+        submit: async () => (await submitSmokeCreate(s)) === 'OK',
         waitForCreated: async name => {
           await s.eval(`location.hash = '#/'; 1`);
           const settled = await s.until(`(${workloadsViewReadyInDocument.toString()})(document)`, {

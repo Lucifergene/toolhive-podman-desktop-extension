@@ -96,6 +96,33 @@ export function setSmokeName(document, name) {
   return input.value === name ? 'OK' : 'VALUE_MISMATCH';
 }
 
+export function smokeSubmitReady(document) {
+  const dialog = document.querySelector('[role="dialog"]');
+  const button = dialog?.querySelector('button[type="submit"]');
+  return !!button && !button.disabled;
+}
+
+export function clickSmokeSubmit(document) {
+  const dialog = document.querySelector('[role="dialog"]');
+  if (!dialog) return 'DIALOG_NOT_FOUND';
+  const button = [...dialog.querySelectorAll('button[type="submit"]')][0];
+  if (!button) return 'SUBMIT_NOT_FOUND';
+  if (button.disabled) return 'DISABLED';
+
+  button.click();
+  return 'OK';
+}
+
+export async function submitSmokeCreate(session) {
+  const ready = await session.until(`(${smokeSubmitReady.toString()})(document)`, {
+    timeoutMs: 20_000,
+    intervalMs: 250,
+  });
+  if (!ready) return 'NOT_READY';
+
+  return session.eval(`(${clickSmokeSubmit.toString()})(document)`);
+}
+
 export function workloadsViewReady(document) {
   if (
     document.querySelector('table:not([aria-busy="true"]) tbody') !== null ||
