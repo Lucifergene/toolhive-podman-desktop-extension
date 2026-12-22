@@ -544,7 +544,8 @@ jobs:
         run: |
           IMAGE="${{ steps.push.outputs.registry-path }}"
           podman pull "$IMAGE"
-          CID="$(podman create "$IMAGE")"
+          # This scratch image has no default command; the container is never started.
+          CID="$(podman create "$IMAGE" /bin/true)"
           podman cp "$CID:/extension/package.json" ./published-package.json
           podman rm "$CID" >/dev/null
           PUBLISHED="$(node -p "require('./published-package.json').version")"
