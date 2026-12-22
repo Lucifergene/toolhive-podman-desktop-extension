@@ -145,9 +145,24 @@ async function start(): Promise<void> {
       <div role="status" data-testid="server-starting">Starting ToolHive server…</div>
     {:else if info.mode === 'none'}
       {#if info.lastError && !starting}
-        <div role="alert" data-testid="last-error" class="thv-error-text">
-          Server failed to start{info.reason ? ` (${info.reason})` : ''}: {info.lastError}
-        </div>
+        {#if info.reason === 'runtime-unavailable'}
+          <div role="alert" data-testid="last-error" class="thv-card thv-alert-error p-3">
+            <div class="font-semibold">ToolHive can't reach a container runtime</div>
+            <ol class="list-decimal pl-5 text-sm">
+              <li>Open Podman Desktop's Resources tab and confirm the Podman machine shows "Running".</li>
+              <li>
+                If you just started Podman Desktop or restarted the machine, wait a few seconds — it can take a
+                moment to become reachable.
+              </li>
+              <li>Click Start server below to retry.</li>
+            </ol>
+            <div class="mt-2 text-xs text-[var(--thv-muted)]">{info.lastError}</div>
+          </div>
+        {:else}
+          <div role="alert" data-testid="last-error" class="thv-error-text">
+            Server failed to start{info.reason ? ` (${info.reason})` : ''}: {info.lastError}
+          </div>
+        {/if}
       {/if}
       <button class="thv-button thv-button-primary" onclick={start} disabled={starting}
         >{starting ? 'Starting…' : 'Start server'}</button>
