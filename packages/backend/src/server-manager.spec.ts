@@ -389,6 +389,10 @@ describe('ServerManager', () => {
       throw new Error('no spawn in this test');
     });
     const m = new ServerManager({ storageDir: tmp, connectOnly: false, spawnFn });
+    vi.spyOn(
+      m as unknown as { probeOwnSocket: () => Promise<'free' | 'live' | 'stale'> },
+      'probeOwnSocket',
+    ).mockResolvedValue('free');
     await m.ensureServer();
     expect((spawnFn.mock.calls[0] as unknown[])[1]).toEqual(['serve', '--socket', defaultSocketPath()]);
   });
