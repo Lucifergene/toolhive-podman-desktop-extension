@@ -14,6 +14,8 @@ const VERSION_FLOOR = [0, 79, 0];
 
 /** Connect failures that prove nothing is listening on the path. */
 const STALE_ERRNOS = new Set(['ECONNREFUSED', 'ENOENT', 'ENOTSOCK']);
+const RUNTIME_UNAVAILABLE_PATTERN = /no container runtime available/i;
+const RUNTIME_RETRY_MAX_DELAY_MS = 4_000;
 const STDERR_TAIL_BYTES = 1024;
 const KILL_GRACE_MS = 2000;
 
@@ -26,6 +28,8 @@ export interface ServerManagerOptions {
   /** Test seams; defaults are 500ms / 15s. */
   pollIntervalMs?: number;
   healthTimeoutMs?: number;
+  runtimeRetryBudgetMs?: number;
+  runtimeRetryDelayMs?: number;
 }
 
 /**
@@ -69,6 +73,8 @@ export class ServerManager {
   private readonly spawnFn: NonNullable<ServerManagerOptions['spawnFn']>;
   private readonly pollIntervalMs: number;
   private readonly healthTimeoutMs: number;
+  private readonly runtimeRetryBudgetMs: number;
+  private readonly runtimeRetryDelayMs: number;
   private client: ToolHiveRestClient | undefined;
   private ownedPid: number | undefined;
   private ownedChild: ChildProcess | undefined;
@@ -80,6 +86,8 @@ export class ServerManager {
     this.spawnFn = options.spawnFn ?? ((cmd, args, opts) => spawn(cmd, args, opts));
     this.pollIntervalMs = options.pollIntervalMs ?? 500;
     this.healthTimeoutMs = options.healthTimeoutMs ?? 15_000;
+    this.runtimeRetryBudgetMs = options.runtimeRetryBudgetMs ?? 20_000;
+    this.runtimeRetryDelayMs = options.runtimeRetryDelayMs ?? 500;
   }
 
   getClient(): ToolHiveRestClient | undefined {
@@ -123,6 +131,10 @@ export class ServerManager {
     if (!binary) {
       return { mode: 'none', lastError: 'thv binary not found', noBinary: true, reason: 'no-binary' };
     }
+    return this.spawnWithRuntimeRetry(binary);
+  }
+
+  private async attemptSpawnOnce(binary: string): Promise<ServerInfo> {
     const socketState = await this.probeOwnSocket();
     if (socketState === 'live') {
       // Something is serving on our path but discovery could not verify it,
@@ -138,6 +150,29 @@ export class ServerManager {
     }
     if (socketState === 'stale') await unlink(this.socketPath).catch(() => undefined);
     return this.spawnServer(binary);
+  }
+
+  private async spawnWithRuntimeRetry(binary: string): Promise<ServerInfo> {
+    const startedAt = Date.now();
+    let attemptIndex = 0;
+
+    for (;;) {
+      const info = await this.attemptSpawnOnce(binary);
+      if (info.mode !== 'none' || info.reason !== 'spawn-failed' || !RUNTIME_UNAVAILABLE_PATTERN.test(info.lastError ?? '')) {
+        return info;
+      }
+
+      const elapsed = Date.now() - startedAt;
+      const remaining = this.runtimeRetryBudgetMs - elapsed;
+      if (remaining <= 0) return { ...info, reason: 'runtime-unavailable' };
+
+      const delay = Math.min(this.runtimeRetryDelayMs * 2 ** attemptIndex, RUNTIME_RETRY_MAX_DELAY_MS, remaining);
+      await sleep(delay);
+      if (Date.now() - startedAt >= this.runtimeRetryBudgetMs) {
+        return { ...info, reason: 'runtime-unavailable' };
+      }
+      attemptIndex++;
+    }
   }
 
   private async adopt(found: DiscoveredServer): Promise<ServerInfo> {

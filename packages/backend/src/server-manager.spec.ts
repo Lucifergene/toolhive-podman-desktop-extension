@@ -201,6 +201,68 @@ describe('ServerManager', () => {
     expect(info.lastError).toContain('MARKER_LINE');
   });
 
+  test('auto-retries a transient container-runtime-unavailable failure and recovers', async () => {
+    let calls = 0;
+    const spawnFn = vi.fn((_cmd: string, args: string[], opts: object) => {
+      calls++;
+      const env = calls === 1 ? { FAKE_EXIT: '1', FAKE_STDERR: 'no container runtime available\n' } : {};
+      const c = spawn(process.execPath, [script, ...args], { ...opts, env: { ...process.env, ...env } } as object);
+      children.push(c);
+      return c;
+    });
+    const m = new ServerManager({
+      storageDir: tmp,
+      socketPath: sockPath,
+      connectOnly: false,
+      spawnFn,
+      pollIntervalMs: 50,
+      healthTimeoutMs: 5000,
+      runtimeRetryBudgetMs: 5000,
+      runtimeRetryDelayMs: 20,
+    });
+    const info = await m.ensureServer();
+    expect(info.mode).toBe('spawned');
+    expect(calls).toBe(2);
+    await m.shutdown();
+  });
+
+  test('gives up as runtime-unavailable once the retry budget is exhausted', async () => {
+    const spawnFn = realSpawn({ FAKE_EXIT: '1', FAKE_STDERR: 'no container runtime available\n' });
+    const m = new ServerManager({
+      storageDir: tmp,
+      socketPath: sockPath,
+      connectOnly: false,
+      spawnFn,
+      pollIntervalMs: 50,
+      healthTimeoutMs: 5000,
+      runtimeRetryBudgetMs: 120,
+      runtimeRetryDelayMs: 20,
+    });
+    const info = await m.ensureServer();
+    expect(info.mode).toBe('none');
+    expect(info.reason).toBe('runtime-unavailable');
+    expect(info.lastError).toMatch(/no container runtime available/i);
+    expect(spawnFn.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  test('does not retry a spawn failure unrelated to the container runtime', async () => {
+    const spawnFn = realSpawn({ FAKE_EXIT: '3', FAKE_STDERR: 'MARKER_LINE\n' });
+    const m = new ServerManager({
+      storageDir: tmp,
+      socketPath: sockPath,
+      connectOnly: false,
+      spawnFn,
+      pollIntervalMs: 50,
+      healthTimeoutMs: 5000,
+      runtimeRetryBudgetMs: 5000,
+      runtimeRetryDelayMs: 20,
+    });
+    const info = await m.ensureServer();
+    expect(info.mode).toBe('none');
+    expect(info.reason).toBe('spawn-failed');
+    expect(spawnFn).toHaveBeenCalledTimes(1);
+  });
+
   test('spawn failure retries discovery once', async () => {
     const other = join(tmp, 'other.sock');
     await listenFake(other);
