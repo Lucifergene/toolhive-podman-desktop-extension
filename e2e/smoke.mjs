@@ -31,10 +31,14 @@ await sleep(3000); // let the first workload fetch settle
 
 // ---- panel loads and the RPC round-trip works -----------------------------
 const text = await s.text();
-check('webview rendered', /Workloads/.test(text), text.slice(0, 60).replace(/\n/g, ' '));
-// A backend that cannot reach thv renders an error banner instead of the table
-// or the empty state, so this also covers spawn + REST + RPC.
-check('backend reachable (no error banner)', !/could not|failed to connect/i.test(text));
+check('webview rendered', /MCP Servers/.test(text), text.slice(0, 60).replace(/\n/g, ' '));
+// A failed startup renders the no-server card, while a ToolHive REST/API
+// connection failure renders ErrorBanner. Neither should be mistaken for a
+// reachable backend merely because the copy differs from an old error string.
+const backendReachable = await s.eval(
+  `document.querySelector('[data-testid="no-server"]') === null && document.querySelector('[role="alert"]') === null`,
+);
+check('backend reachable (no startup or connection error)', backendReachable);
 
 const rows = await s.eval(`document.querySelectorAll('tbody tr').length`);
 console.log(`      ${rows} workload row(s)`);
@@ -66,7 +70,7 @@ const opened = await s.eval(`(() => {
 })()`);
 if (opened === 'OK') {
   await sleep(2500);
-  const image = await s.eval(`(document.querySelectorAll('input')[1] || {}).value || ''`);
+  const image = await s.eval(`document.querySelector('[role="dialog"] input[aria-label="Image"]')?.value || ''`);
   check('run form image is decoded', image.length > 0 && !/%2F|%3A/i.test(image), image.slice(0, 70));
 } else {
   check('run form opens', false, opened);
