@@ -346,15 +346,19 @@ describe('Workloads', () => {
       lastError: 'thv serve exited 1: no container runtime available',
     });
     await mountWith([]);
-    expect(screen.getByText("ToolHive can't reach a container runtime")).toBeInTheDocument();
+    expect(screen.getByText(`ToolHive can't reach a container runtime`)).toBeInTheDocument();
     expect(screen.getByText(/confirm the Podman machine shows/)).toBeInTheDocument();
     expect(screen.getByText(/thv serve exited 1: no container runtime available/)).toBeInTheDocument();
   });
 
   test('a different failure reason does not show the runtime checklist', async () => {
-    api.getServerInfo.mockResolvedValue({ mode: 'none', reason: 'spawn-failed', lastError: 'thv serve exited 1: bind' });
+    api.getServerInfo.mockResolvedValue({
+      mode: 'none',
+      reason: 'spawn-failed',
+      lastError: 'thv serve exited 1: bind',
+    });
     await mountWith([]);
-    expect(screen.queryByText("ToolHive can't reach a container runtime")).toBeNull();
+    expect(screen.queryByText(`ToolHive can't reach a container runtime`)).toBeNull();
     expect(screen.getByText('thv serve exited 1: bind')).toBeInTheDocument();
   });
 

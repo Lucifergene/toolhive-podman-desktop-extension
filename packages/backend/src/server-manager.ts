@@ -158,7 +158,11 @@ export class ServerManager {
 
     for (;;) {
       const info = await this.attemptSpawnOnce(binary);
-      if (info.mode !== 'none' || info.reason !== 'spawn-failed' || !RUNTIME_UNAVAILABLE_PATTERN.test(info.lastError ?? '')) {
+      if (
+        info.mode !== 'none' ||
+        info.reason !== 'spawn-failed' ||
+        !RUNTIME_UNAVAILABLE_PATTERN.test(info.lastError ?? '')
+      ) {
         return info;
       }
 

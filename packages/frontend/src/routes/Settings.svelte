@@ -151,8 +151,8 @@ async function start(): Promise<void> {
             <ol class="list-decimal pl-5 text-sm">
               <li>Open Podman Desktop's Resources tab and confirm the Podman machine shows "Running".</li>
               <li>
-                If you just started Podman Desktop or restarted the machine, wait a few seconds — it can take a
-                moment to become reachable.
+                If you just started Podman Desktop or restarted the machine, wait a few seconds — it can take a moment
+                to become reachable.
               </li>
               <li>Click Start server below to retry.</li>
             </ol>
