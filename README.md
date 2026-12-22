@@ -1,5 +1,7 @@
 # ToolHive Podman Desktop Extension
 
+[![CI](https://github.com/Lucifergene/toolhive-podman-desktop-extension/actions/workflows/ci.yml/badge.svg)](https://github.com/Lucifergene/toolhive-podman-desktop-extension/actions/workflows/ci.yml)
+
 Manage [ToolHive](https://github.com/stacklok/toolhive) MCP servers from Podman Desktop: browse the registry, run servers, and start, stop, restart, delete and inspect logs of workloads.
 
 ## Prerequisites
@@ -10,10 +12,28 @@ Manage [ToolHive](https://github.com/stacklok/toolhive) MCP servers from Podman 
 
 ## Install
 
+Install the latest published release from GitHub Container Registry:
+
+```sh
+podman desktop extension install ghcr.io/lucifergene/toolhive-podman-desktop-extension:latest
+```
+
+Or pin to a specific version, e.g. `ghcr.io/lucifergene/toolhive-podman-desktop-extension:v0.1.0`.
+
+### Building from source
+
 ```sh
 podman build -t localhost/toolhive-podman-desktop-extension:dev .
 podman desktop extension install localhost/toolhive-podman-desktop-extension:dev
 ```
+
+## Updating
+
+There is no in-app auto-update for this extension — that requires being listed in the
+[Podman Desktop extension catalog](https://podman-desktop.io/docs/extensions/publish),
+which is a separate follow-up, not part of this release. To update, re-run the
+install command above against the new version tag (or `:latest`) once a new
+release is published.
 
 ## What you should see
 
