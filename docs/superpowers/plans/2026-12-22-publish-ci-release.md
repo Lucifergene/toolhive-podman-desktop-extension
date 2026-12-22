@@ -525,12 +525,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Login to GHCR for attestation publication
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Generate build provenance attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+          create-storage-record: false
 
       - name: Smoke check published image version
         run: |
@@ -701,5 +709,5 @@ Expected: installs; open Podman Desktop and confirm the ToolHive panel loads (ma
 ## Self-Review Notes
 
 - **Spec coverage**: every Goal in the design doc maps to a task — lint baseline (Task 2), merge + push (Tasks 3-4), CI workflow (Task 5), release workflow + smoke check (Task 6), README + manual visibility step (Tasks 7-8), initial tagged release (Task 8). Both Non-goals (catalog submission, self-hosted catalog, automated version bumping, Dependabot/branch protection/etc.) are correctly left undone.
-- **Type consistency**: `IMAGE_NAME`/`IMAGE_OWNER`/`REGISTRY` env vars in `release.yml` are used consistently across build, push, and attest; `REQUESTED_TAG` enters through the environment (not shell interpolation) and `steps.tag.outputs.tag` is the validated source of truth after Step 1.
+- **Type consistency**: `IMAGE_NAME`/`IMAGE_OWNER`/`REGISTRY` env vars in `release.yml` are used consistently across build, push, and attest; `REQUESTED_TAG` enters through the environment (not shell interpolation) and `steps.tag.outputs.tag` is the validated source of truth after Step 1. The registry push action's Podman auth is supplemented with Docker's registry login for the attestation action; storage-record creation is disabled because this repo is user-owned, not organization-owned.
 - **Proportion**: the plan is longer than the spec because it pins exact action SHAs and spells out all 26 individual lint fixes by file/line — both are information the implementer cannot derive from the spec alone and would otherwise have to re-research (SHA resolution) or re-diagnose (26 separate ESLint findings) themselves.
