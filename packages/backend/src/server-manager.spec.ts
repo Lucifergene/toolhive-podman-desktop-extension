@@ -395,6 +395,81 @@ describe('ServerManager', () => {
     expect(isAlive(child.pid!)).toBe(false);
   });
 
+  test('refreshes version metadata when health succeeds after the startup deadline', async () => {
+    vi.useFakeTimers();
+    const getHealth = vi.spyOn(ToolHiveRestClient.prototype, 'getHealth').mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 100);
+      return { nonce: 'n1' };
+    });
+    const getVersion = vi.spyOn(ToolHiveRestClient.prototype, 'getVersion').mockResolvedValue({ version: 'v0.80.0' });
+    try {
+      const child = controlledChild();
+      const m = new ServerManager({
+        storageDir: tmp,
+        socketPath: sockPath,
+        connectOnly: false,
+        spawnFn: vi.fn(() => child),
+        healthTimeoutMs: 100,
+        runtimeRetryBudgetMs: 10,
+      });
+
+      const info = await m.ensureServer();
+      expect(info.mode).toBe('spawned');
+
+      await vi.runAllTimersAsync();
+
+      expect(getVersion).toHaveBeenCalledTimes(1);
+      expect(getVersion).toHaveBeenCalledWith();
+      expect(info.thvVersion).toBe('v0.80.0');
+      expect(m.getInfo()).toMatchObject({ mode: 'spawned', thvVersion: 'v0.80.0', versionBelowFloor: false });
+    } finally {
+      getHealth.mockRestore();
+      getVersion.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  test('ignores a deferred version refresh after a different server client is adopted', async () => {
+    vi.useFakeTimers();
+    let resolveOldVersion!: (value: { version: string }) => void;
+    const oldVersion = new Promise<{ version: string }>(resolve => (resolveOldVersion = resolve));
+    const getHealth = vi.spyOn(ToolHiveRestClient.prototype, 'getHealth').mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 100);
+      return { nonce: 'n1' };
+    });
+    const getVersion = vi
+      .spyOn(ToolHiveRestClient.prototype, 'getVersion')
+      .mockImplementationOnce(() => oldVersion)
+      .mockResolvedValueOnce({ version: 'v0.80.0' });
+    vi.mocked(discoverServer)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ socketPath: join(tmp, 'replacement.sock'), pid: 999999, nonce: 'n2' });
+    try {
+      const child = controlledChild();
+      const m = new ServerManager({
+        storageDir: tmp,
+        socketPath: sockPath,
+        connectOnly: false,
+        spawnFn: vi.fn(() => child),
+        healthTimeoutMs: 100,
+        runtimeRetryBudgetMs: 10,
+      });
+
+      expect((await m.ensureServer()).mode).toBe('spawned');
+      const replacement = await m.ensureServer();
+      expect(replacement).toMatchObject({ mode: 'discovered', thvVersion: 'v0.80.0' });
+
+      resolveOldVersion({ version: 'v0.90.0' });
+      await vi.runAllTimersAsync();
+
+      expect(m.getInfo()).toMatchObject({ mode: 'discovered', thvVersion: 'v0.80.0' });
+    } finally {
+      getHealth.mockRestore();
+      getVersion.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   test('does not retry a spawn failure unrelated to the container runtime', async () => {
     const spawnFn = realSpawn({ FAKE_EXIT: '3', FAKE_STDERR: 'MARKER_LINE\n' });
     const m = new ServerManager({

@@ -80,6 +80,8 @@ export class ServerManager {
   private ownedChild: ChildProcess | undefined;
   private inFlight: Promise<ServerInfo> | undefined;
   private lastInfo: ServerInfo | undefined;
+  private readonly versionRefreshClients = new WeakSet<ToolHiveRestClient>();
+  private pendingVersionInfo: { client: ToolHiveRestClient; info: Partial<ServerInfo> } | undefined;
 
   constructor(private readonly options: ServerManagerOptions) {
     this.socketPath = options.socketPath ?? defaultSocketPath();
@@ -105,6 +107,11 @@ export class ServerManager {
       this.lastInfo = { mode: 'none', starting: true };
       this.inFlight = this.doEnsure(options)
         .then(info => {
+          const pendingVersion = this.pendingVersionInfo;
+          this.pendingVersionInfo = undefined;
+          if (pendingVersion && pendingVersion.client === this.client && info.mode !== 'none') {
+            info = { ...info, ...pendingVersion.info };
+          }
           this.lastInfo = info;
           return info;
         })
@@ -208,14 +215,35 @@ export class ServerManager {
   private async versionInfo(client: ToolHiveRestClient, deadlineAt?: number): Promise<Partial<ServerInfo>> {
     try {
       const remaining = deadlineAt === undefined ? undefined : deadlineAt - Date.now();
-      if (remaining !== undefined && remaining <= 0) return {};
+      if (remaining !== undefined && remaining <= 0) {
+        this.refreshVersionInfo(client);
+        return {};
+      }
       const { version } = await client.getVersion(
         remaining === undefined ? undefined : Math.min(REQUEST_TIMEOUT_MS, remaining),
       );
       return { thvVersion: version, versionBelowFloor: isVersionBelowFloor(version) };
     } catch {
+      this.refreshVersionInfo(client);
       return {};
     }
+  }
+
+  private refreshVersionInfo(client: ToolHiveRestClient): void {
+    if (this.versionRefreshClients.has(client)) return;
+    this.versionRefreshClients.add(client);
+    void client
+      .getVersion()
+      .then(({ version }) => {
+        if (this.client !== client) return;
+        const info = { thvVersion: version, versionBelowFloor: isVersionBelowFloor(version) };
+        if (!this.lastInfo || this.lastInfo.starting) {
+          this.pendingVersionInfo = { client, info };
+          return;
+        }
+        this.lastInfo = { ...this.lastInfo, ...info };
+      })
+      .catch(() => undefined);
   }
 
   /**
