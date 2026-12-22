@@ -154,6 +154,26 @@ describe('Settings', () => {
     }
   });
 
+  test('start releases a stale starting state after a status RPC failure', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo
+        .mockResolvedValueOnce({ mode: 'none' })
+        .mockResolvedValueOnce({ mode: 'none', starting: true })
+        .mockRejectedValue(new Error('status RPC unavailable'));
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
+      await vi.advanceTimersByTimeAsync(4000);
+
+      expect(screen.getByRole('alert')).toHaveTextContent('status RPC unavailable');
+      expect(screen.getByRole('button', { name: 'Start server' })).not.toBeDisabled();
+      expect(screen.queryByTestId('server-starting')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('keeps following a server start until retries settle after 20 seconds', async () => {
     vi.useFakeTimers();
     try {
@@ -172,6 +192,45 @@ describe('Settings', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
       await vi.advanceTimersByTimeAsync(21_000);
       expect(screen.getByText(`ToolHive can't reach a container runtime`)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Start server' })).not.toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('settings tolerates intermittent status RPC failures while following a start', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo
+        .mockResolvedValueOnce({ mode: 'none' })
+        .mockRejectedValueOnce(new Error('intermittent status failure'))
+        .mockRejectedValueOnce(new Error('intermittent status failure'))
+        .mockResolvedValueOnce({ mode: 'none', starting: true })
+        .mockRejectedValueOnce(new Error('intermittent status failure'))
+        .mockRejectedValueOnce(new Error('intermittent status failure'))
+        .mockResolvedValue({ mode: 'spawned' });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
+      await vi.advanceTimersByTimeAsync(6000);
+
+      expect(screen.getByTestId('mode-badge')).toHaveTextContent('spawned');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('releases a stuck starting state after the status deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo.mockResolvedValueOnce({ mode: 'none' }).mockResolvedValue({ mode: 'none', starting: true });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
+      await vi.advanceTimersByTimeAsync(61_000);
+
+      expect(screen.queryByTestId('server-starting')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Start server' })).not.toBeDisabled();
     } finally {
       vi.useRealTimers();

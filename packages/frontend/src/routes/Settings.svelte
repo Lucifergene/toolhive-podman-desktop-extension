@@ -15,6 +15,8 @@ let connectOnly = $state(false);
 let error = $state<string | undefined>();
 
 const POLL_MS = 1000;
+const FOLLOW_MAX_MS = 60_000;
+const FOLLOW_MAX_CONSECUTIVE_RPC_FAILURES = 3;
 
 onMount(() => {
   toolhiveClient
@@ -77,13 +79,29 @@ async function onToggle(event: Event): Promise<void> {
 /** Polls getServerInfo until the in-flight attempt resolves (server up, or failed with lastError). */
 async function follow(): Promise<void> {
   starting = true;
+  const deadline = Date.now() + FOLLOW_MAX_MS;
+  let consecutiveRpcFailures = 0;
   try {
-    while (!destroyed) {
+    while (!destroyed && Date.now() < deadline) {
       await new Promise(r => setTimeout(r, POLL_MS));
       if (destroyed) break;
-      info = await toolhiveClient.getServerInfo();
+      try {
+        info = await toolhiveClient.getServerInfo();
+        consecutiveRpcFailures = 0;
+      } catch (e) {
+        consecutiveRpcFailures++;
+        if (consecutiveRpcFailures >= FOLLOW_MAX_CONSECUTIVE_RPC_FAILURES) throw e;
+        continue;
+      }
       if (info.mode !== 'none' || !info.starting) break;
     }
+    if (!destroyed && Date.now() >= deadline && info?.starting) {
+      info = { ...info, starting: undefined };
+      throw new Error('Could not confirm ToolHive server startup within 60 seconds.');
+    }
+  } catch (e) {
+    if (info?.starting) info = { ...info, starting: undefined };
+    throw e;
   } finally {
     starting = false;
   }

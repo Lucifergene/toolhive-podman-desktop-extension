@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
@@ -10,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { discoverServer } from './server-discovery';
 import { findThvBinary } from './thv-locator';
 import { ServerManager, defaultSocketPath, isVersionBelowFloor } from './server-manager';
+import { ToolHiveRestClient } from './toolhive-rest-client';
 
 vi.mock('./server-discovery', () => ({ discoverServer: vi.fn() }));
 vi.mock('./thv-locator', () => ({ findThvBinary: vi.fn() }));
@@ -50,6 +52,14 @@ function isAlive(pid: number): boolean {
   } catch {
     return false;
   }
+}
+
+function controlledChild(): ChildProcess {
+  return Object.assign(new EventEmitter(), {
+    pid: undefined,
+    stderr: new EventEmitter(),
+    kill: vi.fn(() => true),
+  }) as unknown as ChildProcess;
 }
 
 async function listenFake(path: string): Promise<http.Server> {
@@ -227,22 +237,162 @@ describe('ServerManager', () => {
   });
 
   test('gives up as runtime-unavailable once the retry budget is exhausted', async () => {
-    const spawnFn = realSpawn({ FAKE_EXIT: '1', FAKE_STDERR: 'no container runtime available\n' });
+    vi.useFakeTimers();
+    const getHealth = vi.spyOn(ToolHiveRestClient.prototype, 'getHealth').mockRejectedValue(new Error('not ready'));
+    try {
+      const spawnFn = vi.fn(() => {
+        const child = controlledChild();
+        queueMicrotask(() => {
+          child.stderr?.emit('data', 'no container runtime available\n');
+          child.emit('exit', 1, undefined);
+        });
+        return child;
+      });
+      const m = new ServerManager({
+        storageDir: tmp,
+        socketPath: sockPath,
+        connectOnly: false,
+        spawnFn,
+        pollIntervalMs: 10,
+        healthTimeoutMs: 5000,
+        runtimeRetryBudgetMs: 120,
+        runtimeRetryDelayMs: 20,
+      });
+      const ensuring = m.ensureServer();
+      await vi.runAllTimersAsync();
+      const info = await ensuring;
+      expect(info.mode).toBe('none');
+      expect(info.reason).toBe('runtime-unavailable');
+      expect(info.lastError).toMatch(/no container runtime available/i);
+      expect(spawnFn).toHaveBeenCalledTimes(3);
+    } finally {
+      getHealth.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  test('bounds a later startup attempt by the remaining runtime retry budget', async () => {
+    vi.useFakeTimers();
+    const getHealth = vi.spyOn(ToolHiveRestClient.prototype, 'getHealth').mockRejectedValue(new Error('not ready'));
+    try {
+      let calls = 0;
+      let stalledChild: ChildProcess | undefined;
+      const spawnFn = vi.fn(() => {
+        calls++;
+        const child = controlledChild();
+        if (calls === 1) {
+          queueMicrotask(() => {
+            child.stderr?.emit('data', 'no container runtime available\n');
+            child.emit('exit', 1, undefined);
+          });
+        } else {
+          stalledChild = child;
+        }
+        return child;
+      });
+      const m = new ServerManager({
+        storageDir: tmp,
+        socketPath: sockPath,
+        connectOnly: false,
+        spawnFn,
+        pollIntervalMs: 10,
+        healthTimeoutMs: 500,
+        runtimeRetryBudgetMs: 200,
+        runtimeRetryDelayMs: 150,
+      });
+
+      const startedAt = Date.now();
+      const ensuring = m.ensureServer();
+      await vi.runAllTimersAsync();
+      const info = await ensuring;
+
+      expect(calls).toBe(2);
+      expect(Date.now() - startedAt).toBe(200);
+      expect(info.reason).toBe('runtime-unavailable');
+      expect(stalledChild?.kill).toHaveBeenCalledWith('SIGKILL');
+    } finally {
+      getHealth.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  test('keeps a healthy server when its health response resumes after the startup deadline', async () => {
+    vi.useFakeTimers();
+    const getHealth = vi.spyOn(ToolHiveRestClient.prototype, 'getHealth').mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 100);
+      return { nonce: 'n1' };
+    });
+    const getVersion = vi.spyOn(ToolHiveRestClient.prototype, 'getVersion').mockResolvedValue({ version: 'v0.80.0' });
+    try {
+      const child = controlledChild();
+      const m = new ServerManager({
+        storageDir: tmp,
+        socketPath: sockPath,
+        connectOnly: false,
+        spawnFn: vi.fn(() => child),
+        healthTimeoutMs: 10,
+        runtimeRetryBudgetMs: 10,
+      });
+
+      const info = await m.ensureServer();
+
+      expect(info.mode).toBe('spawned');
+      expect(child.kill).not.toHaveBeenCalled();
+    } finally {
+      getHealth.mockRestore();
+      getVersion.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  // Value: protects=healthy startup completes within its budget despite a stalled version and retains owned-child cleanup;
+  // fails_when=version lookup ignores the remaining deadline or shutdown loses ownership;
+  // why_new=existing deadline tests stall health, not version after health succeeds;
+  // seam=none; no_claim=real thv behavior (real child and Unix HTTP fixture).
+  test('bounds a stalled version lookup after health success and retains child ownership for shutdown', async () => {
+    await writeFile(
+      script,
+      `
+      const http = require('node:http');
+      const sock = process.argv[process.argv.indexOf('--socket') + 1];
+      http.createServer((req, res) => {
+        if (req.url.endsWith('/version')) {
+          process.stderr.write('version requested\\n');
+          return; // Healthy server, but version never responds.
+        }
+        res.end('ok');
+      }).listen(sock);
+    `,
+    );
+    let stderr = '';
+    const spawnChild = realSpawn();
+    const spawnFn = vi.fn((cmd: string, args: string[], opts: object) => {
+      const child = spawnChild(cmd, args, opts);
+      child.stderr!.on('data', chunk => (stderr += chunk.toString()));
+      return child;
+    });
     const m = new ServerManager({
       storageDir: tmp,
       socketPath: sockPath,
       connectOnly: false,
       spawnFn,
-      pollIntervalMs: 50,
+      pollIntervalMs: 10,
       healthTimeoutMs: 5000,
-      runtimeRetryBudgetMs: 120,
-      runtimeRetryDelayMs: 20,
+      runtimeRetryBudgetMs: 700,
     });
+    const startedAt = Date.now();
     const info = await m.ensureServer();
-    expect(info.mode).toBe('none');
-    expect(info.reason).toBe('runtime-unavailable');
-    expect(info.lastError).toMatch(/no container runtime available/i);
-    expect(spawnFn.mock.calls.length).toBeGreaterThan(1);
+    expect(spawnFn).toHaveBeenCalledTimes(1);
+    const child = children[children.length - 1];
+
+    expect(stderr).toContain('version requested');
+    expect(Date.now() - startedAt).toBeLessThan(1500);
+    expect(info).toMatchObject({ mode: 'spawned', pid: child.pid, socketPath: sockPath });
+    expect(info.thvVersion).toBeUndefined();
+    expect(m.getClient()).toBeDefined();
+    expect(isAlive(child.pid!)).toBe(true);
+    await m.shutdown();
+    expect(isAlive(child.pid!)).toBe(false);
   });
 
   test('does not retry a spawn failure unrelated to the container runtime', async () => {

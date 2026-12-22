@@ -69,4 +69,21 @@ describe('discoverServer', () => {
     await writeServerJson(good, { url: `unix://${socketPath}`, pid: process.pid, nonce: 'abc' });
     expect(await discoverServer({ stateDirs: [bad, good] })).toEqual({ socketPath, pid: process.pid, nonce: 'abc' });
   });
+
+  test('bounds each discovery request by the remaining absolute deadline', async () => {
+    server = http.createServer((_req, res) => {
+      setTimeout(() => {
+        res.setHeader('X-Toolhive-Nonce', 'abc');
+        res.end('ok');
+      }, 500);
+    });
+    await new Promise<void>(resolve => server!.listen(socketPath, resolve));
+    const dir = join(tmp, 'slow');
+    await writeServerJson(dir, { url: `unix://${socketPath}`, pid: process.pid, nonce: 'abc' });
+    const deadlineAt = Date.now() + 60;
+    const startedAt = Date.now();
+
+    expect(await discoverServer({ stateDirs: [dir], deadlineAt })).toBeUndefined();
+    expect(Date.now() - startedAt).toBeLessThan(250);
+  });
 });

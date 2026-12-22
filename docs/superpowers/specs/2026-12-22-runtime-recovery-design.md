@@ -116,6 +116,12 @@ Approaches considered and dropped:
   short fixed or lightly-backed-off delay between attempts (e.g. 1s,
   2s, 4s, capped), reusing the existing `pollIntervalMs`/`healthTimeoutMs`
   constructor-injection pattern so tests can keep it fast.
+- **Frontend observation:** recovery views may wait up to **60s** for the
+  backend's 20s retry attempt, startup discovery, and transient RPC delays.
+  They tolerate two consecutive status-RPC failures, reset that count after a
+  successful poll, and clear stale `starting` state when either the failure
+  limit or observation deadline is reached. The UI then returns an enabled
+  retry action instead of polling indefinitely.
 - **New `ServerInfo.reason` value:** `'runtime-unavailable'` — set only
   when retries are exhausted and the stderr still matches the known
   message. Keeps `'spawn-failed'` meaning "something else went wrong

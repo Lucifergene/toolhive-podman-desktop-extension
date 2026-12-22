@@ -372,6 +372,94 @@ describe('Workloads', () => {
     expect(screen.getByRole('button', { name: 'Start server' })).not.toBeDisabled();
   });
 
+  test('recovery stops after repeated status RPC failures and exposes the retry action again', async () => {
+    api.getWorkloads.mockRejectedValue(conn());
+    render(Workloads);
+    await tick(0);
+    api.getServerInfo.mockRejectedValue(new Error('Timeout'));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await tick(3000);
+
+    expect(api.getServerInfo).toHaveBeenCalledTimes(4); // initial render plus three failed status polls
+    expect(screen.getByText('Timeout')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).not.toBeDisabled();
+  });
+
+  // Value: protects=intermittent status errors do not abort recovery after a successful poll;
+  // fails_when=successful starting polls stop resetting the consecutive RPC failure counter;
+  // why_new=existing recovery tests exercise only consecutive failures or uninterrupted success;
+  // seam=none; no_claim=actual Desktop RPC availability (client boundary is mocked).
+  test('successful starting status polls reset the consecutive recovery failure count', async () => {
+    api.getWorkloads.mockRejectedValueOnce(conn()).mockResolvedValue([w('recovered')]);
+    api.getServerInfo
+      .mockResolvedValueOnce(healthy)
+      .mockRejectedValueOnce(new Error('intermittent status failure'))
+      .mockRejectedValueOnce(new Error('intermittent status failure'))
+      .mockResolvedValueOnce({ mode: 'none', starting: true })
+      .mockRejectedValueOnce(new Error('intermittent status failure'))
+      .mockRejectedValueOnce(new Error('intermittent status failure'))
+      .mockResolvedValue({ mode: 'spawned' });
+    render(Workloads);
+    await tick(0);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await tick(5000);
+    expect(screen.getByRole('button', { name: 'Retrying…' })).toBeDisabled();
+    expect(screen.queryByText('intermittent status failure')).toBeNull();
+
+    await tick(1000);
+    expect(screen.getByRole('link', { name: 'recovered' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Stop recovered' })).toBeEnabled();
+  });
+
+  test('recovery releases a stale starting state after status RPC failures', async () => {
+    api.getServerInfo
+      .mockResolvedValueOnce({ mode: 'none' })
+      .mockResolvedValueOnce({ mode: 'none', starting: true })
+      .mockRejectedValue(conn());
+    await mountWith([]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
+    await tick(4000);
+
+    expect(screen.queryByTestId('server-starting')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('ECONNREFUSED');
+    expect(screen.getByRole('button', { name: 'Start server' })).not.toBeDisabled();
+  });
+
+  test('recovery follows a backend retry beyond 20 seconds and clears the connection banner', async () => {
+    let polls = 0;
+    api.getWorkloads.mockRejectedValueOnce(conn()).mockResolvedValue([w('recovered')]);
+    api.getServerInfo.mockResolvedValueOnce(healthy).mockImplementation(async () => {
+      polls++;
+      if (polls <= 20) return { mode: 'none', starting: true };
+      return { mode: 'spawned' };
+    });
+    render(Workloads);
+    await tick(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('ECONNREFUSED');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await tick(21_000);
+
+    expect(screen.getByRole('link', { name: 'recovered' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Stop recovered' })).toBeInTheDocument();
+  });
+
+  test('releases a stuck starting state after the recovery status deadline', async () => {
+    api.getServerInfo.mockResolvedValueOnce({ mode: 'none' }).mockResolvedValue({ mode: 'none', starting: true });
+    await mountWith([]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Start server' }));
+    await tick(61_000);
+
+    expect(screen.queryByTestId('server-starting')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start server' })).not.toBeDisabled();
+  });
+
   test('no binary: empty state links to Settings for the thv download', async () => {
     api.getServerInfo.mockResolvedValue({ mode: 'none', noBinary: true, lastError: 'thv binary not found' });
     await mountWith([]);

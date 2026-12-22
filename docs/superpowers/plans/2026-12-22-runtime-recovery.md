@@ -13,6 +13,7 @@
 ## Global Constraints
 
 - Retry budget default: ~20 seconds total (spec: "Decided details → Retry budget").
+- Frontend startup observation is bounded at 60 seconds and tolerates two consecutive status-RPC failures; both Workloads and Settings must clear stale `starting` state when recovery stops (spec: "Decided details → Frontend observation").
 - Retryable detection is by matching the literal ToolHive stderr text `no container runtime available` (case-insensitive), never by exit code alone (spec: "Decided details → Retryable detection").
 - New `ServerInfo.reason` value: `'runtime-unavailable'`, set only once the retry budget is exhausted and the stderr still matches (spec: "Decided details → New ServerInfo.reason value").
 - `ensureServer()` must keep its current external shape (same return type, same in-flight dedupe, same notification plumbing in `extension.ts`); only how long an attempt can take internally changes (spec: "Constraints").
@@ -40,7 +41,7 @@
 **Interfaces:**
 - Produces: `ServerInfo.reason` widened to include `'runtime-unavailable'`, consumed by Task 2 (backend) and Tasks 3-4 (frontend).
 
-- [ ] **Step 1: Widen the type**
+- [x] **Step 1: Widen the type**
 
 In `packages/shared/src/types.ts`, change:
 
@@ -50,12 +51,12 @@ reason?: 'no-binary' | 'spawn-failed' | 'spawn-timeout' | 'lock-race' | 'unhealt
 
 to add `'runtime-unavailable'` to the union.
 
-- [ ] **Step 2: Typecheck**
+- [x] **Step 2: Typecheck**
 
 Run: `npx tsc --noEmit -p packages/shared/tsconfig.json`
 Expected: exit 0 (no consumers break — the field is optional and the union only grew).
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add packages/shared/src/types.ts
@@ -74,7 +75,7 @@ git commit -m "add runtime-unavailable ServerInfo reason"
 - Consumes: `ServerInfo.reason` from Task 1.
 - Produces: `ServerManagerOptions.runtimeRetryBudgetMs?: number` (default `20_000`) and `ServerManagerOptions.runtimeRetryDelayMs?: number` (default `500`) — new constructor-injectable test seams, same pattern as `pollIntervalMs`/`healthTimeoutMs`. No change to `ensureServer()`'s public signature or return type.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Add to `packages/backend/src/server-manager.spec.ts` (alongside the existing `spawn failure sets lastError` test):
 
@@ -142,12 +143,12 @@ test('does not retry a spawn failure unrelated to the container runtime', async 
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run --config packages/backend/vitest.config.js packages/backend/src/server-manager.spec.ts -t "runtime"`
 Expected: FAIL (`runtime-unavailable` is never produced yet; retry never happens; `runtimeRetryBudgetMs`/`runtimeRetryDelayMs` are unused/untyped options).
 
-- [ ] **Step 3: Implement the retry loop in `packages/backend/src/server-manager.ts`**
+- [x] **Step 3: Implement the retry loop in `packages/backend/src/server-manager.ts`**
 
 - Add a module-level constant: `const RUNTIME_UNAVAILABLE_PATTERN = /no container runtime available/i;` and `const RUNTIME_RETRY_MAX_DELAY_MS = 4_000;` near `STALE_ERRNOS`.
 - Add to `ServerManagerOptions`: `runtimeRetryBudgetMs?: number;` and `runtimeRetryDelayMs?: number;`.
@@ -156,17 +157,17 @@ Expected: FAIL (`runtime-unavailable` is never produced yet; retry never happens
 - Add a new private method `spawnWithRuntimeRetry(binary: string): Promise<ServerInfo>` that loops: call `attemptSpawnOnce(binary)`; if the result's `mode !== 'none'`, return it; if the result is not a retryable failure (`info.reason !== 'spawn-failed'` or `!RUNTIME_UNAVAILABLE_PATTERN.test(info.lastError ?? '')`), return it unchanged; otherwise, if the elapsed time since the loop started has reached `this.runtimeRetryBudgetMs`, return `{ ...info, reason: 'runtime-unavailable' }`; otherwise sleep for a capped exponential backoff (`Math.min(this.runtimeRetryDelayMs * 2 ** attemptIndex, RUNTIME_RETRY_MAX_DELAY_MS)`) and loop again, incrementing the attempt counter.
 - In `doEnsure`, replace the extracted block with a call to `return this.spawnWithRuntimeRetry(binary);`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx vitest run --config packages/backend/vitest.config.js packages/backend/src/server-manager.spec.ts`
 Expected: PASS, including every pre-existing test in the file unmodified (in particular `spawn failure sets lastError`, `socket of a live server answering 503 is not unlinked`, and `spawn failure retries discovery once`, which must all still pass with zero added delay since none of their stderr matches the runtime-unavailable pattern).
 
-- [ ] **Step 5: Typecheck and lint**
+- [x] **Step 5: Typecheck and lint**
 
 Run: `npx tsc --noEmit -p packages/backend/tsconfig.json && npx eslint packages/backend/src/server-manager.ts packages/backend/src/server-manager.spec.ts`
 Expected: exit 0.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/backend/src/server-manager.ts packages/backend/src/server-manager.spec.ts
@@ -184,7 +185,7 @@ git commit -m "retry thv serve on a transient runtime-unavailable failure"
 **Interfaces:**
 - Consumes: `serverInfo.reason === 'runtime-unavailable'` (Task 1/2's shared type).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Add to `packages/frontend/src/routes/Workloads.spec.ts`:
 
@@ -209,21 +210,21 @@ test('a different failure reason does not show the runtime checklist', async () 
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest -c packages/frontend/vite.config.js run packages/frontend/src/routes/Workloads.spec.ts -t "runtime-unavailable"`
 Expected: FAIL (heading text not found).
 
-- [ ] **Step 3: Implement the checklist in the `no-server` block**
+- [x] **Step 3: Implement the checklist in the `no-server` block**
 
 In `packages/frontend/src/routes/Workloads.svelte`, inside the `{:else if noServer}` block (the `data-testid="no-server"` card), before the existing `{#if serverInfo?.lastError}` line, add a branch for `serverInfo?.reason === 'runtime-unavailable'` that replaces the generic "ToolHive server is not running" heading with "ToolHive can't reach a container runtime" and renders the three checklist steps from Global Constraints as a list; keep the existing `recover`/"Start server" button and `recoverError` block unchanged below it. Render the existing `serverInfo.lastError` line in both branches (de-emphasized styling, matching the current `text-sm text-[var(--thv-muted)]` class) so the raw detail stays visible.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest -c packages/frontend/vite.config.js run packages/frontend/src/routes/Workloads.spec.ts`
 Expected: PASS, including all pre-existing tests in the file (in particular `no binary: empty state links to Settings for the thv download` and `recover stops waiting as soon as the attempt fails`, which exercise the same block with other/no `reason` values and must be unaffected).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/frontend/src/routes/Workloads.svelte packages/frontend/src/routes/Workloads.spec.ts
@@ -241,7 +242,7 @@ git commit -m "show actionable runtime-unavailable guidance on MCP Servers"
 **Interfaces:**
 - Consumes: `info.reason === 'runtime-unavailable'` (Task 1/2's shared type).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Add to `packages/frontend/src/routes/Settings.spec.ts`:
 
@@ -266,21 +267,21 @@ test('a different failure reason keeps the single-line rendering, no checklist',
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest -c packages/frontend/vite.config.js run packages/frontend/src/routes/Settings.spec.ts -t "runtime-unavailable"`
 Expected: FAIL (heading text not found).
 
-- [ ] **Step 3: Implement the checklist**
+- [x] **Step 3: Implement the checklist**
 
 In `packages/frontend/src/routes/Settings.svelte`, inside `{:else if info.mode === 'none'}`, replace the existing `{#if info.lastError && !starting}` block's single line with: when `info.reason === 'runtime-unavailable'`, render the "ToolHive can't reach a container runtime" heading and the three checklist steps (same copy as Task 3) above the existing `Server failed to start ({info.reason}): {info.lastError}` line, which stays as the de-emphasized raw detail; when `info.reason` is anything else, keep today's single-line rendering unchanged.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest -c packages/frontend/vite.config.js run packages/frontend/src/routes/Settings.spec.ts`
 Expected: PASS, including the pre-existing `start stops polling on a fast failure and renders lastError with reason` test (which uses `reason: 'spawn-failed'` and must keep rendering the single-line form).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/frontend/src/routes/Settings.svelte packages/frontend/src/routes/Settings.spec.ts
@@ -297,24 +298,24 @@ git commit -m "show actionable runtime-unavailable guidance in Settings"
 **Interfaces:**
 - None (standalone script; no change to `e2e/cdp.mjs`'s exported `findWebview`/`openPanel`/`Session` interface).
 
-- [ ] **Step 1: Fix the stale heading assertion**
+- [x] **Step 1: Fix the stale heading assertion**
 
 Change the `webview rendered` check's regex from `/Workloads/` to `/MCP Servers/` (the route's `<h1>` was renamed; verify against `packages/frontend/src/routes/Workloads.svelte`'s current heading text).
 
-- [ ] **Step 2: Fix the false-positive "backend reachable" check**
+- [x] **Step 2: Fix the false-positive "backend reachable" check**
 
 Replace the substring-regex check with a DOM-based one that actually reflects the two known down-backend renderings (`data-testid="no-server"` in Workloads.svelte, and `ErrorBanner.svelte`'s `role="alert"` card): evaluate `document.querySelector('[data-testid="no-server"]') === null && document.querySelector('[role="alert"]') === null` in the webview and assert it is `true`.
 
-- [ ] **Step 3: Fix the Run form image-field selector**
+- [x] **Step 3: Fix the Run form image-field selector**
 
 Replace `document.querySelectorAll('input')[1]` (positional, broken by `RunForm.svelte`'s current field ordering) with `document.querySelector('[role="dialog"] input[aria-label="Image"]')`, matching the `aria-label="Image"` attribute already on that field.
 
-- [ ] **Step 4: Run the read-only smoke check against the live loaded extension**
+- [x] **Step 4: Run the read-only smoke check against the live loaded extension**
 
 Run: `node e2e/smoke.mjs` (extension already loaded per `e2e/start-dev.sh`; backend must be up — confirm with `thv version` / `podman ps` first)
 Expected: `All checks passed.` with exit code 0, and the printed workload-row / registry-entry counts match what `thv` actually reports at the time (no mutation: do not pass `--create`).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add e2e/smoke.mjs
@@ -327,10 +328,13 @@ git commit -m "fix stale smoke assertions: heading, backend-down detection, Run 
 
 **Files:** none (verification only)
 
-- [ ] **Step 1: Run the full check suite**
+- [x] **Step 1: Run the full check suite**
 
 Run: `npm run lint:check && npm run format:check && npm run svelte:check && npm run typecheck && npm run test && npm run build`
 Expected: every command exits 0.
+
+- [x] Add regressions proving Workloads and Settings release a stale `starting` state and expose retry after status-RPC failures (`Workloads.spec.ts`, `Settings.spec.ts`). Both were observed failing before the recovery views cleared the stale marker.
+- [x] Bound Workloads and Settings startup observation at 60 seconds; make Settings tolerate two consecutive status-RPC failures and reset the counter after a successful poll.
 
 - [ ] **Step 2: Rebuild and reload the live extension**
 
@@ -341,6 +345,8 @@ Run: `npm run build && bash e2e/start-dev.sh` (relaunches Podman Desktop with th
 Run: `node e2e/smoke.mjs` once Podman Desktop has relaunched.
 Expected: `All checks passed.` — specifically, no manual "Start server" click should be needed even though Podman Desktop was just restarted, because the extension's own auto-retry now absorbs the machine's restart window.
 
-- [ ] **Step 4: Report final state**
+> **Live recovery check deferred:** the candidate recovery UI is not present in the installed OCI `v0.1.0` artifact, and source-loaded testing was not used for the final remote-creation run. Unit regressions and full local checks cover the candidate code; they do not establish live recovery behavior. Do not overwrite `v0.1.0` to close this gap.
+
+- [x] **Step 4: Report final state**
 
 Summarize: lint/format/typecheck/svelte-check/test/build results, the live smoke-check result, and whether the original `no container runtime available` failure reproduced or self-healed on this relaunch.

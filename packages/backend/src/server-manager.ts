@@ -8,7 +8,7 @@ import { ToolHiveApiError, ToolHiveConnectionError, type ServerInfo } from '/@sh
 
 import { discoverServer, type DiscoveredServer } from './server-discovery';
 import { findThvBinary } from './thv-locator';
-import { ToolHiveRestClient } from './toolhive-rest-client';
+import { REQUEST_TIMEOUT_MS, ToolHiveRestClient } from './toolhive-rest-client';
 
 const VERSION_FLOOR = [0, 79, 0];
 
@@ -134,8 +134,14 @@ export class ServerManager {
     return this.spawnWithRuntimeRetry(binary);
   }
 
-  private async attemptSpawnOnce(binary: string): Promise<ServerInfo> {
-    const socketState = await this.probeOwnSocket();
+  private async attemptSpawnOnce(binary: string, deadlineAt: number): Promise<ServerInfo> {
+    const remaining = deadlineAt - Date.now();
+    if (remaining <= 0) return this.failure('spawn-timeout', 'ToolHive startup exceeded the runtime retry budget.');
+
+    const socketState = await this.probeOwnSocket(remaining);
+    if (Date.now() >= deadlineAt) {
+      return this.failure('spawn-timeout', 'ToolHive startup exceeded the runtime retry budget.');
+    }
     if (socketState === 'live') {
       // Something is serving on our path but discovery could not verify it,
       // which is what a runtime outage looks like. Spawning a second server
@@ -149,37 +155,42 @@ export class ServerManager {
       };
     }
     if (socketState === 'stale') await unlink(this.socketPath).catch(() => undefined);
-    return this.spawnServer(binary);
+    return this.spawnServer(binary, deadlineAt);
   }
 
   private async spawnWithRuntimeRetry(binary: string): Promise<ServerInfo> {
-    const startedAt = Date.now();
+    const deadlineAt = Date.now() + this.runtimeRetryBudgetMs;
     let attemptIndex = 0;
+    let lastRuntimeFailure: ServerInfo | undefined;
 
     for (;;) {
-      const info = await this.attemptSpawnOnce(binary);
-      if (
-        info.mode !== 'none' ||
-        info.reason !== 'spawn-failed' ||
-        !RUNTIME_UNAVAILABLE_PATTERN.test(info.lastError ?? '')
-      ) {
+      if (Date.now() >= deadlineAt) {
+        return lastRuntimeFailure
+          ? { ...lastRuntimeFailure, reason: 'runtime-unavailable' }
+          : this.failure('runtime-unavailable', 'ToolHive startup exceeded the runtime retry budget.');
+      }
+
+      const info = await this.attemptSpawnOnce(binary, deadlineAt);
+      if (info.mode !== 'none') return info;
+
+      const isRuntimeFailure = info.reason === 'spawn-failed' && RUNTIME_UNAVAILABLE_PATTERN.test(info.lastError ?? '');
+      if (!isRuntimeFailure) {
+        if (lastRuntimeFailure && Date.now() >= deadlineAt) {
+          return { ...lastRuntimeFailure, reason: 'runtime-unavailable' };
+        }
         return info;
       }
 
-      const elapsed = Date.now() - startedAt;
-      const remaining = this.runtimeRetryBudgetMs - elapsed;
+      lastRuntimeFailure = info;
+      const remaining = deadlineAt - Date.now();
       if (remaining <= 0) return { ...info, reason: 'runtime-unavailable' };
-
       const delay = Math.min(this.runtimeRetryDelayMs * 2 ** attemptIndex, RUNTIME_RETRY_MAX_DELAY_MS, remaining);
       await sleep(delay);
-      if (Date.now() - startedAt >= this.runtimeRetryBudgetMs) {
-        return { ...info, reason: 'runtime-unavailable' };
-      }
       attemptIndex++;
     }
   }
 
-  private async adopt(found: DiscoveredServer): Promise<ServerInfo> {
+  private async adopt(found: DiscoveredServer, deadlineAt?: number): Promise<ServerInfo> {
     this.client = new ToolHiveRestClient(found.socketPath);
     const owned = found.socketPath === this.socketPath;
     if (owned) {
@@ -190,13 +201,17 @@ export class ServerManager {
       mode: owned ? 'spawned' : 'discovered',
       socketPath: found.socketPath,
       pid: found.pid,
-      ...(await this.versionInfo(this.client)),
+      ...(await this.versionInfo(this.client, deadlineAt)),
     };
   }
 
-  private async versionInfo(client: ToolHiveRestClient): Promise<Partial<ServerInfo>> {
+  private async versionInfo(client: ToolHiveRestClient, deadlineAt?: number): Promise<Partial<ServerInfo>> {
     try {
-      const { version } = await client.getVersion();
+      const remaining = deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+      if (remaining !== undefined && remaining <= 0) return {};
+      const { version } = await client.getVersion(
+        remaining === undefined ? undefined : Math.min(REQUEST_TIMEOUT_MS, remaining),
+      );
       return { thvVersion: version, versionBelowFloor: isVersionBelowFloor(version) };
     } catch {
       return {};
@@ -219,10 +234,10 @@ export class ServerManager {
    * ENOENT       - vanished between the existsSync check and the connect.
    * ENOTSOCK     - a plain file squatting the path; not a socket at all.
    */
-  private async probeOwnSocket(): Promise<'free' | 'live' | 'stale'> {
+  private async probeOwnSocket(timeoutMs: number = REQUEST_TIMEOUT_MS): Promise<'free' | 'live' | 'stale'> {
     if (!existsSync(this.socketPath)) return 'free';
     try {
-      await new ToolHiveRestClient(this.socketPath).getHealth();
+      await new ToolHiveRestClient(this.socketPath).getHealth(Math.min(REQUEST_TIMEOUT_MS, timeoutMs));
       return 'live';
     } catch (err) {
       if (err instanceof ToolHiveApiError) return 'live';
@@ -231,7 +246,11 @@ export class ServerManager {
     }
   }
 
-  private async spawnServer(binary: string): Promise<ServerInfo> {
+  private async spawnServer(binary: string, deadlineAt: number): Promise<ServerInfo> {
+    if (Date.now() >= deadlineAt) {
+      return this.failure('spawn-timeout', 'ToolHive startup exceeded the runtime retry budget.');
+    }
+
     let child: ChildProcess;
     let stderrTail = '';
     let exited: { code: number | null; signal: NodeJS.Signals | null } | undefined;
@@ -260,11 +279,14 @@ export class ServerManager {
     });
 
     const client = new ToolHiveRestClient(this.socketPath);
-    const deadline = Date.now() + this.healthTimeoutMs;
+    const deadline = Math.min(Date.now() + this.healthTimeoutMs, deadlineAt);
+    const healthTimeoutForAttempt = Math.max(0, deadline - Date.now());
     for (;;) {
       if (spawnError || exited) break;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
       try {
-        await client.getHealth();
+        await client.getHealth(Math.min(REQUEST_TIMEOUT_MS, remaining));
         this.client = client;
         this.ownedPid = child.pid;
         this.ownedChild = child;
@@ -272,13 +294,13 @@ export class ServerManager {
           mode: 'spawned',
           socketPath: this.socketPath,
           pid: child.pid,
-          ...(await this.versionInfo(client)),
+          ...(await this.versionInfo(client, deadlineAt)),
         };
       } catch {
         // not up yet
       }
       if (Date.now() >= deadline) break;
-      await Promise.race([sleep(this.pollIntervalMs), exitSignal]);
+      await Promise.race([sleep(Math.min(this.pollIntervalMs, deadline - Date.now())), exitSignal]);
     }
 
     let reason: 'spawn-failed' | 'spawn-timeout' | 'lock-race' = 'spawn-failed';
@@ -290,14 +312,14 @@ export class ServerManager {
       lastError = `thv serve exited ${e.code ?? e.signal}: ${stderrTail.trim()}`;
     } else {
       reason = 'spawn-timeout';
-      lastError = `thv serve did not become healthy within ${this.healthTimeoutMs}ms: ${stderrTail.trim()}`;
+      lastError = `thv serve did not become healthy within ${healthTimeoutForAttempt}ms: ${stderrTail.trim()}`;
       child.kill('SIGKILL');
     }
 
     // A concurrently-started ToolHive.app may have won the lock race.
-    const raced = await discoverServer();
-    if (raced) {
-      return this.adopt(raced);
+    const raced = Date.now() < deadlineAt ? await discoverServer({ deadlineAt }) : undefined;
+    if (raced && Date.now() < deadlineAt) {
+      return this.adopt(raced, deadlineAt);
     }
     return this.failure(reason, lastError);
   }

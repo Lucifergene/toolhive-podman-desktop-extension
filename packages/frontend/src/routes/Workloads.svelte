@@ -16,7 +16,8 @@ const POLL_MS = 2000;
 const DELETE_POLL_MS = 2000;
 const DELETE_MAX_MS = 30_000;
 const RECOVER_POLL_MS = 1000;
-const RECOVER_MAX_MS = 20_000;
+const RECOVER_MAX_MS = 60_000;
+const RECOVER_MAX_CONSECUTIVE_RPC_FAILURES = 3;
 const ACTION_ERROR_TTL_MS = 10_000;
 
 interface RowState {
@@ -143,14 +144,21 @@ async function recover() {
   recoverError = undefined;
   try {
     await toolhiveClient.startServer();
-    const deadline = Date.now() + RECOVER_MAX_MS;
     let ok = false;
     let last: ServerInfo | undefined;
+    let consecutiveRpcFailures = 0;
+    const deadline = Date.now() + RECOVER_MAX_MS;
     while (!destroyed && Date.now() < deadline) {
       await sleep(RECOVER_POLL_MS);
       try {
         last = await toolhiveClient.getServerInfo();
-      } catch {
+        consecutiveRpcFailures = 0;
+      } catch (e) {
+        consecutiveRpcFailures++;
+        if (consecutiveRpcFailures >= RECOVER_MAX_CONSECUTIVE_RPC_FAILURES) {
+          recoverError = errMsg(e);
+          break;
+        }
         continue;
       }
       const transitioning = last?.installState === 'downloading' || last?.installState === 'verifying';
@@ -158,15 +166,19 @@ async function recover() {
         ok = true;
         break;
       }
-      // Attempt finished without a server: report now instead of spinning to the deadline.
+      // Attempt finished without a server: report now instead of polling forever.
       if (last?.mode === 'none' && !last.starting && !transitioning) break;
     }
     if (ok) {
       bannerError = undefined;
       await refresh();
     } else {
-      serverInfo = last ?? serverInfo;
-      recoverError = last?.lastError ?? last?.installError ?? 'Server did not start in time.';
+      const latestInfo = last ?? serverInfo;
+      serverInfo = latestInfo?.starting ? { ...latestInfo, starting: undefined } : latestInfo;
+      recoverError ??=
+        last?.lastError ??
+        last?.installError ??
+        (last?.starting ? 'Could not confirm server startup within 60 seconds.' : 'Server did not start in time.');
     }
   } catch (e) {
     recoverError = errMsg(e);

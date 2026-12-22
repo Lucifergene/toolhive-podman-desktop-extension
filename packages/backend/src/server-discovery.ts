@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 
 import { CONTRACTS } from '/@shared/src/types';
 
-import { ToolHiveRestClient } from './toolhive-rest-client';
+import { REQUEST_TIMEOUT_MS, ToolHiveRestClient } from './toolhive-rest-client';
 
 export type DiscoveredServer = { socketPath: string; pid: number; nonce: string };
 
@@ -37,7 +37,7 @@ function isAlive(pid: number): boolean {
   }
 }
 
-async function tryCandidate(file: string): Promise<DiscoveredServer | undefined> {
+async function tryCandidate(file: string, deadlineAt?: number): Promise<DiscoveredServer | undefined> {
   const reject = (reason: string): undefined => {
     console.debug(`[toolhive] discovery: rejected ${file}: ${reason}`);
     return undefined;
@@ -69,7 +69,11 @@ async function tryCandidate(file: string): Promise<DiscoveredServer | undefined>
   const socketPath = url.slice('unix://'.length);
 
   try {
-    const health = await new ToolHiveRestClient(socketPath).getHealth();
+    const remaining = deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+    if (remaining !== undefined && remaining <= 0) return reject('discovery deadline exceeded');
+    const health = await new ToolHiveRestClient(socketPath).getHealth(
+      remaining === undefined ? undefined : Math.min(REQUEST_TIMEOUT_MS, remaining),
+    );
     if (health.nonce !== nonce) {
       return reject('nonce mismatch');
     }
@@ -79,12 +83,17 @@ async function tryCandidate(file: string): Promise<DiscoveredServer | undefined>
   return { socketPath, pid, nonce };
 }
 
-export async function discoverServer(options?: { stateDirs?: string[] }): Promise<DiscoveredServer | undefined> {
+export async function discoverServer(options?: {
+  stateDirs?: string[];
+  deadlineAt?: number;
+}): Promise<DiscoveredServer | undefined> {
   for (const dir of options?.stateDirs ?? defaultStateDirs()) {
-    const found = await tryCandidate(join(dir, 'server.json'));
+    if (options?.deadlineAt !== undefined && Date.now() >= options.deadlineAt) return undefined;
+    const found = await tryCandidate(join(dir, 'server.json'), options?.deadlineAt);
     if (found) {
       return found;
     }
+    if (options?.deadlineAt !== undefined && Date.now() >= options.deadlineAt) return undefined;
   }
   return undefined;
 }

@@ -92,14 +92,14 @@ export class ToolHiveRestClient {
     private readonly timeoutMs: number = REQUEST_TIMEOUT_MS,
   ) {}
 
-  async getHealth(): Promise<{ nonce?: string }> {
-    const res = await this.request('GET', '/health');
+  async getHealth(timeoutMs?: number): Promise<{ nonce?: string }> {
+    const res = await this.request('GET', '/health', undefined, timeoutMs);
     const nonce = res.headers['x-toolhive-nonce'];
     return { nonce: Array.isArray(nonce) ? nonce[0] : nonce };
   }
 
-  async getVersion(): Promise<{ version: string }> {
-    return this.json(await this.request('GET', `${BASE}/version`));
+  async getVersion(timeoutMs?: number): Promise<{ version: string }> {
+    return this.json(await this.request('GET', `${BASE}/version`, undefined, timeoutMs));
   }
 
   async listWorkloads(): Promise<Workload[]> {
