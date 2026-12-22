@@ -651,17 +651,17 @@ git push origin main
 
 Work in: `/Users/akundu/Desktop/AIOpenShift/toolhive-podman-desktop-extension`, branch `main`.
 
-- [ ] **Step 1: Bump versions**
+- [x] **Step 1: Bump versions**
 
 In `package.json`, change `"version": "0.0.1"` to `"version": "0.1.0"`.
 In `packages/backend/package.json`, change `"version": "0.0.1"` to `"version": "0.1.0"`.
 
-- [ ] **Step 2: Sync the lockfile and re-verify**
+- [x] **Step 2: Sync the lockfile and re-verify**
 
 Run: `npm install && npm run lint:check && npm run typecheck && npm run svelte:check && npm test && npm run build`
 Expected: all green; `git diff package-lock.json` shows only version-field changes for the `toolhive` root package entries.
 
-- [ ] **Step 3: Commit and push**
+- [x] **Step 3: Commit and push**
 
 ```bash
 git add package.json packages/backend/package.json package-lock.json
@@ -672,38 +672,35 @@ git push origin main
 Run: `gh run watch $(gh run list --workflow=ci.yml --limit=1 --json databaseId --jq '.[0].databaseId')`
 Expected: `success`.
 
-- [ ] **Step 4: Tag and push the tag**
+- [x] **Step 4: Tag and push the tag**
 
 ```bash
 git tag -a v0.1.0 -m "ToolHive extension v0.1.0"
 git push origin v0.1.0
 ```
 
-- [ ] **Step 5: Watch the release workflow**
+- [x] **Step 5: Watch the release workflow**
 
 Run: `gh run watch $(gh run list --workflow=release.yml --limit=1 --json databaseId --jq '.[0].databaseId')`
 Expected: `success`, including the version-match checks and the GitHub Release creation.
 
 If it fails: diagnose and fix forward on `main` first. Only delete the tag/release to retry (`git tag -d v0.1.0 && git push origin :refs/tags/v0.1.0` and `gh release delete v0.1.0`) after explicit user confirmation — this is a destructive action against published history, not a plain code change.
 
-- [ ] **Step 6: One-time manual step — set GHCR package visibility to public**
+- [x] **Step 6: Verify GHCR package visibility is public**
 
-The current `gh` auth token lacks the `packages` scope needed to do this via API (`gh auth status` shows `admin:public_key, gist, read:org, repo` only), so this is a manual browser step:
+The package was already public; no visibility change was needed. Anonymous registry inspection in Step 7 confirms this. If a future release is private, use the package settings page:
 
-1. Go to `https://github.com/users/Lucifergene/packages/container/package/toolhive-podman-desktop-extension`.
-2. Package settings → **Danger Zone** → **Change visibility** → **Public** → type the package name to confirm.
+`https://github.com/users/Lucifergene/packages/container/package/toolhive-podman-desktop-extension` → package settings → **Danger Zone** → **Change visibility** → **Public**.
 
-(Alternative, if you'd rather I do it: run `gh auth refresh -s write:packages`, then I can call `gh api --method PATCH /user/packages/container/toolhive-podman-desktop-extension/visibility -f visibility=public` for you.)
+- [x] **Step 7: Verify anonymous pull**
 
-- [ ] **Step 7: Verify anonymous pull**
+Verified without changing local Podman credentials: `skopeo inspect --raw --authfile <empty-auth-file> docker://ghcr.io/lucifergene/toolhive-podman-desktop-extension:v0.1.0` succeeded anonymously and the OCI index contains both `linux/amd64` and `linux/arm64`. The release workflow also pulled the image and confirmed the packaged version.
 
-Run: `podman logout ghcr.io 2>/dev/null; podman pull ghcr.io/lucifergene/toolhive-podman-desktop-extension:v0.1.0`
-Expected: pulls successfully with no login.
+- [ ] **Step 8: Optional live Podman Desktop install check (not run)**
 
-- [ ] **Step 8: Verify the extension actually installs in Podman Desktop**
+Not run: installing into the live Podman Desktop instance is explicitly excluded by the design's non-goal of changing the live-loaded extension. The CI release smoke check, anonymous OCI-index inspection, and provenance verification are complete. A live desktop install remains a separate manual check in a disposable/test environment.
 
-Run: `podman desktop extension install ghcr.io/lucifergene/toolhive-podman-desktop-extension:v0.1.0`
-Expected: installs; open Podman Desktop and confirm the ToolHive panel loads (manual visual check, same as the existing dev-folder verification already done for this extension).
+Release verification evidence: CI run `51004153240` passed on `main`; release run `51004163934` passed all steps; `gh attestation verify` succeeded for the release workflow; anonymous GHCR access returned both target architectures; GitHub Release `v0.1.0` exists at https://github.com/Lucifergene/toolhive-podman-desktop-extension/releases/tag/v0.1.0.
 
 ---
 
