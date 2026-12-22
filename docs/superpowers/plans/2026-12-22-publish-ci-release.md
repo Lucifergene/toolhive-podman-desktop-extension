@@ -459,6 +459,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
+  IMAGE_OWNER: lucifergene
   IMAGE_NAME: toolhive-podman-desktop-extension
 
 permissions:
@@ -474,8 +475,10 @@ jobs:
     steps:
       - name: Resolve and validate tag
         id: tag
+        env:
+          REQUESTED_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          TAG="$REQUESTED_TAG"
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::'$TAG' is not a valid vX.Y.Z tag"
             exit 1
@@ -518,14 +521,14 @@ jobs:
         with:
           image: ${{ steps.build.outputs.image }}
           tags: ${{ steps.build.outputs.tags }}
-          registry: ${{ env.REGISTRY }}/${{ github.repository_owner }}
+          registry: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Generate build provenance attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
@@ -557,7 +560,7 @@ jobs:
 - [ ] **Step 2: Commit and push**
 
 ```bash
-git add .github/workflows/release.yml
+git add .github/workflows/release.yml docs/superpowers/plans/2026-12-22-publish-ci-release.md
 git commit -m "ci: add tag-triggered multi-arch GHCR release workflow"
 git push origin main
 ```
@@ -698,5 +701,5 @@ Expected: installs; open Podman Desktop and confirm the ToolHive panel loads (ma
 ## Self-Review Notes
 
 - **Spec coverage**: every Goal in the design doc maps to a task — lint baseline (Task 2), merge + push (Tasks 3-4), CI workflow (Task 5), release workflow + smoke check (Task 6), README + manual visibility step (Tasks 7-8), initial tagged release (Task 8). Both Non-goals (catalog submission, self-hosted catalog, automated version bumping, Dependabot/branch protection/etc.) are correctly left undone.
-- **Type consistency**: `IMAGE_NAME`/`REGISTRY` env vars in `release.yml` are used consistently across the build, push, attest, and smoke-check steps; `steps.tag.outputs.tag` is the single source of truth for the tag string throughout the release job, never re-derived from `github.ref_name` directly after Step 1.
+- **Type consistency**: `IMAGE_NAME`/`IMAGE_OWNER`/`REGISTRY` env vars in `release.yml` are used consistently across build, push, and attest; `REQUESTED_TAG` enters through the environment (not shell interpolation) and `steps.tag.outputs.tag` is the validated source of truth after Step 1.
 - **Proportion**: the plan is longer than the spec because it pins exact action SHAs and spells out all 26 individual lint fixes by file/line — both are information the implementer cannot derive from the spec alone and would otherwise have to re-research (SHA resolution) or re-diagnose (26 separate ESLint findings) themselves.

@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)publish, e.g. v0.1.0'
+        required: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_OWNER: lucifergene
+  IMAGE_NAME: toolhive-podman-desktop-extension
+
+permissions:
+  contents: write
+  packages: write
+  attestations: write
+  id-token: write
+
+jobs:
+  release:
+    name: Build, push, attest, release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Resolve and validate tag
+        id: tag
+        env:
+          REQUESTED_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          TAG="$REQUESTED_TAG"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a valid vX.Y.Z tag"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+
+      - name: Verify tag matches packages/backend/package.json version
+        run: |
+          EXPECTED="${{ steps.tag.outputs.tag }}"
+          EXPECTED="${EXPECTED#v}"
+          ACTUAL="$(node -p "require('./packages/backend/package.json').version")"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::Tag ${{ steps.tag.outputs.tag }} does not match packages/backend/package.json version $ACTUAL"
+            exit 1
+          fi
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Build multi-arch image
+        id: build
+        uses: redhat-actions/buildah-build@fe349219661724c38ee6c7c550cf888f5516b32e # v3
+        with:
+          image: ${{ env.IMAGE_NAME }}
+          tags: ${{ steps.tag.outputs.tag }} latest
+          platforms: linux/amd64,linux/arm64
+          containerfiles: |
+            ./Containerfile
+
+      - name: Push to GHCR
+        id: push
+        uses: redhat-actions/push-to-registry@8574edeb4472e7345a0730cd12948183718000d3 # v3
+        with:
+          image: ${{ steps.build.outputs.image }}
+          tags: ${{ steps.build.outputs.tags }}
+          registry: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate build provenance attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Smoke check published image version
+        run: |
+          IMAGE="${{ steps.push.outputs.registry-path }}"
+          podman pull "$IMAGE"
+          CID="$(podman create "$IMAGE")"
+          podman cp "$CID:/extension/package.json" ./published-package.json
+          podman rm "$CID" >/dev/null
+          PUBLISHED="$(node -p "require('./published-package.json').version")"
+          EXPECTED="${{ steps.tag.outputs.tag }}"
+          EXPECTED="${EXPECTED#v}"
+          if [ "$PUBLISHED" != "$EXPECTED" ]; then
+            echo "::error::Published image version $PUBLISHED does not match tag ${{ steps.tag.outputs.tag }}"
+            exit 1
+          fi
+
+      - name: Create GitHub Release if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes
+          fi
