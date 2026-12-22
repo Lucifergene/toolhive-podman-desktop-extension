@@ -98,12 +98,14 @@ test('error envelope round-trips through the real MessageProxy', async () => {
   const rpcBrowser = new RpcBrowser(window, api);
 
   rpcExtension.register('conn', () =>
+    // eslint-disable-next-line sonarjs/publicly-writable-directories -- literal fixture value for round-tripping an error message, never written to disk.
     Promise.reject(new ToolHiveConnectionError('/tmp/s.sock', 'GET', '/x', 'ECONNREFUSED').toJSON()),
   );
 
   await expect(rpcBrowser.invoke('conn')).rejects.toMatchObject({
     name: 'ToolHiveConnectionError',
     message: expect.stringContaining('ECONNREFUSED'),
+    // eslint-disable-next-line sonarjs/publicly-writable-directories -- literal fixture value asserted on, never written to disk.
     socketPath: '/tmp/s.sock',
   });
 });

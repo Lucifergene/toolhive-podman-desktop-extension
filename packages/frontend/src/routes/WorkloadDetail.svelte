@@ -98,7 +98,7 @@ async function copyUrl() {
   }
   urlInput?.focus();
   urlInput?.select();
-  let ok = false;
+  let ok: boolean;
   try {
     ok = document.execCommand('copy');
   } catch {

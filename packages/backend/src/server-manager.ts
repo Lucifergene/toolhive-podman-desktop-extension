@@ -279,6 +279,7 @@ export class ServerManager {
 
     const gone = child
       ? new Promise<void>(resolve =>
+          // eslint-disable-next-line no-null/no-null -- Node's ChildProcess#exitCode is typed number | null; this is Node's own API contract.
           child.exitCode !== null || child.signalCode ? resolve() : child.once('exit', () => resolve()),
         )
       : (async () => {

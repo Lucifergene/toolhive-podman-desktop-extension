@@ -21,6 +21,7 @@ vi.mock('../api/client', () => ({
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset());
   api.getWorkloads.mockResolvedValue([
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- mocked test fixture URL, never dispatched over the network.
     { name: 'slack', package: 'img/slack', status: 'running', url: 'http://x/slack' },
   ]);
   api.getWorkloadStatus.mockResolvedValue({ status: 'running' });
@@ -64,6 +65,7 @@ describe('WorkloadDetail', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await mount();
     await fireEvent.click(await screen.findByRole('button', { name: 'Copy URL' }));
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- asserting against the mocked fixture URL above, not a real request.
     expect(writeText).toHaveBeenCalledWith('http://x/slack');
     expect(await screen.findByText('Copied')).toBeInTheDocument();
   });

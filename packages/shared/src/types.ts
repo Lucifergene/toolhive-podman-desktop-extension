@@ -138,6 +138,7 @@ export interface LogsPayload {
 }
 
 export function isWorkload(v: unknown): v is Workload {
+  // eslint-disable-next-line no-null/no-null -- typeof null === 'object' is a JS quirk; this is the only way to exclude it here.
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
   return typeof o.name === 'string' && typeof o.package === 'string' && typeof o.status === 'string';

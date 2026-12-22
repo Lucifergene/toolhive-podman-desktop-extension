@@ -187,6 +187,7 @@ describe('ToolHiveApiImpl', () => {
   });
 
   test('rejects with ToolHiveNoServerError envelope when no server', async () => {
+    // eslint-disable-next-line no-null/no-null -- setup()'s null sentinel means "no client/manager available", distinct from its {} default.
     const { api } = setup(null);
     await expect(api.getWorkloads()).rejects.toMatchObject({ name: 'ToolHiveNoServerError' });
   });
@@ -529,6 +530,7 @@ describe('ToolHiveApiImpl', () => {
   });
 
   test('createWorkload with no server rejects with ToolHiveNoServerError envelope', async () => {
+    // eslint-disable-next-line no-null/no-null -- setup()'s null sentinel means "no client/manager available", distinct from its {} default.
     const { api } = setup(null);
     await expect(api.createWorkload({ name: 'a', image: 'b' })).rejects.toMatchObject({
       name: 'ToolHiveNoServerError',

@@ -115,8 +115,19 @@ export default defineConfig([
       'sonarjs/no-empty-collection': 'off',
       'sonarjs/no-small-switch': 'off',
       'sonarjs/deprecation': 'off',
+      // Conflicts with @typescript-eslint/no-floating-promises' own recommended
+      // fix: prefixing an intentionally-unawaited promise with `void`.
+      'sonarjs/void-use': 'off',
       'redundant-undefined/redundant-undefined': 'error',
       'import/no-extraneous-dependencies': 'error',
+    },
+  },
+  {
+    files: ['**/*.spec.ts'],
+    rules: {
+      // Test doubles/mocks legitimately need loose typing; the frontend
+      // block below already disables this rule for all frontend code.
+      '@typescript-eslint/no-explicit-any': 'off',
     },
   },
   {

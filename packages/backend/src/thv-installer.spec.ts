@@ -11,6 +11,7 @@ function makeTarball(content: string): Buffer {
   const dir = mkdtempSync(join(tmpdir(), 'thv-src-'));
   writeFileSync(join(dir, 'thv'), content);
   const out = join(mkdtempSync(join(tmpdir(), 'thv-tar-')), 'a.tar.gz');
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- test helper invokes the fixed system `tar` binary, not attacker-controlled PATH input.
   execFileSync('tar', ['-czf', out, '-C', dir, 'thv']);
   return readFileSync(out);
 }

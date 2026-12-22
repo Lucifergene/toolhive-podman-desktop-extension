@@ -21,6 +21,7 @@ describe('isWorkload', () => {
   });
   test('rejects {} and non-objects', () => {
     expect(isWorkload({})).toBe(false);
+    // eslint-disable-next-line no-null/no-null -- exercising isWorkload's own null branch requires passing a literal null.
     expect(isWorkload(null)).toBe(false);
     expect(isWorkload('x')).toBe(false);
   });
@@ -89,10 +90,13 @@ describe('error classes', () => {
     expect(e).toBeInstanceOf(Error);
   });
   test('ToolHiveConnectionError', () => {
+    // eslint-disable-next-line sonarjs/publicly-writable-directories -- literal fixture value, never written to disk.
     const e = new ToolHiveConnectionError('/tmp/s.sock', 'GET', '/workloads', 'ECONNREFUSED');
     expect(e.name).toBe('ToolHiveConnectionError');
+    // eslint-disable-next-line sonarjs/publicly-writable-directories -- literal fixture value, never written to disk.
     expect(e.socketPath).toBe('/tmp/s.sock');
     expect(e.message).toBe('GET /workloads on unix:/tmp/s.sock failed: ECONNREFUSED');
+    // eslint-disable-next-line sonarjs/publicly-writable-directories -- literal fixture value, never written to disk.
     expect(e.toJSON()).toMatchObject({ name: 'ToolHiveConnectionError', socketPath: '/tmp/s.sock' });
   });
   test('ToolHiveNoServerError', () => {
