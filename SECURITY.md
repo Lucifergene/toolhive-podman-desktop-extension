@@ -21,9 +21,11 @@ is released.
 
 ## Scope notes
 
-- The extension has **zero runtime (production) npm dependencies**; the
-  packaged extension ships only first-party code. All npm advisories in the
-  dev tree are build/test-tooling only.
+- The packaged extension ships **no separately installed npm dependency
+  tree** — the image has no `node_modules`. It does contain *bundled*
+  third-party frontend code (Svelte, tinro, Font Awesome assets) compiled
+  into `media/`, so advisories should be assessed against shipped usage,
+  not by dependency classification alone.
 - The OCI image is a `scratch` final stage: no shell, no package manager, no
   runtime — only the extension payload (`dist/`, `media/`, manifest, license).
 - ToolHive itself and Podman Desktop are out of scope; report issues with

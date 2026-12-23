@@ -34,6 +34,15 @@ storage, logs, or error text.
 - **Backend-owned asynchronous create:** the RPC kick-off returns within the
   10-second message boundary; progress/failure surfaces via
   `getServerInfo().creates`, like the registry create flow.
+- **Native volume picker as a polled operation:** Podman Desktop's
+  `showOpenDialog()` waits for user interaction, so it must never be awaited
+  inside a normal RPC call (10-second timeout). The backend starts the
+  picker as an owned operation that immediately returns an operation ID and
+  exposes a short-poll status RPC (`pending` / `selected(path)` /
+  `cancelled`); the frontend consumes a selected result once and marks the
+  operation abandoned when its form closes. A late completion must never
+  populate a different form, and operation records expire after a bounded
+  lifetime.
 - **Registry truthfulness:** counts come from the response, provenance only
   from fields the API actually provides; no fabricated image fields, and
   entries without runnable local images are not offered a local Run.
