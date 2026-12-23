@@ -11,7 +11,7 @@ Use this guide for end-to-end feature work across backend/frontend/shared.
 
 ## Typical touchpoints
 
-- Shared API: `packages/shared/src/HelloWorldApi.ts`
+- Shared API: `packages/shared/src/toolhive-api.ts`
 - Backend impl: `packages/backend/src/api-impl.ts`
 - Frontend client: `packages/frontend/src/api/client.ts`
 

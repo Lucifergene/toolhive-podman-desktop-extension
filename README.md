@@ -18,7 +18,7 @@ Install the latest published release from GitHub Container Registry:
 podman desktop extension install ghcr.io/lucifergene/toolhive-podman-desktop-extension:latest
 ```
 
-Or pin to a specific version, e.g. `ghcr.io/lucifergene/toolhive-podman-desktop-extension:v0.1.0`.
+Or pin to a specific version, e.g. `ghcr.io/lucifergene/toolhive-podman-desktop-extension:v0.1.1`.
 
 ### Building from source
 
@@ -73,10 +73,28 @@ Remote-extension creation E2E (creates and deletes one custom-image server and o
 ```sh
 bash e2e/start-remote.sh
 # In Podman Desktop: Extensions → Install custom... → install the published OCI image
-PD_EXPECTED_TOOLHIVE_VERSION=0.1.0 npm run test:e2e:create
+PD_EXPECTED_TOOLHIVE_VERSION=0.1.1 npm run test:e2e:create   # match your installed version
 ```
 
 This requires the remote OCI extension to be installed and Podman Desktop to be
 running with CDP enabled. It refuses source/dev-mode installs and removes only
 the unique workload names created by that test run. See `docs/DEVELOPMENT.md`
 for the full remote-testing flow.
+
+## Architecture
+
+Three packages in one npm-workspaces monorepo: `packages/backend` (extension
+backend and manifest), `packages/frontend` (Svelte 5 webview UI), and
+`packages/shared` (the typed RPC contract both sides speak). The
+architectural decisions and their rationale are recorded in
+[`docs/adr/`](docs/adr/README.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands, code style, and
+pull-request expectations.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for supported versions and how to report a
+vulnerability.
