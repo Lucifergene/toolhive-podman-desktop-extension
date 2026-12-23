@@ -1,3 +1,14 @@
+# Everything not needed to `npm ci && npm run build` and assemble the
+# extension payload is excluded so the build context carries no local
+# evidence, git history, or tooling.
+**
+!package.json
+!package-lock.json
+!.npmrc
+!LICENSE
+!README.md
+!packages
+!packages/**
 **/node_modules
 **/dist
 **/coverage
