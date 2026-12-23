@@ -1,12 +1,10 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { fixupConfigRules, fixupPluginRules } from '@eslint/compat';
-import { FlatCompat } from '@eslint/eslintrc';
-import js from '@eslint/js';
+import { fixupPluginRules } from '@eslint/compat';
 import podmanDesktop from '@podman-desktop/eslint-config';
+import js from '@eslint/js';
 import tsParser from '@typescript-eslint/parser';
-import importPlugin from 'eslint-plugin-import';
 import noNull from 'eslint-plugin-no-null';
 import redundantUndefined from 'eslint-plugin-redundant-undefined';
 import sonarjs from 'eslint-plugin-sonarjs';
@@ -17,11 +15,6 @@ import typescriptLint from 'typescript-eslint';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-  recommendedConfig: js.configs.recommended,
-  allConfig: js.configs.all,
-});
 
 export default defineConfig([
   ...podmanDesktop,
@@ -43,15 +36,13 @@ export default defineConfig([
   js.configs.recommended,
   ...typescriptLint.configs.recommended,
   sonarjs.configs.recommended,
-  ...fixupConfigRules(compat.extends('plugin:import/recommended', 'plugin:import/typescript')),
   {
     plugins: {
-      import: fixupPluginRules(importPlugin),
       'no-null': fixupPluginRules(noNull),
       'redundant-undefined': fixupPluginRules(redundantUndefined),
     },
     settings: {
-      'import/resolver': {
+      'import-x/resolver': {
         typescript: true,
         node: true,
         'eslint-import-resolver-custom-alias': {
@@ -104,11 +95,11 @@ export default defineConfig([
        * Just for beauty
        */
       quotes: ['error', 'single', { allowTemplateLiterals: true }],
-      'import/no-duplicates': 'error',
-      'import/no-unresolved': 'off',
-      'import/default': 'off',
-      'import/no-named-as-default-member': 'off',
-      'import/no-named-as-default': 'off',
+      'import-x/no-duplicates': 'error',
+      'import-x/no-unresolved': 'off',
+      'import-x/default': 'off',
+      'import-x/no-named-as-default-member': 'off',
+      'import-x/no-named-as-default': 'off',
       'sonarjs/cognitive-complexity': 'off',
       'sonarjs/no-duplicate-string': 'off',
       'sonarjs/no-empty-collection': 'off',
@@ -118,7 +109,7 @@ export default defineConfig([
       // fix: prefixing an intentionally-unawaited promise with `void`.
       'sonarjs/void-use': 'off',
       'redundant-undefined/redundant-undefined': 'error',
-      'import/no-extraneous-dependencies': 'error',
+      'import-x/no-extraneous-dependencies': 'error',
     },
   },
   {

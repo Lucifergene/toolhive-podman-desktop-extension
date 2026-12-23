@@ -21,3 +21,12 @@
 - **Effort estimate:** human M / agent S
 - **Priority:** P2
 - **Depends on / blocked by:** WorkloadDetail screen (shipped in v1).
+
+## Svelte legacy-pattern migration
+
+- **What:** Move the frontend off svelte's deprecated legacy patterns: `let:` directives, `<slot>` rendering, `export let` props, and `use:` actions. Svelte 5.62+ emits deprecation warnings for all four; svelte-check currently reports 9 warnings in 7 files.
+- **Why:** They still work (svelte-check exits 0), but they are the migration path blockers for svelte 6 and dilute the warning signal.
+- **How:** Replace `use:focusHeading` with `{@attach ...}` attachments; replace `Route.svelte`'s `let:params`/`<slot>` wiring with snippet parameters and `{@render}`; convert `export let` props to `$props()`. The routing wrapper (`tinro`) uses the slot pattern internally, so evaluate whether tinro stays viable or the tiny `Route.svelte` wrapper absorbs it.
+- **Effort estimate:** human M / agent M
+- **Priority:** P2 (before any svelte 6 upgrade)
+- **Depends on / blocked by:** nothing; safe any time after v1.1 planning.

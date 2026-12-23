@@ -1,7 +1,6 @@
 <script lang="ts">
 // app.css includes tailwind css dependencies that we use
 import './app.css';
-import '@fortawesome/fontawesome-free/css/all.min.css';
 import { router } from 'tinro';
 import Route from './lib/Route.svelte';
 import Nav from './lib/Nav.svelte';

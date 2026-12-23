@@ -11,6 +11,19 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # jsdom 30+ does not hoist to the workspace root, so vitest
+      # (declared at the root) cannot import it. Revisit when vitest
+      # gains support: https://github.com/vitest-dev/vitest
+      - dependency-name: jsdom
+        update-types:
+          - version-update:semver-major
+      # prettier-plugin-svelte 4 drops svelteStrictMode and other v3
+      # options this repo's .prettierrc relies on; taking it would
+      # reformat every .svelte file for no functional gain.
+      - dependency-name: prettier-plugin-svelte
+        update-types:
+          - version-update:semver-major
   - package-ecosystem: github-actions
     directory: /
     schedule:

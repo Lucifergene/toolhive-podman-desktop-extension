@@ -39,10 +39,7 @@ export interface WorkloadVolume {
 }
 
 export type VolumePathSelectionResult =
-  | { state: 'pending' }
-  | { state: 'selected'; path: string }
-  | { state: 'cancelled' }
-  | { state: 'expired' };
+  { state: 'pending' } | { state: 'selected'; path: string } | { state: 'cancelled' } | { state: 'expired' };
 
 export interface WorkloadNetworkAccess {
   mode: 'proxy' | 'none' | 'host';

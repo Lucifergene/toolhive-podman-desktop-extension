@@ -41,8 +41,6 @@ function trackRoute() {
   };
 }
 
-vi.mock('@fortawesome/fontawesome-free/css/all.min.css', () => ({}));
-
 beforeEach(() => {
   state.url = '/';
   for (const call of Object.values(api)) call.mockReset();
