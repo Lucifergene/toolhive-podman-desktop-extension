@@ -45,7 +45,7 @@
     "eslint-plugin-unicorn": "^80.0.0",
     "globals": "^17.15.0",
     "prettier": "^3.10.3",
-    "prettier-plugin-svelte": "^3.4.0",
+    "prettier-plugin-svelte": "^3.5.2",
     "svelte": "^5.62.0",
     "svelte-check": "^3.8.5",
     "svelte-eslint-parser": "^1.13.0",
