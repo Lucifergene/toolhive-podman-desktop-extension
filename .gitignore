@@ -7,3 +7,10 @@ dist
 output
 .agentready
 .vitest/
+
+# Local agent/tool evidence — machine-specific, never committed
+.gstack/
+.superpowers/
+.webwright/
+.playwright-mcp/
+.local-preserved-before-merge/
