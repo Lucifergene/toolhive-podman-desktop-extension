@@ -1,8 +1,9 @@
 {
   "name": "toolhive-frontend",
-  "displayName": "frontend UI",
+  "displayName": "ToolHive extension frontend",
   "description": "Frontend UI for the ToolHive extension",
-  "version": "1.4.0-next",
+  "version": "0.1.1",
+  "private": true,
   "type": "module",
   "scripts": {
     "preview": "vite preview",

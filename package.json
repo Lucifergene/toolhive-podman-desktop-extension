@@ -1,9 +1,8 @@
 {
-  "name": "toolhive",
+  "name": "toolhive-monorepo",
   "displayName": "ToolHive",
   "description": "Manage ToolHive MCP servers",
   "version": "0.1.1",
-  "icon": "icon.png",
   "publisher": "akundu",
   "private": true,
   "engines": {
