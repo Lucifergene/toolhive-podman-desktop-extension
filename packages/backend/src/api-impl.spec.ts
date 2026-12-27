@@ -553,6 +553,115 @@ describe('ToolHiveApiImpl', () => {
     expect(client.restartWorkload).toHaveBeenCalledWith('x');
   });
 
+  test('bulkStartWorkloads accepts every item in an all-success batch', async () => {
+    const { api, client } = setup();
+    expect(await api.bulkStartWorkloads(['a', 'b', 'c'])).toStrictEqual([
+      { name: 'a', accepted: true },
+      { name: 'b', accepted: true },
+      { name: 'c', accepted: true },
+    ]);
+    expect(client.restartWorkload).toHaveBeenCalledTimes(3);
+    expect(client.restartWorkload).toHaveBeenCalledWith('b');
+  });
+
+  test('bulkStartWorkloads reports per-item 404 and 400 failures without aborting the batch', async () => {
+    const restartWorkload = vi.fn((name: string) => {
+      if (name === 'ghost') {
+        return Promise.reject(
+          new ToolHiveApiError(404, 'workload not found', 'POST', '/api/v1beta/workloads/ghost/restart'),
+        );
+      }
+      if (name === 'bad!name') {
+        return Promise.reject(
+          new ToolHiveApiError(
+            400,
+            'invalid workload name: workload name can only contain alphanumeric characters, dots, hyphens, and underscores',
+            'POST',
+            '/api/v1beta/workloads/bad%21name/restart',
+          ),
+        );
+      }
+      return Promise.resolve(undefined);
+    });
+    const { api, client } = setup({ restartWorkload });
+    expect(await api.bulkStartWorkloads(['a', 'ghost', 'bad!name', 'd'])).toStrictEqual([
+      { name: 'a', accepted: true },
+      {
+        name: 'ghost',
+        accepted: false,
+        error: { status: 404, message: expect.stringContaining('workload not found') },
+      },
+      {
+        name: 'bad!name',
+        accepted: false,
+        error: { status: 400, message: expect.stringContaining('invalid workload name') },
+      },
+      { name: 'd', accepted: true },
+    ]);
+    expect(client.restartWorkload).toHaveBeenCalledTimes(4);
+  });
+
+  test('bulkStartWorkloads carries per-item transport failures while the rest still resolve', async () => {
+    const restartWorkload = vi.fn((name: string) => {
+      if (name === 'down') {
+        return Promise.reject(
+          new ToolHiveConnectionError(
+            '/Users/test/thv.sock',
+            'POST',
+            '/api/v1beta/workloads/down/restart',
+            'ECONNREFUSED',
+          ),
+        );
+      }
+      if (name === 'hung') {
+        return Promise.reject(
+          new ToolHiveConnectionError(
+            '/Users/test/thv.sock',
+            'POST',
+            '/api/v1beta/workloads/hung/restart',
+            'ETIMEDOUT',
+          ),
+        );
+      }
+      return Promise.resolve(undefined);
+    });
+    const { api, client } = setup({ restartWorkload });
+    const results = await api.bulkStartWorkloads(['a', 'down', 'hung', 'b']);
+    expect(results).toStrictEqual([
+      { name: 'a', accepted: true },
+      { name: 'down', accepted: false, error: { message: expect.stringContaining('ECONNREFUSED') } },
+      { name: 'hung', accepted: false, error: { message: expect.stringContaining('ETIMEDOUT') } },
+      { name: 'b', accepted: true },
+    ]);
+    // Transport failures were never answered by the server: no REST status, only the message.
+    expect(results[1].error).not.toHaveProperty('status');
+    expect(results[2].error).not.toHaveProperty('status');
+    expect(client.restartWorkload).toHaveBeenCalledTimes(4);
+  });
+
+  test('bulkStartWorkloads resolves an empty batch to empty results without issuing restarts', async () => {
+    const { api, client } = setup();
+    expect(await api.bulkStartWorkloads([])).toStrictEqual([]);
+    expect(client.restartWorkload).not.toHaveBeenCalled();
+  });
+
+  test('bulkStartWorkloads preserves input order when items settle at different times', async () => {
+    const restartWorkload = vi.fn(
+      (name: string) => new Promise<void>(resolve => setTimeout(resolve, name === 'slow' ? 10 : 0)),
+    );
+    const { api } = setup({ restartWorkload });
+    expect(await api.bulkStartWorkloads(['slow', 'fast-a', 'fast-b'])).toStrictEqual([
+      { name: 'slow', accepted: true },
+      { name: 'fast-a', accepted: true },
+      { name: 'fast-b', accepted: true },
+    ]);
+  });
+
+  test('bulkStartWorkloads rejects with ToolHiveNoServerError envelope when no server', async () => {
+    const { api } = setup({}, { getClient: () => undefined });
+    await expect(api.bulkStartWorkloads(['a'])).rejects.toMatchObject({ name: 'ToolHiveNoServerError' });
+  });
+
   test('searchRegistry filters client-side', async () => {
     const { api } = setup({
       listRegistry: vi

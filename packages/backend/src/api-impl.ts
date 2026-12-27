@@ -1,6 +1,8 @@
 import type { ToolHiveApi } from '/@shared/src/toolhive-api';
 import {
+  ToolHiveApiError,
   ToolHiveNoServerError,
+  type BulkStartResult,
   type CreateStatus,
   type CreateWorkloadRequest,
   type LogsPayload,
@@ -37,6 +39,16 @@ function toEnvelope(err: unknown): unknown {
 }
 
 const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/**
+ * Per-item bulk-start failure: keeps the REST status when ToolHive answered the per-name call
+ * (ToolHiveApiError — 404 not found, 400 invalid name, any other HTTP status); transport failures
+ * (ToolHiveConnectionError and everything else) carry the message only.
+ */
+function toBulkStartError(err: unknown): NonNullable<BulkStartResult['error']> {
+  if (err instanceof ToolHiveApiError) return { status: err.status, message: err.message };
+  return { message: errMessage(err) };
+}
 
 const VOLUME_PICKER_OPERATION_TTL_MS = 10 * 60 * 1000;
 const MAX_VOLUME_PICKER_OPERATIONS = 100;
@@ -137,6 +149,29 @@ export class ToolHiveApiImpl implements ToolHiveApi {
 
   restartWorkload(name: string): Promise<void> {
     return withClient(this.manager, c => c.restartWorkload(name));
+  }
+
+  /**
+   * Bulk start: fans out ONE per-name restart per entry (start === restart; thv has no separate
+   * start endpoint) and composes independent per-item outcomes — NEVER the upstream bulk endpoint
+   * `POST /workloads/restart`, which answers one aggregate 202 with an empty body (even for
+   * nonexistent names) and so cannot express per-item failures. Kick-off semantics: resolves once
+   * every per-name request has been answered (they run concurrently, each under the REST deadline)
+   * and never waits for workloads to reach running. `accepted` only means the restart was issued —
+   * it does NOT prove the workload is authenticated or healthy; poll getWorkloads/getWorkloadStatus
+   * for the real outcome. One failing name never cancels or blocks the others; an empty batch
+   * resolves to empty results without contacting the server.
+   */
+  bulkStartWorkloads(names: string[]): Promise<BulkStartResult[]> {
+    if (names.length === 0) return Promise.resolve([]);
+    return withClient(this.manager, async client => {
+      const settled = await Promise.allSettled(names.map(name => client.restartWorkload(name)));
+      return settled.map((outcome, i): BulkStartResult => {
+        const name = names[i];
+        if (outcome.status === 'fulfilled') return { name, accepted: true };
+        return { name, accepted: false, error: toBulkStartError(outcome.reason) };
+      });
+    });
   }
 
   deleteWorkload(name: string): Promise<{ stopIssued: boolean }> {
