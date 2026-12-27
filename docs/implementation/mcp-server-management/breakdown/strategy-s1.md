@@ -83,6 +83,12 @@ re-litigated during implementation:
   [`2026-12-27-thv-registry-collections-spike.md`](../../../research/2026-12-27-thv-registry-collections-spike.md));
   the filter is dropped from v1. Re-open only if a future ToolHive release
   populates `Registry.Groups` or adds a collections API.
+- **Remote registry installs** — the RPC create contract
+  (`CreateWorkloadRequest`) is image-only, so remote (URL-backed) registry
+  entries review honestly without sending an install (F3's
+  `installable` switch is the single flip point). Upstream create DOES
+  accept `url` + `oauth_config` for remotes (B3-01 findings §3.2); re-open
+  by extending the create contract and the backend create path.
 
 ## Success criteria
 

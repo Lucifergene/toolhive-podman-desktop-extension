@@ -50,6 +50,10 @@ implementation) and its *Test* column is filled when the test exists.
 | F1-05 | F1 | status ⓘ popover → detail link | `StatusInfo.spec.ts` (7) | **done** — merged in `f44ff73` |
 | F1-06 | F1 | existing states preserved | all 39 pre-existing behavior tests kept green (12 legitimately updated) | **done** — merged in `f44ff73` |
 | F1-07 | F1 | nav attribution + Settings community statement | `Nav.spec.ts` | **done** — merged in `f44ff73` |
+| F3-02 | F3 | cards/search/type filter/toggle (Collections cancelled) | `Registry.spec.ts` (16) + `RegistryFilterBar.spec.ts` | **done** — merged in `9f602e5` |
+| F3-03 | F3 | configure flow (Local installs; Remote reviews) | `RegistryConfigureDialog.spec.ts` (10) | **done** — merged in `9f602e5`; remote install deferred (create contract image-only) |
+| F3-04 | F3 | more details + add custom server | `RegistryDetailsDialog.spec.ts` (3) | **done** — merged in `9f602e5` |
+| hydrate | F3 | ToolHiveRegistryError case (E0 handoff) | `hydrate.spec.ts` (+2) | **done** — merged in `9f602e5` |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
