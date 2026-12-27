@@ -48,9 +48,9 @@ not belong in S1.
   workload except Running/Starting, including Unhealthy and
   Unauthenticated; an accepted request does not prove authentication or
   health.
-- **Registry** — responsive three-column cards, search, Local/Remote/
-  Collections filter, Cards/List toggle, Configure shortcut, More details,
-  refresh, Add custom server.
+- **Registry** — responsive three-column cards, search, Local/Remote
+  type filter (All/Local/Remote), Cards/List toggle, Configure shortcut,
+  More details, refresh, Add custom server.
 - **Server detail & recovery** — Overview with full context and per-class
   recovery guidance (remote Unhealthy may self-recover; local Unhealthy
   generally needs a restart).
@@ -78,6 +78,11 @@ re-litigated during implementation:
   re-open as a future strategy if the API grows one.
 - **Registry badges/logos/version metadata** in the mockup are
   illustrative; unsupported metadata is not invented for v1.
+- **Registry Collections filter** — ToolHive v0.80.0 has no registry
+  collections/group data (spike
+  [`2026-12-27-thv-registry-collections-spike.md`](../../../research/2026-12-27-thv-registry-collections-spike.md));
+  the filter is dropped from v1. Re-open only if a future ToolHive release
+  populates `Registry.Groups` or adds a collections API.
 
 ## Success criteria
 

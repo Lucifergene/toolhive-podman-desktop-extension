@@ -6,15 +6,17 @@
 ## Outcome
 
 Registry matching the locked mockup: responsive three-column cards,
-search, Local/Remote/Collections filter, Cards/List toggle, a Configure
+search, an All/Local/Remote type filter, Cards/List toggle, a Configure
 shortcut, More details, refresh, and Add custom server.
 
 ## Definition of Done
 
 Per [`../definition-of-ready.md`](../definition-of-ready.md) (epic level).
-Additionally: the Collections filter exists only if the F3-01 spike
-confirmed an upstream source for collections; otherwise it is omitted and
-recorded in the strategy's *Deferred* list — never faked.
+Additionally: **F3-01 confirmed ToolHive v0.80.0 has no collections data**
+(spike
+[`2026-12-27-thv-registry-collections-spike.md`](../../../../research/2026-12-27-thv-registry-collections-spike.md)),
+so the Collections filter is dropped from v1 and recorded in the
+strategy's *Deferred* list — never faked with client-side grouping.
 
 ## Scope
 
@@ -43,10 +45,13 @@ recorded in the strategy's *Deferred* list — never faked.
 | ID | Type | Title | Depends on |
 |---|---|---|---|
 | [F3-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/25) | spike | Verify registry collections/groups support in thv v0.80 | — |
-| F3-02 | story | Responsive cards + search + Local/Remote filter + toggle | E0-04 |
+| F3-02 | story | Responsive cards + search + All/Local/Remote type filter + toggle | E0-04 |
 | F3-03 | story | Configure shortcut + required fields → review flow | F3-02 |
 | F3-04 | story | More details + Add custom server | F3-02 |
-| F3-05 | story | Collections filter (if F3-01 confirms; else record deferral) | F3-01, F3-02 |
+
+*F3-05 (Collections filter) was cancelled by the F3-01 spike: ToolHive
+v0.80.0 has no collections data. The deferral is recorded in the
+strategy's *Deferred* list; no build story exists.*
 
 ## References
 

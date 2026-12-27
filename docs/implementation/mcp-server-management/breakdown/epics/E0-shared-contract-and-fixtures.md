@@ -24,8 +24,11 @@ be built against them without a live ToolHive.
 - Status taxonomy: All · Running · Starting/stopping · Stopped ·
   Needs attention, with the attention classes from the strategy.
 - New RPC methods the redesign needs: bulk start with per-item outcomes
-  (shape decided by B2-01), workload edit / groups / remote auth (shape
-  decided by B3-01), registry collections (shape decided by F3-01).
+  (shape decided by B2-01: fan out per-name restarts, compose outcomes in
+  `api-impl`), workload edit / groups / remote auth (shape decided by
+  B3-01). Registry **collections are dropped** — F3-01 proved the data
+  unreachable at v0.80.0; extend the existing `listRegistry` projection
+  with real fields (`tier`, `status`, `tags`, `metadata`) instead.
 - Fixture-backed mock API client under `packages/frontend/src/api/` so the
   frontend runs without the backend.
 - Unit tests in `packages/shared`.
@@ -51,7 +54,7 @@ be built against them without a live ToolHive.
 |---|---|---|---|
 | [E0-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/22) | spike | Verify upstream workload payload shape against live thv v0.80 | — |
 | E0-02 | story | Extend workload & status types in `packages/shared` | E0-01, B2-01, B3-01, F3-01 |
-| E0-03 | story | Add new RPC methods to `ToolHiveApi` (bulk start, edit, groups, remote auth, collections) | E0-02 |
+| E0-03 | story | Add new RPC methods to `ToolHiveApi` (bulk start, edit, groups, remote auth) | E0-02 |
 | E0-04 | story | Fixture-backed mock API client for the frontend | E0-02, E0-03 |
 | E0-05 | story | Mockup-state fixtures (lifecycle + attention examples from the locked mockup) | E0-04 |
 
