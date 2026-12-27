@@ -45,5 +45,5 @@ real ToolHive v0.80 responses.
 
 ## References
 
-- E0-01 spike findings (live payload shape)
+- E0-01 spike findings (live payload shape): [`2026-12-27-thv-workload-payload-spike.md`](../../../../research/2026-12-27-thv-workload-payload-spike.md)
 - [`../../../../research/2026-12-27-studio-parity-and-podman-integration.md`](../../../../research/2026-12-27-studio-parity-and-podman-integration.md)
