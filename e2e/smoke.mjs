@@ -74,7 +74,7 @@ if (rows > 0) {
 // ---- registry loads from the ToolHive REST API ----------------------------
 await s.eval(`location.hash = '#/registry'; 1`);
 await sleep(3000);
-const regCount = await s.eval(`document.querySelectorAll('button[aria-label^="Run "]').length`);
+const regCount = await s.eval(`document.querySelectorAll('[data-testid="registry-card"]').length`);
 check('registry lists servers', regCount > 0, `${regCount} entries`);
 
 // ---- the Run form receives a decoded image --------------------------------

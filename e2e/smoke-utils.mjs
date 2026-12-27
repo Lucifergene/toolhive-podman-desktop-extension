@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 
 import { withOwnedRunDialog } from './create-workloads-utils.mjs';
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export const SMOKE_SETTLE_TIMEOUT_MS = 45_000;
 export const SMOKE_CREATE_TIMEOUT_MS = 300_000;
 
@@ -147,11 +149,17 @@ export function workloadsViewReady(document) {
 export async function runSmokeFormCheck(session) {
   let openedBySmoke = false;
   const result = await withOwnedRunDialog(session, async markOpened => {
+    // The "Add server ▾" CTA lives on the Servers page heading; return there
+    // first (the registry check leaves the session on #/registry).
+    await session.eval(`location.hash = '#/'; 1`);
+    await sleep(500);
     const opened = await session.eval(`(() => {
       if (document.querySelector('[role="dialog"]')) return 'DIALOG_ALREADY_OPEN';
-      const button = [...document.querySelectorAll('button[aria-label^="Run "]')]
-        .find(candidate => (candidate.getAttribute('aria-label') || '').length > 0);
-      if (!button) return 'NO_RUN_BUTTON';
+      // F7: the header CTA is "Add server ▾" (glyph aria-hidden) opening the
+      // shared source dialog; the legacy "Enter image manually" button is gone.
+      const button = [...document.querySelectorAll('button')]
+        .find(candidate => (candidate.textContent || '').trim().startsWith('Add server'));
+      if (!button) return 'NO_ADD_BUTTON';
       button.click();
       return 'OK';
     })()`);
@@ -161,6 +169,29 @@ export async function runSmokeFormCheck(session) {
     // slip between the check and the action that establishes ownership.
     openedBySmoke = true;
     markOpened();
+    // The Add server dialog opens; drive it to the RunForm hand-off.
+    const dialogUp = await session.until(
+      `document.querySelector('[role="dialog"] select[aria-label="Server type"]') !== null`,
+      { timeoutMs: 10_000, intervalMs: 250 },
+    );
+    if (!dialogUp) return { formOpened: false, detail: 'ADD_DIALOG_DID_NOT_OPEN' };
+    await session.eval(`(() => {
+      const select = document.querySelector('[role="dialog"] select[aria-label="Server type"]');
+      select.value = 'local';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const input = document.querySelector('[role="dialog"] input[aria-label="Image, package, or upstream URL"]');
+      input.value = 'ghcr.io/example/mcp-server:1.0.0';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return 1;
+    })()`);
+    const reviewed = await session.eval(`(() => {
+      const submit = [...document.querySelectorAll('[role="dialog"] button')]
+        .find(b => (b.textContent || '').trim() === 'Review configuration');
+      if (!submit) return 'NO_REVIEW_BUTTON';
+      submit.click();
+      return 'OK';
+    })()`);
+    if (reviewed !== 'OK') return { formOpened: false, detail: reviewed };
     const formOpened = await session.until(
       `document.querySelector('[role="dialog"] input[aria-label="Image"]') !== null`,
       {
