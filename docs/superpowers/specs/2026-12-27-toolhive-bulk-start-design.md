@@ -25,7 +25,9 @@ Servers list without adding lifecycle buttons to every row.
   after the restart/retry request and must not be shown as running/healthy merely
   because the request was accepted.
 - Add no bulk stop/delete actions and no confirmation dialog: selection is the
-  user's explicit intent for this non-destructive action.
+  user's explicit intent for this non-destructive action. *(Clarified during S1
+  implementation: this means no SECOND dialog — the F2 preview dialog is the
+  single confirmation, per the F2 epic's "asks once" invariant.)*
 
 ## Approaches considered
 
