@@ -38,6 +38,10 @@ implementation) and its *Test* column is filled when the test exists.
 | B2-03 | B2 | partial failure + transport loss | `api-impl.spec.ts` (ECONNREFUSED/ETIMEDOUT per item, input order, empty batch, no-server) | **done** — merged in `b1f78e8` |
 | B1-01 | B1 | full-field pass-through contract | `toolhive-rest-client.ts` doc comment (projection was already pass-through post-E0) | **done** — merged in `9f370fa` |
 | B1-02 | B1 | all 11 status shapes + live capture | `toolhive-rest-client.spec.ts` (8 tests, mutation-checked) | **done** — merged in `9f370fa` |
+| P1-01 | P1 | manifest + panel naming + scope description | `extension.spec.ts` (title expectations) | **done** — merged in `5f45783` |
+| P1-02 | P1 | README attribution + not-endorsed statement | n/a (docs) | **done** — merged in `5f45783` |
+| P1-03 | P1 | icon regeneration | verified by coordinator (1024×1024 RGBA, alpha-0 corners, SHA-256 `3e3c97…c364`) | **done** — merged in `5f45783` |
+| P1-04 | P1 | tests/e2e naming updates | `extension.spec.ts` + e2e specs (27) | **done** — merged in `5f45783` |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
