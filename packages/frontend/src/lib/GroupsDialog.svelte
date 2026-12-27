@@ -115,7 +115,7 @@
 
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
-import type { RegistryGroup, Workload } from '/@shared/src/types';
+import { CONTRACTS, type RegistryGroup, type Workload } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 import { formatStatus } from './serverTable';
 
@@ -126,7 +126,10 @@ import { formatStatus } from './serverTable';
  * spike §2.1), each row naming exactly what membership means. Creating is immediate;
  * deletion asks once with the `with-workloads` choice made EXPLICIT — move members to
  * `default`, or delete them with the group — and a confirm that states exactly what
- * will happen. `default` is not client-side gated: the API's typed 400 surfaces here.
+ * will happen. The `default` group is gated off client-side per
+ * `CONTRACTS.protectedGroupName` (upstream DELETE always rejects it with 400): its
+ * Delete control is disabled with a tooltip, so no destructive confirmation is
+ * reachable; the typed 400 remains the API-side backstop.
  */
 let {
   workloads,
@@ -374,6 +377,8 @@ function onWindowKeydown(e: KeyboardEvent): void {
               class="thv-button thv-button-danger"
               aria-label="Delete group {g.name}"
               data-testid="delete-group"
+              disabled={g.name === CONTRACTS.protectedGroupName}
+              title={g.name === CONTRACTS.protectedGroupName ? 'The default group is protected' : undefined}
               onclick={() => requestDelete(g.name)}>Delete…</button>
           </li>
         {/each}
