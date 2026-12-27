@@ -1,112 +1,246 @@
+<style>
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.meta-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  color: var(--thv-muted);
+  font-size: 11px;
+}
+
+.meta-line .ok {
+  color: var(--thv-success);
+}
+
+.meta-line .warning {
+  color: var(--thv-warning-text);
+}
+
+.filters {
+  display: flex;
+  gap: 5px;
+  border-bottom: 1px solid var(--thv-border);
+  overflow: auto;
+}
+
+.tab {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--thv-muted);
+  padding: 8px 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab[aria-pressed='true'] {
+  border-bottom-color: var(--thv-accent);
+  color: var(--thv-accent);
+}
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.log-toggle {
+  display: flex;
+  gap: 2px;
+  border: 1px solid var(--thv-border);
+  border-radius: 5px;
+  padding: 2px;
+}
+
+.log-toggle button {
+  border: 0;
+  background: none;
+  padding: 4px 9px;
+  border-radius: 3px;
+  color: var(--thv-muted);
+  cursor: pointer;
+}
+
+.log-toggle button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--pd-default-text, #777) 12%, transparent);
+  color: var(--pd-default-text, inherit);
+}
+
+.callout {
+  padding: 12px 15px;
+  border-left: 2px solid var(--thv-accent);
+  background: color-mix(in srgb, var(--pd-default-text, #777) 5%, var(--pd-content-bg, transparent));
+  color: var(--thv-muted);
+  font-size: 11px;
+}
+</style>
+
 <script lang="ts">
 import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
 import type { Workload } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
-import StatusBadge from '../lib/StatusBadge.svelte';
+import { formatStatus, workloadType } from '../lib/serverTable';
+import { statusTone } from '../lib/detailRecovery';
+import DetailOverview from '../lib/DetailOverview.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import LogViewer from '../lib/LogViewer.svelte';
 
-let { name }: { name: string } = $props();
+/**
+ * Server detail page (F4, locked mockup: docs/design/toolhive-ui/index.html).
+ *
+ * Two sections per the mockup's detail tabs — Overview and Logs. The mockup's Tools and
+ * Configuration tabs are NOT rendered: Tools requires live MCP tool discovery and
+ * Configuration is F5's edit surface; F4 implements neither and leaves seams instead.
+ * `started_at` is never displayed (always the Go zero-time sentinel in list responses —
+ * payload spike §4); `created_at` is parsed as RFC 3339 with its captured offset.
+ */
+/** Detail sections (mockup tabs: Overview and Logs; Tools/Configuration stay with F5/I1). */
+type Section = 'overview' | 'logs';
+/** Which log payload the logs viewer shows. */
+type LogKind = 'logs' | 'proxy';
+type UpstreamState = { state: 'pending' } | { state: 'ready'; url: string } | { state: 'unavailable' };
 
-type Tab = 'logs' | 'proxy';
-let tab = $state<Tab>('logs');
+let {
+  name,
+  onEditConfiguration = undefined,
+}: {
+  name: string;
+  /**
+   * F5 seam: opens the edit workflow. While absent (F4 scope) the header's
+   * "Edit configuration" button is not rendered — F4 never implements edit.
+   */
+  onEditConfiguration?: () => void;
+} = $props();
+
+let section = $state<Section>('overview');
+let logKind = $state<LogKind>('logs');
 let workload = $state<Workload | undefined>();
 let status = $state<string | undefined>();
+let upstream = $state<UpstreamState>({ state: 'pending' });
 let logs = $state('');
 let loading = $state(true);
+let logsLoading = $state(false);
 let error = $state<{ name?: string; message: string } | undefined>();
-let actionError = $state<string | undefined>();
-let restarting = $state(false);
-let copied = $state(false);
-let copyFailed = $state(false);
-let urlInput: HTMLInputElement | undefined = $state();
-let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+let logsError = $state<{ name?: string; message: string } | undefined>();
 let destroyed = false;
 let seq = 0;
+let logsSeq = 0;
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const asBanner = (e: unknown): { name?: string; message: string } =>
   e && typeof e === 'object' && 'message' in e ? (e as Error) : { message: errMsg(e) };
 
-async function load(which: Tab = tab) {
+const displayStatus = $derived(status ?? workload?.status ?? '');
+
+async function loadOverview(): Promise<void> {
   const mine = ++seq;
   loading = true;
+  error = undefined;
   try {
-    const [list, st, payload] = await Promise.all([
-      toolhiveClient.getWorkloads(),
-      toolhiveClient.getWorkloadStatus(name),
-      which === 'logs' ? toolhiveClient.getLogs(name) : toolhiveClient.getProxyLogs(name),
-    ]);
+    const [list, st] = await Promise.all([toolhiveClient.getWorkloads(), toolhiveClient.getWorkloadStatus(name)]);
     if (destroyed || mine !== seq) return;
     workload = (list ?? []).find(w => w.name === name);
     status = st?.status ?? workload?.status;
-    logs = payload?.logs ?? '';
-    error = undefined;
+    loading = false;
+    void loadUpstream(mine);
   } catch (e) {
     if (destroyed || mine !== seq) return;
     error = asBanner(e);
-  } finally {
-    if (!destroyed && mine === seq) loading = false;
+    loading = false;
   }
 }
 
-onMount(() => void load());
+/**
+ * The upstream remote URL is detail-only data (spike D1): the list payload carries just the
+ * local proxy `url`, so for remotes it is fetched from the run-config echo on demand. A
+ * failure degrades only the Upstream row — never the page.
+ */
+async function loadUpstream(mine: number): Promise<void> {
+  if (workload?.remote !== true) return;
+  try {
+    const config = await toolhiveClient.getWorkloadConfig(name);
+    if (destroyed || mine !== seq) return;
+    upstream =
+      typeof config?.url === 'string' && config.url.trim() !== ''
+        ? { state: 'ready', url: config.url }
+        : { state: 'unavailable' };
+  } catch {
+    if (destroyed || mine !== seq) return;
+    upstream = { state: 'unavailable' };
+  }
+}
+
+async function loadLogs(which: LogKind): Promise<void> {
+  const mine = ++logsSeq;
+  logsLoading = true;
+  logsError = undefined;
+  try {
+    const payload = which === 'logs' ? await toolhiveClient.getLogs(name) : await toolhiveClient.getProxyLogs(name);
+    if (destroyed || mine !== logsSeq) return;
+    logs = payload?.logs ?? '';
+    logsLoading = false;
+  } catch (e) {
+    if (destroyed || mine !== logsSeq) return;
+    logsError = asBanner(e);
+    logsLoading = false;
+  }
+}
+
+function selectSection(s: Section): void {
+  if (s === section) return;
+  section = s;
+  if (s === 'logs') {
+    logs = '';
+    void loadLogs(logKind);
+  }
+}
+
+function selectLogKind(k: LogKind): void {
+  if (k === logKind) return;
+  logKind = k;
+  logs = '';
+  void loadLogs(k);
+}
+
+/** Recovery-callout hook: jump straight to the requested log payload. */
+function viewLogs(kind: LogKind): void {
+  if (logKind !== kind) {
+    logKind = kind;
+    logs = '';
+  }
+  section = 'logs';
+  void loadLogs(kind);
+}
+
+function refresh(): void {
+  void loadOverview();
+  if (section === 'logs') void loadLogs(logKind);
+}
+
+onMount(() => void loadOverview());
 onDestroy(() => {
   destroyed = true;
-  if (copiedTimer) clearTimeout(copiedTimer);
 });
-
-function selectTab(t: Tab) {
-  if (t === tab) return;
-  tab = t;
-  logs = '';
-  void load(t);
-}
-
-async function restart() {
-  if (restarting) return;
-  restarting = true;
-  actionError = undefined;
-  try {
-    await toolhiveClient.restartWorkload(name);
-    void load();
-  } catch (e) {
-    actionError = errMsg(e);
-  } finally {
-    restarting = false;
-  }
-}
-
-function flashCopied() {
-  copied = true;
-  copyFailed = false;
-  if (copiedTimer) clearTimeout(copiedTimer);
-  copiedTimer = setTimeout(() => (copied = false), 2000);
-}
-
-async function copyUrl() {
-  const url = workload?.url;
-  if (!url) return;
-  try {
-    await navigator.clipboard.writeText(url);
-    flashCopied();
-    return;
-  } catch {
-    // fall through to the select-and-copy fallback
-  }
-  urlInput?.focus();
-  urlInput?.select();
-  let ok: boolean;
-  try {
-    ok = document.execCommand('copy');
-  } catch {
-    ok = false;
-  }
-  if (ok) flashCopied();
-  else copyFailed = true; // URL stays selected in the input; user can press Ctrl/Cmd+C
-}
 </script>
 
 <div class="thv-page">
@@ -117,60 +251,75 @@ async function copyUrl() {
       e.preventDefault();
       router.goto('/');
     }}>← Back to MCP Servers</a>
-  <h1 class="text-2xl font-semibold outline-none" use:focusHeading>{name}</h1>
 
-  <div class="thv-card flex flex-col gap-3 p-4" data-testid="status-card">
-    <div class="flex items-center gap-3">
-      {#if status}<StatusBadge status={status} />{/if}
-      {#if workload?.package}<span class="text-sm opacity-80">{workload.package}</span>{/if}
-      {#if workload?.group}<span class="text-sm opacity-80">group: {workload.group}</span>{/if}
-    </div>
-    {#if workload?.url}
-      <div class="flex items-center gap-2">
-        <input
-          bind:this={urlInput}
-          type="text"
-          readonly
-          aria-label="Workload URL"
-          class="flex-1 rounded border border-[var(--thv-border)] bg-[var(--pd-content-bg)] px-2 py-1 text-sm"
-          value={workload.url}
-          onfocus={e => e.currentTarget.select()} />
-        <button type="button" class="thv-button" aria-label="Copy URL" onclick={copyUrl}>Copy</button>
-        {#if copied}<span role="status" class="text-sm text-green-600">Copied</span>{/if}
-        {#if copyFailed}<span role="status" class="text-sm">Press Ctrl/Cmd+C to copy the selected URL</span>{/if}
-      </div>
-    {/if}
-    <div class="flex gap-2">
-      <button
-        type="button"
-        aria-label="Restart {name}"
-        class="thv-button thv-button-primary"
-        disabled={restarting}
-        onclick={restart}>{restarting ? 'Restarting…' : 'Restart'}</button>
-      <button type="button" class="thv-button" aria-label="Refresh" disabled={loading} onclick={() => load()}
+  <div class="header">
+    <h1 class="text-2xl font-semibold outline-none" use:focusHeading>{name}</h1>
+    <div class="actions">
+      {#if onEditConfiguration}
+        <button type="button" class="thv-button" data-testid="edit-configuration" onclick={onEditConfiguration}
+          >Edit configuration</button>
+      {/if}
+      <button type="button" class="thv-button" aria-label="Refresh" disabled={loading} onclick={refresh}
         >Refresh</button>
     </div>
-    {#if actionError}<div role="alert" class="thv-error-text text-sm">{actionError}</div>{/if}
   </div>
 
-  <div role="tablist" aria-label="Log type" class="flex gap-2 border-b border-[var(--thv-border)]">
-    <button type="button" class="thv-button" role="tab" aria-selected={tab === 'logs'} onclick={() => selectTab('logs')}
-      >Logs</button>
+  {#if workload}
+    <div class="meta-line" data-testid="detail-meta-line">
+      <span>{workloadType(workload)}</span>
+      <span aria-hidden="true">·</span>
+      <span class={statusTone(displayStatus)} data-testid="detail-status">{formatStatus(displayStatus)}</span>
+      <span aria-hidden="true">·</span>
+      <span>Group: {workload.group ?? '—'}</span>
+    </div>
+  {/if}
+
+  <div class="filters" role="group" aria-label="Server detail sections">
     <button
       type="button"
-      class="thv-button"
-      role="tab"
-      aria-selected={tab === 'proxy'}
-      onclick={() => selectTab('proxy')}>Proxy logs</button>
+      class="tab"
+      data-testid="detail-tab-overview"
+      aria-pressed={section === 'overview'}
+      onclick={() => selectSection('overview')}>Overview</button>
+    <button
+      type="button"
+      class="tab"
+      data-testid="detail-tab-logs"
+      aria-pressed={section === 'logs'}
+      onclick={() => selectSection('logs')}>Logs</button>
   </div>
 
-  <div role="tabpanel">
+  {#if section === 'overview'}
     {#if error}
-      <ErrorBanner error={error} onRetry={() => load()} pending={loading} />
-    {:else if loading && logs === ''}
-      <div role="status" class="p-3 opacity-70">Loading logs…</div>
+      <ErrorBanner error={error} onRetry={loadOverview} pending={loading} />
+    {:else if loading && !workload}
+      <div role="status">Loading MCP server…</div>
+    {:else if workload}
+      <DetailOverview workload={workload} status={displayStatus} upstream={upstream} onViewLogs={viewLogs} />
+    {:else}
+      <div class="callout" role="status">{name} is not reported by ToolHive.</div>
+    {/if}
+  {:else}
+    <div class="toolbar">
+      <div class="log-toggle" role="group" aria-label="Log type">
+        <button
+          type="button"
+          data-testid="log-kind-logs"
+          aria-pressed={logKind === 'logs'}
+          onclick={() => selectLogKind('logs')}>MCP logs</button>
+        <button
+          type="button"
+          data-testid="log-kind-proxy"
+          aria-pressed={logKind === 'proxy'}
+          onclick={() => selectLogKind('proxy')}>Proxy logs</button>
+      </div>
+    </div>
+    {#if logsError}
+      <ErrorBanner error={logsError} onRetry={() => loadLogs(logKind)} pending={logsLoading} />
+    {:else if logsLoading && logs === ''}
+      <div role="status">Loading logs…</div>
     {:else}
       <LogViewer logs={logs} />
     {/if}
-  </div>
+  {/if}
 </div>

@@ -18,5 +18,5 @@ $effect(() => {
     role="region"
     tabindex="0"
     aria-label="Log output"
-    class="max-h-[60vh] overflow-auto rounded border p-3 text-xs whitespace-pre-wrap">{logs}</pre>
+    class="max-h-[60vh] min-h-[200px] overflow-auto rounded border p-[18px] font-mono text-sm leading-[1.7] whitespace-pre-wrap">{logs}</pre>
 {/if}

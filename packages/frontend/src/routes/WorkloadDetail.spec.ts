@@ -2,15 +2,16 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { router } from 'tinro';
-import WorkloadDetail from './WorkloadDetail.svelte';
+import type { Workload } from '/@shared/src/types';
 import { ToolHiveConnectionError } from '/@shared/src/types';
+import WorkloadDetail from './WorkloadDetail.svelte';
 
 const api = vi.hoisted(() => ({
   getWorkloads: vi.fn(),
   getWorkloadStatus: vi.fn(),
+  getWorkloadConfig: vi.fn(),
   getLogs: vi.fn(),
   getProxyLogs: vi.fn(),
-  restartWorkload: vi.fn(),
 }));
 vi.mock('../api/client', () => ({
   toolhiveClient: api,
@@ -18,87 +19,297 @@ vi.mock('../api/client', () => ({
   getRouterState: () => ({ url: '/' }),
 }));
 
+const localWorkload = (overrides: Partial<Workload> = {}): Workload => ({
+  name: 'slack',
+  package: 'img/slack',
+  status: 'running',
+  url: 'http://127.0.0.1:61863/mcp',
+  port: 61863,
+  group: 'default',
+  transport_type: 'stdio',
+  proxy_mode: 'streamable-http',
+  created_at: '2026-12-01T14:37:41.399785+05:30',
+  started_at: '0001-01-01T00:00:00Z',
+  ...overrides,
+});
+
+const remoteWorkload = (overrides: Partial<Workload> = {}): Workload =>
+  localWorkload({
+    name: 'github',
+    package: 'remote',
+    status: 'unauthenticated',
+    remote: true,
+    url: 'http://127.0.0.1:13700/mcp',
+    transport_type: 'streamable-http',
+    status_context: 'Remote server rejected authentication; update credentials.',
+    ...overrides,
+  });
+
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset());
-  api.getWorkloads.mockResolvedValue([
-    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- mocked test fixture URL, never dispatched over the network.
-    { name: 'slack', package: 'img/slack', status: 'running', url: 'http://x/slack' },
-  ]);
+  api.getWorkloads.mockResolvedValue([localWorkload()]);
   api.getWorkloadStatus.mockResolvedValue({ status: 'running' });
+  api.getWorkloadConfig.mockResolvedValue({ name: 'github', url: 'https://mcp.example.test/github' });
   api.getLogs.mockResolvedValue({ name: 'slack', logs: 'hello workload log' });
   api.getProxyLogs.mockResolvedValue({ name: 'slack', logs: 'hello proxy log' });
-  api.restartWorkload.mockResolvedValue(undefined);
 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-async function mount() {
-  const r = render(WorkloadDetail, { name: 'slack' });
-  await screen.findByText('hello workload log');
+async function mountOverview(props: { name?: string; onEditConfiguration?: () => void } = {}) {
+  const r = render(WorkloadDetail, { name: props.name ?? 'slack', onEditConfiguration: props.onEditConfiguration });
+  await screen.findByTestId('detail-overview');
   return r;
 }
 
-describe('WorkloadDetail', () => {
-  test('loads and renders logs for a workload', async () => {
-    const { container } = await mount();
-    expect(api.getLogs).toHaveBeenCalledWith('slack');
-    expect(container.querySelector('pre')).toHaveTextContent('hello workload log');
+async function mountLogs(props: { name?: string } = {}) {
+  const r = await mountOverview(props);
+  await fireEvent.click(screen.getByTestId('detail-tab-logs'));
+  return r;
+}
+
+describe('WorkloadDetail · Overview (F4-01)', () => {
+  test('loads the workload and renders exact status with full context', async () => {
+    await mountOverview();
+    expect(api.getWorkloads).toHaveBeenCalledTimes(1);
+    expect(api.getWorkloadStatus).toHaveBeenCalledWith('slack');
+    expect(screen.getByTestId('detail-meta-line')).toHaveTextContent('Local container');
+    expect(screen.getByTestId('detail-status')).toHaveTextContent('running');
+    expect(screen.getByTestId('detail-meta-line')).toHaveTextContent('Group: default');
+    expect(screen.getByText('http://127.0.0.1:61863/mcp')).toBeInTheDocument();
+    expect(screen.getByText('stdio · proxy streamable-http')).toBeInTheDocument();
+    expect(screen.getByTestId('overview-status')).toHaveTextContent('running');
+    expect(screen.getByTestId('overview-reason')).toHaveTextContent('No additional status context available.');
+    expect(screen.getByTestId('overview-created')).toHaveTextContent('2026-12-01 14:37:41 +05:30');
   });
 
-  test('switches to proxy logs tab', async () => {
-    await mount();
-    await fireEvent.click(screen.getByRole('tab', { name: 'Proxy logs' }));
+  test('formats exact multi-word statuses with spaces, never remapping them', async () => {
+    api.getWorkloads.mockResolvedValue([remoteWorkload({ status: 'policy_stopped' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'policy_stopped' });
+    await mountOverview({ name: 'github' });
+    expect(screen.getByTestId('detail-status')).toHaveTextContent('policy stopped');
+    expect(screen.getByTestId('overview-status')).toHaveTextContent('policy stopped');
+    // Policy stopped is an attention class, not an ordinary stop: warning tone + policy guidance.
+    expect(screen.getByTestId('detail-status')).toHaveClass('warning');
+    expect(screen.getByTestId('recovery-callout')).toHaveTextContent(/Policy enforcement stopped this server/);
+  });
+
+  test('ordinary stopped renders the neutral guidance and the muted tone', async () => {
+    api.getWorkloads.mockResolvedValue([localWorkload({ status: 'stopped' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'stopped' });
+    await mountOverview();
+    expect(screen.getByTestId('detail-status')).not.toHaveClass('warning');
+    expect(screen.getByTestId('recovery-callout')).toHaveTextContent(
+      'This server is stopped. Use Start from the Servers list when ready.',
+    );
+    expect(screen.getByTestId('recovery-callout')).not.toHaveTextContent(/policy/i);
+  });
+
+  test('prefers the status endpoint over the list field', async () => {
+    api.getWorkloads.mockResolvedValue([localWorkload({ status: 'stopped' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'running' });
+    await mountOverview();
+    expect(screen.getByTestId('detail-status')).toHaveTextContent('running');
+  });
+
+  test('never displays started_at (zero-time sentinel)', async () => {
+    const { container } = await mountOverview();
+    expect(container.textContent).not.toContain('0001');
+    expect(container.textContent).not.toMatch(/started/i);
+  });
+
+  test('fetches the upstream URL from the run-config echo for remotes only', async () => {
+    api.getWorkloads.mockResolvedValue([remoteWorkload({ status: 'running' })]);
+    await mountOverview({ name: 'github' });
+    expect(api.getWorkloadConfig).toHaveBeenCalledWith('github');
+    expect(await screen.findByText('https://mcp.example.test/github')).toBeInTheDocument();
+  });
+
+  test('does not fetch the run-config echo for local workloads', async () => {
+    await mountOverview();
+    expect(api.getWorkloadConfig).not.toHaveBeenCalled();
+    expect(screen.queryByText('Upstream')).toBeNull();
+  });
+
+  test('degrades the Upstream row to Unavailable when the config echo fails, without a page error', async () => {
+    api.getWorkloads.mockResolvedValue([remoteWorkload({ status: 'running' })]);
+    api.getWorkloadConfig.mockRejectedValueOnce(
+      new ToolHiveConnectionError('/s.sock', 'GET', '/workloads/github', 'ECONNREFUSED'),
+    );
+    await mountOverview({ name: 'github' });
+    expect(await screen.findByText('Unavailable')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('renders each attention class with its recovery guidance', async () => {
+    const cases: Array<[Workload['status'], RegExp, string]> = [
+      ['unhealthy', /Local health checks failed and this server needs a restart/, 'View logs'],
+      ['error', /Inspect the workload logs and configuration before retrying/, 'View logs'],
+      ['unknown', /Inspect the workload logs and configuration before retrying/, 'View logs'],
+    ];
+    for (const [status, message, action] of cases) {
+      cleanup();
+      api.getWorkloads.mockResolvedValue([localWorkload({ status })]);
+      api.getWorkloadStatus.mockResolvedValue({ status });
+      render(WorkloadDetail, { name: 'slack' });
+      await screen.findByTestId('recovery-callout');
+      expect(screen.getByTestId('recovery-callout')).toHaveTextContent(message);
+      expect(screen.getByRole('button', { name: action })).toBeInTheDocument();
+    }
+  });
+
+  test('remote attention classes get the remote guidance variants', async () => {
+    const cases: Array<[Workload['status'], RegExp, string]> = [
+      ['unhealthy', /Remote health checks continue automatically/, 'View proxy logs'],
+      ['auth_retrying', /ToolHive is retrying token refresh automatically/, 'View proxy logs'],
+    ];
+    for (const [status, message, action] of cases) {
+      cleanup();
+      api.getWorkloads.mockResolvedValue([remoteWorkload({ status })]);
+      api.getWorkloadStatus.mockResolvedValue({ status });
+      render(WorkloadDetail, { name: 'github' });
+      await screen.findByTestId('recovery-callout');
+      expect(screen.getByTestId('recovery-callout')).toHaveTextContent(message);
+      expect(screen.getByRole('button', { name: action })).toBeInTheDocument();
+    }
+  });
+
+  test('the unauthenticated re-auth action stays an unwired F6 seam', async () => {
+    api.getWorkloads.mockResolvedValue([remoteWorkload()]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'unauthenticated' });
+    render(WorkloadDetail, { name: 'github' });
+    await screen.findByTestId('recovery-callout');
+    expect(screen.getByTestId('recovery-callout')).toHaveTextContent(
+      /Review remote authentication settings and replace expired credentials/,
+    );
+    expect(screen.getByTestId('overview-reason')).toHaveTextContent(
+      'Remote server rejected authentication; update credentials.',
+    );
+    expect(screen.queryByRole('button', { name: 'Review authentication' })).toBeNull();
+  });
+
+  test('shows a not-found callout when the list no longer reports the workload', async () => {
+    api.getWorkloads.mockResolvedValue([]);
+    render(WorkloadDetail, { name: 'gone' });
+    expect(await screen.findByText('gone is not reported by ToolHive.')).toBeInTheDocument();
+  });
+});
+
+describe('WorkloadDetail · edit seam (F5)', () => {
+  test('renders no Edit configuration button until the callback is wired', async () => {
+    await mountOverview();
+    expect(screen.queryByRole('button', { name: 'Edit configuration' })).toBeNull();
+  });
+
+  test('fires onEditConfiguration from the header action', async () => {
+    const onEditConfiguration = vi.fn();
+    await mountOverview({ onEditConfiguration });
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
+    expect(onEditConfiguration).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WorkloadDetail · logs (F4-03)', () => {
+  test('fetches MCP logs when entering the Logs section', async () => {
+    await mountLogs();
+    expect(api.getLogs).toHaveBeenCalledWith('slack');
+    expect(api.getProxyLogs).not.toHaveBeenCalled();
+    expect(await screen.findByText('hello workload log')).toBeInTheDocument();
+    expect(document.querySelector('pre')).toHaveTextContent('hello workload log');
+  });
+
+  test('switches to proxy logs', async () => {
+    await mountLogs();
+    await fireEvent.click(screen.getByTestId('log-kind-proxy'));
     expect(await screen.findByText('hello proxy log')).toBeInTheDocument();
     expect(api.getProxyLogs).toHaveBeenCalledWith('slack');
+    expect(api.getLogs).toHaveBeenCalledTimes(1);
   });
 
-  test('restart button calls restartWorkload', async () => {
-    await mount();
-    await fireEvent.click(screen.getByRole('button', { name: 'Restart slack' }));
-    await waitFor(() => expect(api.restartWorkload).toHaveBeenCalledWith('slack'));
-  });
-
-  test('copy button copies the workload URL', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    await mount();
-    await fireEvent.click(await screen.findByRole('button', { name: 'Copy URL' }));
-    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- asserting against the mocked fixture URL above, not a real request.
-    expect(writeText).toHaveBeenCalledWith('http://x/slack');
-    expect(await screen.findByText('Copied')).toBeInTheDocument();
-  });
-
-  test('copy falls back to select-and-copy when clipboard is unavailable', async () => {
-    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-    const exec = vi.fn().mockReturnValue(true);
-    (document as unknown as { execCommand: unknown }).execCommand = exec;
-    await mount();
-    await fireEvent.click(await screen.findByRole('button', { name: 'Copy URL' }));
-    expect(exec).toHaveBeenCalledWith('copy');
-    expect(await screen.findByText('Copied')).toBeInTheDocument();
-  });
-
-  test('renders back affordance to MCP Servers', async () => {
-    const goto = vi.spyOn(router, 'goto').mockImplementation(() => {});
-    await mount();
-    await fireEvent.click(screen.getByText(/Back to MCP Servers/));
-    expect(goto).toHaveBeenCalledWith('/');
+  test('switching back to MCP logs refetches the workload log', async () => {
+    await mountLogs();
+    await fireEvent.click(screen.getByTestId('log-kind-proxy'));
+    await screen.findByText('hello proxy log');
+    await fireEvent.click(screen.getByTestId('log-kind-logs'));
+    expect(await screen.findByText('hello workload log')).toBeInTheDocument();
+    expect(api.getLogs).toHaveBeenCalledTimes(2);
   });
 
   test('renders empty-logs placeholder', async () => {
     api.getLogs.mockResolvedValue({ name: 'slack', logs: '' });
-    render(WorkloadDetail, { name: 'slack' });
+    await mountLogs();
     expect(await screen.findByText('No logs yet')).toBeInTheDocument();
   });
 
-  test('renders error banner when log fetch fails; Retry re-fetches', async () => {
+  test('renders an error banner when the log fetch fails; Retry re-fetches', async () => {
+    await mountOverview();
     api.getLogs.mockRejectedValueOnce(new ToolHiveConnectionError('/s.sock', 'GET', '/logs', 'ECONNREFUSED'));
-    render(WorkloadDetail, { name: 'slack' });
+    await fireEvent.click(screen.getByTestId('detail-tab-logs'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach ToolHive');
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('hello workload log')).toBeInTheDocument();
     expect(api.getLogs).toHaveBeenCalledTimes(2);
+  });
+
+  test('keeps working when the overview fails but logs succeed', async () => {
+    api.getWorkloads.mockRejectedValueOnce(new ToolHiveConnectionError('/s.sock', 'GET', '/workloads', 'ECONNREFUSED'));
+    render(WorkloadDetail, { name: 'slack' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach ToolHive');
+    await fireEvent.click(screen.getByTestId('detail-tab-logs'));
+    expect(await screen.findByText('hello workload log')).toBeInTheDocument();
+  });
+});
+
+describe('WorkloadDetail · recovery actions navigate to logs', () => {
+  test('the View logs action opens the MCP logs viewer', async () => {
+    api.getWorkloads.mockResolvedValue([localWorkload({ status: 'error' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'error' });
+    await mountOverview();
+    await fireEvent.click(screen.getByRole('button', { name: 'View logs' }));
+    expect(await screen.findByText('hello workload log')).toBeInTheDocument();
+    expect(api.getLogs).toHaveBeenCalledWith('slack');
+    expect(screen.getByTestId('log-kind-logs')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('the View proxy logs action opens the proxy logs viewer', async () => {
+    api.getWorkloads.mockResolvedValue([remoteWorkload({ status: 'auth_retrying' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'auth_retrying' });
+    await mountOverview({ name: 'github' });
+    await fireEvent.click(screen.getByRole('button', { name: 'View proxy logs' }));
+    expect(await screen.findByText('hello proxy log')).toBeInTheDocument();
+    expect(api.getProxyLogs).toHaveBeenCalledWith('github');
+    expect(screen.getByTestId('log-kind-proxy')).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('WorkloadDetail · page chrome', () => {
+  test('renders the back affordance to MCP Servers', async () => {
+    const goto = vi.spyOn(router, 'goto').mockImplementation(() => {});
+    await mountOverview();
+    await fireEvent.click(screen.getByText(/Back to MCP Servers/));
+    expect(goto).toHaveBeenCalledWith('/');
+  });
+
+  test('Refresh re-fetches status and workloads', async () => {
+    await mountOverview();
+    await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(api.getWorkloads).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.getWorkloadStatus).toHaveBeenCalledTimes(2));
+  });
+
+  test('Refresh also refreshes the visible logs', async () => {
+    await mountLogs();
+    await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(api.getLogs).toHaveBeenCalledTimes(2));
+  });
+
+  test('the Overview tab is the default and switching back keeps it the active section', async () => {
+    await mountLogs();
+    await fireEvent.click(screen.getByTestId('detail-tab-overview'));
+    expect(screen.getByTestId('detail-tab-overview')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('detail-tab-logs')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('detail-overview')).toBeInTheDocument();
   });
 });
