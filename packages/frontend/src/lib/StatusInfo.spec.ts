@@ -71,4 +71,22 @@ describe('StatusInfo', () => {
     await fireEvent.click(screen.getByTestId('status-info'));
     expect(screen.getByTestId('status-popover')).toHaveTextContent('auth retrying');
   });
+
+  // F6 judgment call, recorded as a contract: the popover stays informational. A re-auth
+  // affordance does NOT fit the locked mockup popover (F1) — restart-with-confirmation
+  // lives on the detail page (ReauthDialog), and the row's actions cell already offers
+  // restart. Assert the popover never grows an action button for unauthenticated rows.
+  test('unauthenticated rows keep the popover informational: context + details link, no re-auth action', async () => {
+    mount('github', 'unauthenticated', 'Remote server rejected authentication; update credentials.');
+    await fireEvent.click(screen.getByTestId('status-info'));
+    const panel = screen.getByTestId('status-popover');
+    expect(panel).toHaveTextContent('Remote server rejected authentication; update credentials.');
+    expect(panel).toHaveTextContent('unauthenticated');
+    expect(screen.getByRole('link', { name: 'View details →' })).toBeInTheDocument();
+    expect(
+      panel.querySelectorAll('button').length === 0 &&
+        !panel.textContent?.match(/re-?authenticat/i) &&
+        !panel.textContent?.match(/restart/i),
+    ).toBe(true);
+  });
 });

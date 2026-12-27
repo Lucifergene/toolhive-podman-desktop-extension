@@ -105,6 +105,7 @@ import DetailOverview from '../lib/DetailOverview.svelte';
 import EditConfigurationDialog from '../lib/EditConfigurationDialog.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import LogViewer from '../lib/LogViewer.svelte';
+import ReauthDialog from '../lib/ReauthDialog.svelte';
 
 /**
  * Server detail page (F4, locked mockup: docs/design/toolhive-ui/index.html).
@@ -119,6 +120,12 @@ import LogViewer from '../lib/LogViewer.svelte';
  * is on, the header's "Edit configuration" button and the policy-stopped recovery
  * action open the edit dialog in place; the F4 `onEditConfiguration` seam stays as a
  * test override for that handler, but the capability gate always decides rendering.
+ *
+ * F6 wires the remote re-auth flow the same way: when the `remoteAuth` capability is on,
+ * the unauthenticated recovery callout's "Review authentication" button opens the
+ * re-auth dialog (restart = re-run authentication, spike §3.4 — ToolHive has NO
+ * per-workload re-auth endpoint). An accepted restart closes the dialog and returns to
+ * the table, whose poll is the only proof ToolHive re-authenticated (starting → running).
  */
 /** Detail sections (mockup tabs: Overview and Logs; Tools/Configuration stay with F5/I1). */
 type Section = 'overview' | 'logs';
@@ -129,6 +136,7 @@ type UpstreamState = { state: 'pending' } | { state: 'ready'; url: string } | { 
 let {
   name,
   onEditConfiguration = undefined,
+  onReviewAuthentication = undefined,
 }: {
   name: string;
   /**
@@ -137,6 +145,12 @@ let {
    * the edit entries render.
    */
   onEditConfiguration?: () => void;
+  /**
+   * F6 seam override: replaces the built-in re-auth dialog for the unauthenticated
+   * recovery action when the remoteAuth capability is on. The capability gate alone
+   * controls whether the action renders.
+   */
+  onReviewAuthentication?: () => void;
 } = $props();
 
 let section = $state<Section>('overview');
@@ -145,6 +159,7 @@ let workload = $state<Workload | undefined>();
 let status = $state<string | undefined>();
 let serverInfo = $state<ServerInfo | undefined>();
 let editing = $state(false);
+let reauthOpen = $state(false);
 let upstream = $state<UpstreamState>({ state: 'pending' });
 let logs = $state('');
 let loading = $state(true);
@@ -164,6 +179,10 @@ const displayStatus = $derived(status ?? workload?.status ?? '');
 const canEdit = $derived(serverInfo?.capabilities?.workloadEdit === true);
 /** The wired edit entry: the F4 seam override wins over the built-in dialog; the gate always applies. */
 const editAction = $derived(canEdit ? (onEditConfiguration ?? openEdit) : undefined);
+/** B3 capability gate: the re-auth surface is absent unless the server advertises remote auth. */
+const canReauth = $derived(serverInfo?.capabilities?.remoteAuth === true);
+/** The wired re-auth entry: the F4 seam override wins over the built-in dialog; the gate always applies. */
+const reauthAction = $derived(canReauth ? (onReviewAuthentication ?? openReauth) : undefined);
 
 function openEdit(): void {
   editing = true;
@@ -177,7 +196,22 @@ function editSubmitted(): void {
   router.goto('/');
 }
 
-/** Capability probe; a failure just keeps the edit entries absent. */
+function openReauth(): void {
+  reauthOpen = true;
+}
+function closeReauth(): void {
+  reauthOpen = false;
+}
+/**
+ * ACCEPTED only: the restart was issued; it re-runs authentication asynchronously. The
+ * table's poll is the source of truth for starting → running — never this request alone.
+ */
+function reauthAccepted(): void {
+  reauthOpen = false;
+  router.goto('/');
+}
+
+/** Capability probe; a failure just keeps the gated entries (edit, re-auth) absent. */
 async function loadCapabilities(): Promise<void> {
   try {
     const info = await toolhiveClient.getServerInfo();
@@ -339,6 +373,7 @@ onDestroy(() => {
         status={displayStatus}
         upstream={upstream}
         onViewLogs={viewLogs}
+        onReviewAuthentication={reauthAction}
         onReviewConfiguration={editAction} />
     {:else}
       <div class="callout" role="status">{name} is not reported by ToolHive.</div>
@@ -369,5 +404,13 @@ onDestroy(() => {
 
   {#if editing}
     <EditConfigurationDialog name={name} status={displayStatus} onClose={closeEdit} onSubmitted={editSubmitted} />
+  {/if}
+
+  {#if reauthOpen}
+    <ReauthDialog
+      name={name}
+      statusContext={workload?.status_context}
+      onClose={closeReauth}
+      onAccepted={reauthAccepted} />
   {/if}
 </div>

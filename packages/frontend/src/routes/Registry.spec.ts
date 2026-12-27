@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { router } from 'tinro';
 import Registry from './Registry.svelte';
-import { ToolHiveRegistryError, type RegistryServer } from '/@shared/src/types';
+import { ToolHiveApiError, ToolHiveRegistryError, type RegistryServer } from '/@shared/src/types';
+import { AUTH_POLL_ATTEMPTS, AUTH_POLL_INTERVAL_MS } from '../lib/registryAuthFlow';
 
 const api = vi.hoisted(() => ({
   listRegistry: vi.fn(),
@@ -11,6 +12,9 @@ const api = vi.hoisted(() => ({
   refreshRegistry: vi.fn(),
   getServerInfo: vi.fn(),
   createWorkload: vi.fn(),
+  getRegistryAuthStatus: vi.fn(),
+  registryLogin: vi.fn(),
+  registryLogout: vi.fn(),
 }));
 vi.mock('../api/client', () => ({
   toolhiveClient: api,
@@ -44,13 +48,21 @@ beforeEach(() => {
   api.refreshRegistry.mockReset();
   api.getServerInfo.mockReset();
   api.createWorkload.mockReset();
+  api.getRegistryAuthStatus.mockReset();
+  api.registryLogin.mockReset();
+  api.registryLogout.mockReset();
   api.listRegistry.mockResolvedValue(catalog);
+  // No registryAuth capability advertised by default: the F6 auth UI is absent unless a
+  // test opts in (mirrors the F5 spec's default for workloadEdit).
   api.getServerInfo.mockResolvedValue({
     mode: 'spawned',
     thvVersion: 'v0.80.0',
     capabilities: { packages: true, secrets: true, volumes: true, networkProfiles: true, podmanHostAccess: true },
   });
   api.createWorkload.mockResolvedValue({ name: 'time' });
+  api.getRegistryAuthStatus.mockResolvedValue({ auth_status: 'configured', auth_type: 'oauth' });
+  api.registryLogin.mockResolvedValue({ status: 'authenticated' });
+  api.registryLogout.mockResolvedValue({ status: 'logged_out' });
 });
 afterEach(() => {
   cleanup();
@@ -339,5 +351,165 @@ describe('Registry', () => {
     expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveTextContent('no installation is sent for this entry');
     expect(api.createWorkload).not.toHaveBeenCalled();
+  });
+});
+
+describe('Registry · registry auth (F6)', () => {
+  // Imported from the flow module so the spec tracks the component's cadence/budget.
+  const POLL_MS = AUTH_POLL_INTERVAL_MS;
+  const POLL_COUNT = AUTH_POLL_ATTEMPTS;
+
+  const authCapableInfo = () => ({
+    mode: 'spawned' as const,
+    thvVersion: 'v0.80.0',
+    capabilities: {
+      packages: true,
+      secrets: true,
+      volumes: true,
+      networkProfiles: true,
+      podmanHostAccess: true,
+      workloadEdit: true,
+      groups: true,
+      remoteAuth: true,
+      registryAuth: true,
+    },
+  });
+
+  const authRequiredError = () =>
+    new ToolHiveRegistryError('registry_auth_required', 503, 'registry requires authentication');
+
+  /** Renders with the auth-required error blocking the catalog and waits for the banner. */
+  async function mountAuthRequired() {
+    api.getServerInfo.mockResolvedValue(authCapableInfo());
+    api.listRegistry.mockRejectedValueOnce(authRequiredError());
+    render(Registry);
+    await tick(0);
+    await vi.waitFor(() => expect(screen.getByTestId('registry-auth-banner')).toBeInTheDocument());
+    return screen.getByTestId('registry-auth-banner');
+  }
+
+  test('a typed registry_auth_required error shows the sign-in banner instead of the generic error banner', async () => {
+    const banner = await mountAuthRequired();
+    expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Registry sign-in required');
+    expect(banner).toHaveTextContent('registry requires authentication');
+    expect(banner).toHaveTextContent('Current sign-in state: configured.');
+    expect(screen.getByTestId('registry-auth-sign-in')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    // The auth banner owns the typed error; the generic banner stays absent.
+    expect(screen.queryByText('Cannot reach ToolHive')).toBeNull();
+    expect(api.getRegistryAuthStatus).toHaveBeenCalledTimes(1);
+  });
+
+  test('signing in is kick-off + poll: pending never claims signed-in; confirmation reloads the catalog', async () => {
+    const banner = await mountAuthRequired();
+    await fireEvent.click(screen.getByTestId('registry-auth-sign-in'));
+    await tick(0);
+    expect(api.registryLogin).toHaveBeenCalledExactlyOnceWith();
+    expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Waiting for registry sign-in');
+    expect(banner).not.toHaveTextContent('Signed in to the registry');
+    expect(banner).toHaveTextContent('Current sign-in state: configured.');
+    expect(screen.getByTestId('registry-auth-pending')).toBeDisabled();
+    // First probe still reports configured; the banner keeps waiting.
+    await tick(POLL_MS);
+    expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Waiting for registry sign-in');
+    // ToolHive reporting authenticated is the only proof this UI accepts.
+    api.getRegistryAuthStatus.mockResolvedValueOnce({ auth_status: 'authenticated', auth_type: 'oauth' });
+    await tick(POLL_MS);
+    expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Signed in to the registry');
+    expect(api.listRegistry).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(screen.getByText('Time')).toBeInTheDocument());
+    expect(screen.getByTestId('registry-auth-sign-out')).toBeInTheDocument();
+  });
+
+  test('an unconfirmed sign-in times out honestly and offers to try again or reload', async () => {
+    const banner = await mountAuthRequired();
+    await fireEvent.click(screen.getByTestId('registry-auth-sign-in'));
+    await tick(0);
+    await tick(POLL_MS * POLL_COUNT);
+    expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Registry sign-in not confirmed');
+    expect(banner).toHaveTextContent(/not confirmed within two minutes/);
+    expect(banner).not.toHaveTextContent('Signed in to the registry');
+    expect(screen.getByTestId('registry-auth-retry-sign-in')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload catalog' })).toBeInTheDocument();
+    // Trying again restarts the flow and can still confirm.
+    api.getRegistryAuthStatus.mockResolvedValueOnce({ auth_status: 'authenticated', auth_type: 'oauth' });
+    await fireEvent.click(screen.getByTestId('registry-auth-retry-sign-in'));
+    await tick(0);
+    expect(api.registryLogin).toHaveBeenCalledTimes(2);
+    await tick(POLL_MS);
+    expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Signed in to the registry');
+  });
+
+  test('the typed 400 (OAuth not configured) surfaces its message plus the configuration pointer', async () => {
+    const banner = await mountAuthRequired();
+    api.registryLogin.mockRejectedValueOnce(
+      new ToolHiveApiError(400, 'oauth is not configured for registry', 'POST', '/api/v1beta/registry/auth/login'),
+    );
+    await fireEvent.click(screen.getByTestId('registry-auth-sign-in'));
+    await tick(0);
+    expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Registry sign-in failed');
+    expect(banner).toHaveTextContent(/oauth is not configured for registry/);
+    expect(banner).toHaveTextContent(/review the registry configuration/);
+    expect(within(banner).getByRole('button', { name: 'Configure source' })).toBeInTheDocument();
+    expect(screen.getByTestId('registry-auth-retry-sign-in')).toBeInTheDocument();
+    // The failure is terminal for this attempt: no poll was started.
+    expect(api.getRegistryAuthStatus).toHaveBeenCalledTimes(1);
+  });
+
+  test('signing out refreshes the reported state and the catalog; the banner follows the outcome', async () => {
+    await mountAuthRequired();
+    api.getRegistryAuthStatus.mockResolvedValueOnce({ auth_status: 'authenticated', auth_type: 'oauth' });
+    await fireEvent.click(screen.getByTestId('registry-auth-sign-in'));
+    await tick(0);
+    await tick(POLL_MS);
+    await vi.waitFor(() => expect(screen.getByTestId('registry-auth-sign-out')).toBeInTheDocument());
+    // After sign-out the catalog is blocked again: the derived auth-required banner returns.
+    api.listRegistry.mockRejectedValueOnce(authRequiredError());
+    await fireEvent.click(screen.getByTestId('registry-auth-sign-out'));
+    await tick(0);
+    expect(api.registryLogout).toHaveBeenCalledExactlyOnceWith();
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Registry sign-in required'),
+    );
+    expect(api.getRegistryAuthStatus).toHaveBeenCalledTimes(3);
+    expect(screen.queryByTestId('registry-auth-sign-out')).toBeNull();
+  });
+
+  test('signing out with a working catalog shows the signed-out strip with an honest state report', async () => {
+    await mountAuthRequired();
+    api.getRegistryAuthStatus.mockResolvedValueOnce({ auth_status: 'authenticated', auth_type: 'oauth' });
+    await fireEvent.click(screen.getByTestId('registry-auth-sign-in'));
+    await tick(0);
+    await tick(POLL_MS);
+    await vi.waitFor(() => expect(screen.getByTestId('registry-auth-sign-out')).toBeInTheDocument());
+    await fireEvent.click(screen.getByTestId('registry-auth-sign-out'));
+    await tick(0);
+    expect(api.registryLogout).toHaveBeenCalledExactlyOnceWith();
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Signed out of the registry'),
+    );
+    expect(screen.getByTestId('registry-auth-banner')).toHaveTextContent(
+      /reports the registry sign-in state as configured/,
+    );
+    expect(screen.getByTestId('registry-auth-sign-in')).toBeInTheDocument();
+  });
+
+  test('the registryAuth capability gate keeps the auth UI absent for the typed error', async () => {
+    // Default beforeEach capabilities: registryAuth is not advertised.
+    api.listRegistry.mockRejectedValueOnce(authRequiredError());
+    render(Registry);
+    await tick(0);
+    expect(screen.queryByTestId('registry-auth-banner')).toBeNull();
+    expect(await screen.findByRole('alert')).toHaveTextContent('registry requires authentication');
+  });
+
+  test('no auth chrome when nothing is actionable, even when already authenticated', async () => {
+    api.getServerInfo.mockResolvedValue(authCapableInfo());
+    api.getRegistryAuthStatus.mockResolvedValue({ auth_status: 'authenticated', auth_type: 'oauth' });
+    render(Registry);
+    await tick(0);
+    await screen.findByText('Time');
+    expect(screen.queryByTestId('registry-auth-banner')).toBeNull();
+    expect(api.registryLogin).not.toHaveBeenCalled();
   });
 });

@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   getProxyLogs: vi.fn(),
   getServerInfo: vi.fn(),
   updateWorkload: vi.fn(),
+  restartWorkload: vi.fn(),
   listGroups: vi.fn(),
   listSecretKeys: vi.fn(),
 }));
@@ -59,6 +60,7 @@ beforeEach(() => {
   // No capabilities advertised by default: the F5 edit surface is absent unless a test opts in.
   api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
   api.updateWorkload.mockResolvedValue({ name: 'slack', port: 61863 });
+  api.restartWorkload.mockResolvedValue(undefined);
   api.listGroups.mockResolvedValue([{ name: 'default', registered_clients: [] }]);
   api.listSecretKeys.mockResolvedValue([]);
 });
@@ -185,7 +187,7 @@ describe('WorkloadDetail · Overview (F4-01)', () => {
     }
   });
 
-  test('the unauthenticated re-auth action stays an unwired F6 seam', async () => {
+  test('the unauthenticated re-auth action is gated on the remoteAuth capability (F6)', async () => {
     api.getWorkloads.mockResolvedValue([remoteWorkload()]);
     api.getWorkloadStatus.mockResolvedValue({ status: 'unauthenticated' });
     render(WorkloadDetail, { name: 'github' });
@@ -196,6 +198,7 @@ describe('WorkloadDetail · Overview (F4-01)', () => {
     expect(screen.getByTestId('overview-reason')).toHaveTextContent(
       'Remote server rejected authentication; update credentials.',
     );
+    // No capabilities advertised (default mock): the F6 action stays absent, never dead.
     expect(screen.queryByRole('button', { name: 'Review authentication' })).toBeNull();
   });
 
@@ -307,6 +310,120 @@ describe('WorkloadDetail · edit configuration (F5)', () => {
     await mountOverview();
     expect(screen.getByTestId('recovery-callout')).toHaveTextContent(/Policy enforcement stopped this server/);
     expect(screen.queryByRole('button', { name: 'Review configuration' })).toBeNull();
+  });
+});
+
+describe('WorkloadDetail · re-authenticate (F6)', () => {
+  /** ServerInfo advertising remote auth (and NOT workload edit, to isolate the F6 gate). */
+  const remoteAuthInfo = (remoteAuth: boolean) => ({
+    mode: 'discovered' as const,
+    capabilities: {
+      packages: true,
+      secrets: true,
+      volumes: true,
+      networkProfiles: true,
+      podmanHostAccess: true,
+      remoteAuth,
+    },
+  });
+
+  async function mountUnauthenticated() {
+    api.getWorkloads.mockResolvedValue([remoteWorkload()]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'unauthenticated' });
+    render(WorkloadDetail, { name: 'github' });
+    await screen.findByTestId('recovery-callout');
+  }
+
+  test('no Review authentication button when the remoteAuth capability is off', async () => {
+    api.getServerInfo.mockResolvedValue(remoteAuthInfo(false));
+    await mountUnauthenticated();
+    expect(screen.queryByRole('button', { name: 'Review authentication' })).toBeNull();
+  });
+
+  test('the seam prop cannot bypass the capability gate', async () => {
+    api.getServerInfo.mockResolvedValue(remoteAuthInfo(false));
+    api.getWorkloads.mockResolvedValue([remoteWorkload()]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'unauthenticated' });
+    render(WorkloadDetail, { name: 'github', onReviewAuthentication: vi.fn() });
+    await screen.findByTestId('recovery-callout');
+    expect(screen.queryByRole('button', { name: 'Review authentication' })).toBeNull();
+  });
+
+  test('Review authentication opens the re-auth dialog when the capability is on', async () => {
+    api.getServerInfo.mockResolvedValue(remoteAuthInfo(true));
+    await mountUnauthenticated();
+    await fireEvent.click(screen.getByRole('button', { name: 'Review authentication' }));
+    const dialog = await screen.findByTestId('reauth-dialog');
+    expect(dialog).toHaveTextContent('Re-authenticate github');
+    expect(dialog).toHaveTextContent(/restarts this server/);
+    expect(screen.getByTestId('reauth-honesty-note')).toHaveTextContent(/Running/);
+    expect(screen.getByTestId('reauth-context')).toHaveTextContent(
+      'Remote server rejected authentication; update credentials.',
+    );
+  });
+
+  test('the seam override fires instead of the built-in dialog', async () => {
+    api.getServerInfo.mockResolvedValue(remoteAuthInfo(true));
+    const onReviewAuthentication = vi.fn();
+    api.getWorkloads.mockResolvedValue([remoteWorkload()]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'unauthenticated' });
+    render(WorkloadDetail, { name: 'github', onReviewAuthentication });
+    await screen.findByTestId('recovery-callout');
+    await fireEvent.click(screen.getByRole('button', { name: 'Review authentication' }));
+    expect(onReviewAuthentication).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('reauth-dialog')).toBeNull();
+  });
+
+  test('an accepted restart issues restartWorkload and returns to the polling table', async () => {
+    api.getServerInfo.mockResolvedValue(remoteAuthInfo(true));
+    const goto = vi.spyOn(router, 'goto').mockImplementation(() => {});
+    await mountUnauthenticated();
+    await fireEvent.click(screen.getByRole('button', { name: 'Review authentication' }));
+    await screen.findByTestId('reauth-dialog');
+    await fireEvent.click(screen.getByTestId('reauth-submit'));
+    await vi.waitFor(() => expect(api.restartWorkload).toHaveBeenCalledExactlyOnceWith('github'));
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/'));
+    expect(screen.queryByTestId('reauth-dialog')).toBeNull();
+  });
+
+  test('a rejected restart keeps the dialog open with the typed error and no navigation', async () => {
+    api.getServerInfo.mockResolvedValue(remoteAuthInfo(true));
+    const goto = vi.spyOn(router, 'goto').mockImplementation(() => {});
+    api.restartWorkload.mockRejectedValueOnce(
+      new ToolHiveConnectionError('/s.sock', 'POST', '/workloads/github/restart', 'ECONNREFUSED'),
+    );
+    await mountUnauthenticated();
+    await fireEvent.click(screen.getByRole('button', { name: 'Review authentication' }));
+    await screen.findByTestId('reauth-dialog');
+    await fireEvent.click(screen.getByTestId('reauth-submit'));
+    expect(await screen.findByTestId('reauth-unavailable')).toBeInTheDocument();
+    expect(screen.getByTestId('reauth-dialog')).toBeInTheDocument();
+    expect(goto).not.toHaveBeenCalledWith('/');
+  });
+
+  test('Cancel closes the re-auth dialog without issuing a restart', async () => {
+    api.getServerInfo.mockResolvedValue(remoteAuthInfo(true));
+    await mountUnauthenticated();
+    await fireEvent.click(screen.getByRole('button', { name: 'Review authentication' }));
+    await screen.findByTestId('reauth-dialog');
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('reauth-dialog')).toBeNull();
+    expect(api.restartWorkload).not.toHaveBeenCalled();
+  });
+
+  test('auth_retrying stays actionless: no re-auth action even when the capability is on', async () => {
+    api.getServerInfo.mockResolvedValue(remoteAuthInfo(true));
+    api.getWorkloads.mockResolvedValue([remoteWorkload({ status: 'auth_retrying' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'auth_retrying' });
+    render(WorkloadDetail, { name: 'github' });
+    await screen.findByTestId('recovery-callout');
+    expect(screen.getByTestId('recovery-callout')).toHaveTextContent(
+      /ToolHive is retrying token refresh automatically/,
+    );
+    expect(screen.queryByRole('button', { name: 'Review authentication' })).toBeNull();
+    expect(screen.queryByTestId('reauth-dialog')).toBeNull();
+    // F4's transient copy keeps its proxy-logs pointer and nothing else.
+    expect(screen.getByRole('button', { name: 'View proxy logs' })).toBeInTheDocument();
   });
 });
 

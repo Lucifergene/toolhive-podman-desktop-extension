@@ -4,11 +4,18 @@ import { router } from 'tinro';
 import { focusHeading } from '../lib/focusHeading';
 import { toolhiveClient } from '../api/client';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
+import RegistryAuthBanner from '../lib/RegistryAuthBanner.svelte';
 import RegistryCard from '../lib/RegistryCard.svelte';
 import RegistryFilterBar, { type RegistryTypeFilter, type RegistryView } from '../lib/RegistryFilterBar.svelte';
 import RegistryDetailsDialog from '../lib/RegistryDetailsDialog.svelte';
 import RegistryConfigureDialog from '../lib/RegistryConfigureDialog.svelte';
-import type { RegistryServer } from '/@shared/src/types';
+import { AUTH_POLL_ATTEMPTS, AUTH_POLL_INTERVAL_MS, type RegistryAuthUi } from '../lib/registryAuthFlow';
+import {
+  ToolHiveRegistryError,
+  type RegistryAuthStatus,
+  type RegistryServer,
+  type ServerInfo,
+} from '/@shared/src/types';
 
 const DEBOUNCE_MS = 300;
 
@@ -25,6 +32,36 @@ let error = $state<{ name?: string; message: string }>();
 let dialog = $state<{ mode: 'details' | 'configure'; server: RegistryServer }>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
+
+// --- registry auth (F6-02) -----------------------------------------------------------------
+let serverInfo = $state<ServerInfo | undefined>();
+let authStatus = $state<RegistryAuthStatus | undefined>();
+let authUi = $state<RegistryAuthUi>({ mode: 'hidden' });
+let signingOut = false;
+let destroyed = false;
+let authPollSeq = 0;
+
+/** B3 capability gate: every registry-auth affordance is absent unless advertised. */
+const registryAuthSupported = $derived(serverInfo?.capabilities?.registryAuth === true);
+/** The typed 503 { code: 'registry_auth_required' } envelope F3 surfaces (branch on `code`). */
+const authRequiredError = $derived(
+  registryAuthSupported && error instanceof ToolHiveRegistryError && error.code === 'registry_auth_required'
+    ? error
+    : undefined,
+);
+/**
+ * Banner precedence: an active flow step (pending / login-error / timeout) wins, then the
+ * derived auth-required state, then the session confirmations (signed-in / signed-out).
+ * Undefined means no auth chrome at all — the honest default when nothing is actionable.
+ */
+const authBanner = $derived.by(() => {
+  if (!registryAuthSupported) return undefined;
+  if (authUi.mode === 'pending' || authUi.mode === 'login-error' || authUi.mode === 'timeout') return authUi;
+  if (authRequiredError) return { mode: 'required' as const, message: authRequiredError.message };
+  if (authUi.mode === 'signed-in' || authUi.mode === 'signed-out') return authUi;
+  return undefined;
+});
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Remote entries are URL-backed (`remote_servers`); everything else is image-backed (`servers`). */
 const isRemote = (server: RegistryServer): boolean => server.url !== undefined;
@@ -101,10 +138,105 @@ function goSettings(): void {
   router.goto('/settings');
 }
 
+// --- registry auth flow (F6-02) -------------------------------------------------------------
+
+/** Capability + auth-status probe on mount; any failure just keeps the auth UI absent. */
+async function loadAuthContext(): Promise<void> {
+  try {
+    const info = await toolhiveClient.getServerInfo();
+    if (destroyed) return;
+    serverInfo = info;
+  } catch {
+    if (destroyed) return;
+    serverInfo = undefined;
+    return;
+  }
+  if (serverInfo?.capabilities?.registryAuth !== true) return;
+  try {
+    const status = await toolhiveClient.getRegistryAuthStatus();
+    if (destroyed) return;
+    authStatus = status;
+  } catch {
+    // No status reported yet: the banner still works, and sign-in polling re-probes.
+  }
+}
+
+async function refreshAuthStatus(): Promise<void> {
+  try {
+    const status = await toolhiveClient.getRegistryAuthStatus();
+    if (destroyed) return;
+    authStatus = status;
+  } catch {
+    // The last reported state stays; the next successful probe updates it.
+  }
+}
+
+/**
+ * Kick-off semantics (B3-05): registryLogin resolving means the login was kicked off (or a
+ * cached token answered fast) — NEVER proof of authentication. A typed rejection (400
+ * OAuth-not-configured) surfaces immediately; otherwise the poll below is the only proof.
+ */
+async function signIn(): Promise<void> {
+  if (authUi.mode === 'pending') return;
+  const pollId = ++authPollSeq;
+  authUi = { mode: 'pending' };
+  try {
+    await toolhiveClient.registryLogin();
+  } catch (err) {
+    if (destroyed || pollId !== authPollSeq) return;
+    authUi = { mode: 'login-error', message: err instanceof Error ? err.message : String(err) };
+    return;
+  }
+  if (destroyed || pollId !== authPollSeq) return;
+  await waitForRegistryAuthenticated(pollId);
+}
+
+/** Polls ToolHive's reported auth_status until authenticated, or an honest timeout. */
+async function waitForRegistryAuthenticated(pollId: number): Promise<void> {
+  for (let attempt = 0; attempt < AUTH_POLL_ATTEMPTS; attempt++) {
+    await sleep(AUTH_POLL_INTERVAL_MS);
+    if (destroyed || pollId !== authPollSeq) return;
+    try {
+      const status = await toolhiveClient.getRegistryAuthStatus();
+      if (destroyed || pollId !== authPollSeq) return;
+      authStatus = status;
+      if (status.auth_status === 'authenticated') {
+        // ToolHive reported it — the only proof this UI accepts. Reload the blocked catalog.
+        authUi = { mode: 'signed-in' };
+        void load(query.trim());
+        return;
+      }
+    } catch {
+      // A transient probe failure must not end the wait; the attempt budget decides.
+    }
+  }
+  if (!destroyed && pollId === authPollSeq) authUi = { mode: 'timeout' };
+}
+
+/** Clears the cached tokens, then refreshes the reported state and the catalog. */
+async function signOut(): Promise<void> {
+  if (signingOut) return;
+  signingOut = true;
+  try {
+    await toolhiveClient.registryLogout();
+    if (destroyed) return;
+    authUi = { mode: 'signed-out' };
+    await Promise.allSettled([refreshAuthStatus(), load(query.trim())]);
+  } catch (err) {
+    if (!destroyed) error = err instanceof Error ? err : { message: String(err) };
+  } finally {
+    signingOut = false;
+  }
+}
+
 onMount(() => {
   load('');
+  void loadAuthContext();
 });
-onDestroy(() => clearTimeout(timer));
+onDestroy(() => {
+  destroyed = true;
+  clearTimeout(timer);
+});
 </script>
 
 <div class="thv-page">
@@ -124,7 +256,16 @@ onDestroy(() => clearTimeout(timer));
     disabled={refreshing}
     onSearchInput={handleSearchInput} />
 
-  {#if error}
+  {#if authBanner}
+    <RegistryAuthBanner
+      state={authBanner}
+      authStatus={authStatus}
+      onSignIn={() => void signIn()}
+      onRetryCatalog={() => load(query.trim())}
+      onSignOut={() => void signOut()}
+      onConfigureSource={goSettings} />
+  {/if}
+  {#if error && authRequiredError === undefined}
     <ErrorBanner error={error} onRetry={() => load(query.trim())} pending={loading} />
   {/if}
 
