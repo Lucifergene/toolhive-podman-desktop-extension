@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { router } from 'tinro';
 import App from './App.svelte';
@@ -61,10 +61,16 @@ afterEach(() => {
 describe('App custom-server dialog', () => {
   test('opens the App-owned dialog from MCP Servers and restores focus on close', async () => {
     render(App);
-    const trigger = await screen.findByRole('button', { name: /enter image manually/i });
+    const trigger = await screen.findByRole('button', { name: /add server/i });
     trigger.focus();
     await fireEvent.click(trigger);
-    expect(await screen.findByRole('dialog', { name: /add local mcp server/i })).toBeInTheDocument();
+    const addDialog = await screen.findByRole('dialog', { name: 'Add MCP server' });
+    await fireEvent.input(within(addDialog).getByLabelText(/image, package, or upstream url/i), {
+      target: { value: 'mcp/fetch' },
+    });
+    await fireEvent.click(within(addDialog).getByRole('button', { name: 'Review configuration' }));
+    const runForm = await screen.findByRole('dialog', { name: /add local mcp server/i });
+    expect(within(runForm).getByLabelText(/^image$/i)).toHaveValue('mcp/fetch');
     await fireEvent.click(screen.getByRole('button', { name: /close dialog/i }));
     await waitFor(() => expect(trigger).toHaveFocus());
   });
@@ -106,10 +112,17 @@ describe('App custom-server dialog', () => {
   test('successful submission closes the dialog and returns to MCP Servers', async () => {
     const route = trackRoute();
     render(App);
-    const trigger = await screen.findByRole('button', { name: /enter image manually/i });
+    const trigger = await screen.findByRole('button', { name: /add server/i });
     await fireEvent.click(trigger);
+    const addDialog = await screen.findByRole('dialog', { name: 'Add MCP server' });
+    await fireEvent.input(within(addDialog).getByLabelText(/image, package, or upstream url/i), {
+      target: { value: 'mcp/new' },
+    });
+    await fireEvent.click(within(addDialog).getByRole('button', { name: 'Review configuration' }));
+    await screen.findByRole('dialog', { name: /add local mcp server/i });
+    // The reference from the Add server dialog is the prefilled image.
+    expect(screen.getByLabelText(/^image$/i)).toHaveValue('mcp/new');
     await fireEvent.input(screen.getByLabelText(/^name/i), { target: { value: 'new-server' } });
-    await fireEvent.input(screen.getByLabelText(/^image$/i), { target: { value: 'mcp/new' } });
     await fireEvent.click(screen.getByRole('button', { name: /^install$/i }));
     await waitFor(() =>
       expect(api.createWorkload).toHaveBeenCalledWith(

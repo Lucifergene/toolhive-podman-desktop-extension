@@ -328,6 +328,7 @@ import { router } from 'tinro';
 import type { BulkStartResult, ServerInfo, Workload } from '/@shared/src/types';
 import { ToolHiveDeleteTimeoutError } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
+import AddServerDialog from '../lib/AddServerDialog.svelte';
 import BulkStartDialog from '../lib/BulkStartDialog.svelte';
 import BulkStartFeedback from '../lib/BulkStartFeedback.svelte';
 import EditConfigurationDialog from '../lib/EditConfigurationDialog.svelte';
@@ -422,6 +423,10 @@ interface EditTarget {
 }
 let editTarget = $state<EditTarget | undefined>();
 let groupsOpen = $state(false);
+
+// --- Add server (F7) ------------------------------------------------------------------------
+/** The shared "Add server ▾" dialog state; the continuation hands the reference to onAddServer. */
+let addOpen = $state(false);
 
 /** B3 capability gates: an unsupported surface is absent, never disabled-and-confusing. */
 const canEditWorkload = $derived(serverInfo?.capabilities?.workloadEdit === true);
@@ -880,7 +885,7 @@ $effect(() => {
         type="button"
         class="thv-button thv-button-primary"
         disabled={noServer || recovering}
-        onclick={() => onAddServer()}>Enter image manually</button>
+        onclick={() => (addOpen = true)}>Add server <span aria-hidden="true">▾</span></button>
     </div>
   </div>
 
@@ -1167,6 +1172,15 @@ $effect(() => {
         {/if}
       </div>
     {/if}
+  {/if}
+
+  {#if addOpen}
+    <AddServerDialog
+      onClose={() => (addOpen = false)}
+      onContinue={image => {
+        addOpen = false;
+        onAddServer({ image });
+      }} />
   {/if}
 
   {#if bulkPreview}

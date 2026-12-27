@@ -1484,3 +1484,59 @@ describe('Workload edit & groups entry points (F5)', () => {
     expect(screen.getByTestId('group-delete-confirm')).toBeInTheDocument();
   });
 });
+
+describe('Add server CTA (F7)', () => {
+  test('the header CTA opens the shared Add MCP server dialog and Cancel closes it', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: /add server/i }));
+    await tick(0);
+    const dialog = screen.getByRole('dialog', { name: 'Add MCP server' });
+    expect(dialog).toHaveTextContent('One shared workflow: Registry, Local image/package, or Remote URL.');
+    expect(within(dialog).getByRole('button', { name: 'Review configuration' })).toBeInTheDocument();
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await tick(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('the CTA is disabled while there is no ToolHive server', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'none' });
+    await mountWith([]);
+    expect(screen.getByRole('button', { name: /add server/i })).toBeDisabled();
+  });
+
+  test('a local reference continues into the onAddServer hook as the image prefill', async () => {
+    const onAddServer = vi.fn();
+    api.getWorkloads.mockResolvedValue([w('alpha')]);
+    render(Workloads, { props: { onAddServer } });
+    await tick(0);
+
+    await fireEvent.click(screen.getByRole('button', { name: /add server/i }));
+    await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
+      target: { value: 'mcp/fetch' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
+    await tick(0);
+
+    expect(onAddServer).toHaveBeenCalledExactlyOnceWith({ image: 'mcp/fetch' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('the remote source browses the registry instead of inventing a create', async () => {
+    const onAddServer = vi.fn();
+    api.getWorkloads.mockResolvedValue([w('alpha')]);
+    render(Workloads, { props: { onAddServer } });
+    await tick(0);
+
+    await fireEvent.click(screen.getByRole('button', { name: /add server/i }));
+    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Browse the registry' }));
+    await tick(0);
+
+    let path = '';
+    router.subscribe(r => (path = r.path))();
+    expect(path).toBe('/registry');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onAddServer).not.toHaveBeenCalled();
+  });
+});
