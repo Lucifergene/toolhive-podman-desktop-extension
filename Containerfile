@@ -21,6 +21,6 @@ FROM scratch
 COPY --from=builder /opt/app-root/extension /extension
 
 LABEL org.opencontainers.image.title="ToolHive" \
-        org.opencontainers.image.description="Manage ToolHive MCP servers" \
+        org.opencontainers.image.description="Manage local and remote MCP servers through ToolHive" \
         org.opencontainers.image.vendor="akundu" \
         io.podman-desktop.api.version=">= 1.12.0"

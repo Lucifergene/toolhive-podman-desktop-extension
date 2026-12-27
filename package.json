@@ -1,7 +1,7 @@
 {
   "name": "toolhive-monorepo",
   "displayName": "ToolHive",
-  "description": "Manage ToolHive MCP servers",
+  "description": "Manage local and remote MCP servers through ToolHive",
   "version": "0.1.1",
   "publisher": "akundu",
   "private": true,
