@@ -9,6 +9,15 @@ import type { ToolHiveRestClient } from './toolhive-rest-client';
 const VERSION_FLOOR = [0, 79, 0] as const;
 const PODMAN_HOST_ACCESS_VERSION = [0, 80, 0] as const;
 const TOOLHIVE_ERROR_BODY_SNIPPET_MAX = 200;
+/**
+ * Version floor for the S1 redesign surfaces this backend advertises: workload edit
+ * (POST /workloads/{name}/edit), groups CRUD, remote-workload auth (oauth_config on
+ * create/edit) and registry auth (status/login/logout). All four verified at v0.80.0
+ * by the B3-01 spike; no lower bound was established (same situation as podmanHostAccess).
+ *
+ * Source: docs/research/2026-12-27-thv-edit-groups-remote-auth-spike.md §4.
+ */
+const REDESIGN_SURFACES_VERSION = [0, 80, 0] as const;
 
 /**
  * ToolHive v0.79.0's workload API documents package create, secret references,
@@ -19,17 +28,23 @@ const TOOLHIVE_ERROR_BODY_SNIPPET_MAX = 200;
  * - https://github.com/stacklok/toolhive/blob/v0.79.0/docs/server/docs.go
  * - https://github.com/stacklok/toolhive/blob/v0.79.0/pkg/api/v1/secrets.go
  * - https://github.com/stacklok/toolhive/blob/v0.80.0/docs/server/docs.go
+ * - B3-01 spike (edit/groups/remote-auth, all at v0.80.0), see REDESIGN_SURFACES_VERSION.
  */
 export function getToolHiveCapabilities(version?: string): ToolHiveCapabilities {
   const parsed = parseVersion(version);
   if (!parsed) return allCapabilities(false);
 
+  const redesignSurfaces = compareVersion(parsed, REDESIGN_SURFACES_VERSION) >= 0;
   return {
     packages: compareVersion(parsed, VERSION_FLOOR) >= 0,
     secrets: compareVersion(parsed, VERSION_FLOOR) >= 0,
     volumes: compareVersion(parsed, VERSION_FLOOR) >= 0,
     networkProfiles: compareVersion(parsed, VERSION_FLOOR) >= 0,
     podmanHostAccess: compareVersion(parsed, PODMAN_HOST_ACCESS_VERSION) >= 0,
+    workloadEdit: redesignSurfaces,
+    groups: redesignSurfaces,
+    remoteAuth: redesignSurfaces,
+    registryAuth: redesignSurfaces,
   };
 }
 
@@ -40,6 +55,10 @@ function allCapabilities(value: boolean): ToolHiveCapabilities {
     volumes: value,
     networkProfiles: value,
     podmanHostAccess: value,
+    workloadEdit: value,
+    groups: value,
+    remoteAuth: value,
+    registryAuth: value,
   };
 }
 
