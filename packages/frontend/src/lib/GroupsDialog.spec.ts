@@ -118,6 +118,15 @@ describe('GroupsDialog (F5-02)', () => {
     expect(screen.getByTestId('group-delete-confirm')).toBeInTheDocument();
   });
 
+  test('the protected default group offers no reachable Delete action; other groups keep theirs', async () => {
+    await mountDialog();
+    const defaultDelete = within(groupRow('default')).getByTestId('delete-group');
+    expect(defaultDelete).toBeDisabled();
+    expect(defaultDelete).toHaveAttribute('title', 'The default group is protected');
+    expect(within(groupRow('engineering')).getByTestId('delete-group')).toBeEnabled();
+    expect(within(groupRow('engineering')).getByTestId('delete-group')).not.toHaveAttribute('title');
+  });
+
   test('Escape cancels an open confirmation first, and only then closes the modal', async () => {
     const { onClose } = await mountDialog();
     await fireEvent.click(within(groupRow('engineering')).getByTestId('delete-group'));

@@ -70,6 +70,25 @@ describe('ReauthDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  test('Escape closes and returns focus to the trigger that opened the dialog', async () => {
+    const trigger = document.createElement('button');
+    document.body.append(trigger);
+    try {
+      trigger.focus();
+      const onClose = vi.fn();
+      const { unmount } = render(ReauthDialog, {
+        props: { name: 'github', statusContext: undefined, onClose, onAccepted: vi.fn() },
+      });
+      expect(trigger).not.toHaveFocus(); // focus moved into the dialog on open
+      await fireEvent.keyDown(screen.getByTestId('reauth-dialog'), { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      unmount(); // the parent unmounts the dialog on close
+      expect(trigger).toHaveFocus();
+    } finally {
+      trigger.remove();
+    }
+  });
+
   test('an accepted restart issues restartWorkload and hands off (ACCEPTED ≠ authenticated)', async () => {
     const { onAccepted } = mount({ name: 'github' });
     await fireEvent.click(screen.getByTestId('reauth-submit'));

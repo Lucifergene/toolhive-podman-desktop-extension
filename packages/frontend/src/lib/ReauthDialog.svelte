@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { dialogFocus } from './dialogFocus';
 import { toolhiveClient } from '../api/client';
 import { ToolHiveConnectionError, ToolHiveNoServerError } from '/@shared/src/types';
 
@@ -37,6 +38,11 @@ let fieldError = $state<string>();
 let dialogElement = $state<HTMLDivElement | undefined>();
 let closed = false;
 
+// Focus restore: the trigger that opened this dialog gets focus back on close (Escape,
+// Cancel and the accepted-restart handoff all unmount it in the parent).
+const focus = dialogFocus();
+focus.capture();
+
 function errMsg(e: unknown): string {
   if (e instanceof Error) return e.message;
   if (typeof e === 'string') return e;
@@ -58,6 +64,7 @@ onMount(() => {
 });
 onDestroy(() => {
   closed = true;
+  focus.restore();
 });
 
 async function submit(): Promise<void> {

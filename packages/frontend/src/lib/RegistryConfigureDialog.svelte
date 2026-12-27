@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { dialogFocus } from './dialogFocus';
 import { focusHeading } from './focusHeading';
 import { registryWorkloadName } from './registryWorkloadName';
 import { toolhiveClient } from '../api/client';
@@ -58,6 +59,12 @@ let fieldErrors = $state<Record<string, string>>({});
 let dialogElement: HTMLDivElement;
 let closed = false;
 
+// Focus restore: the trigger that opened this dialog gets focus back on close (Escape,
+// Cancel and the install handoff all unmount it in the parent). Captured before the
+// {@attach focusHeading} effect moves focus into the dialog.
+const focus = dialogFocus();
+focus.capture();
+
 const maxErrorLength = 300;
 const inputClass =
   'w-full rounded border border-[var(--pd-border)] bg-[var(--pd-content-bg)] px-2 py-1.5 text-[var(--pd-default-text)]';
@@ -71,6 +78,7 @@ onMount(() => {
 
 onDestroy(() => {
   closed = true;
+  focus.restore();
 });
 
 async function loadCapabilities(): Promise<void> {

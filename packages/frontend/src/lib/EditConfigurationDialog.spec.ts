@@ -150,6 +150,33 @@ describe('EditConfigurationDialog (F5-01)', () => {
     expect(request.proxy_mode).toBe('streamable-http');
   });
 
+  test('a Windows drive-letter host path parses whole: host, container and access mode stay intact', async () => {
+    await mountDialog({ configOverrides: { volumes: ['C:\\host:/container:ro'] } });
+    expect((screen.getByLabelText('Host path 1') as HTMLInputElement).value).toBe('C:\\host');
+    expect((screen.getByLabelText('Container path 1') as HTMLInputElement).value).toBe('/container');
+    expect((screen.getByLabelText('Access mode 1') as HTMLSelectElement).value).toBe('ro');
+  });
+
+  // formatVolume(parseVolume(x)) === x: an untouched volume row must resubmit the exact
+  // wire form it was prefilled from — the full-replace edit may not corrupt volume specs
+  // (splitting on every ':' turns `C:\host:/container:ro` into host=`C`, container=`\host`).
+  test.each(['/srv/data:/data:ro', '/srv/data:/data', 'C:\\host:/container:ro', 'C:\\host:/container'])(
+    'volume %s round-trips untouched through parse and format',
+    async spec => {
+      await mountDialog({ configOverrides: { volumes: [spec] } });
+      const [, request] = await submit();
+      expect(request.volumes).toEqual([spec]);
+    },
+  );
+
+  test('editing an unrelated field adds no phantom volume errors on a Windows drive-letter row', async () => {
+    await mountDialog({ configOverrides: { volumes: ['C:\\host:/container:ro'] } });
+    await fireEvent.input(screen.getByLabelText('Env key 1'), { target: { value: 'REGION2' } });
+    const [, request] = await submit();
+    expect(request.env_vars).toEqual({ REGION2: 'eu' });
+    expect(request.volumes).toEqual(['C:\\host:/container:ro']);
+  });
+
   test('network_isolation is ALWAYS explicit: toggling on sends true', async () => {
     await mountDialog(); // echo says false
     await fireEvent.click(screen.getByLabelText('Network isolation'));
@@ -298,5 +325,28 @@ describe('EditConfigurationDialog (F5-01)', () => {
     expect(api.listGroups).not.toHaveBeenCalled();
     const [, request] = await submit();
     expect(request.group).toBe('default');
+  });
+
+  test('Escape closes and returns focus to the trigger that opened the dialog', async () => {
+    const trigger = document.createElement('button');
+    document.body.append(trigger);
+    try {
+      trigger.focus();
+      const onClose = vi.fn();
+      const { unmount } = render(EditConfigurationDialog, {
+        name: 'slack',
+        status: 'stopped',
+        onClose,
+        onSubmitted: vi.fn(),
+      });
+      await screen.findByText('Transport and proxy');
+      expect(trigger).not.toHaveFocus(); // focus moved into the dialog on open
+      await fireEvent.keyDown(screen.getByTestId('edit-configuration-dialog'), { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      unmount(); // the parent unmounts the dialog on close
+      expect(trigger).toHaveFocus();
+    } finally {
+      trigger.remove();
+    }
   });
 });

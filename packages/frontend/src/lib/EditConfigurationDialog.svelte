@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { dialogFocus } from './dialogFocus';
 import { toolhiveClient } from '../api/client';
 import {
   ToolHiveConnectionError,
@@ -88,6 +89,11 @@ let newGroupName = $state('');
 let creatingGroup = $state(false);
 let acknowledged = $state(false);
 
+// Focus restore: the trigger that opened this dialog gets focus back on close (Escape,
+// Cancel and the submit handoff all unmount it in the parent).
+const focus = dialogFocus();
+focus.capture();
+
 let pending = $state(false);
 let unavailable = $state(false);
 let timeoutNote = $state(false);
@@ -138,6 +144,7 @@ onMount(() => {
 
 onDestroy(() => {
   closed = true;
+  focus.restore();
 });
 
 async function load(): Promise<void> {
@@ -175,14 +182,29 @@ async function load(): Promise<void> {
   }
 }
 
-/** Parse a thv wire volume "host:container[:ro|:rw]" into an editable row. */
+/**
+ * Parse a thv wire volume "host:container[:ro|:rw]" into an editable row.
+ *
+ * Parsed from the RIGHT: the access mode is the trailing `:ro`/`:rw` segment when present,
+ * then the remainder splits into host/container AT ITS LAST COLON — the host side may itself
+ * contain a colon (a Windows drive letter, e.g. `C:\host:/container:ro`) while the container
+ * side is a POSIX path and never does. Splitting on every colon corrupts such rows
+ * (host=`C`, container=`\host`), which surfaces as phantom validation errors on untouched
+ * volume rows and would re-serialize a corrupted spec on submit.
+ */
 function parseVolume(spec: string): VolumeRow {
-  const parts = spec.split(':');
-  const accessMode = parts[2] === 'ro' ? 'ro' : 'rw';
+  let rest = spec;
+  let accessMode: 'ro' | 'rw' = 'rw';
+  const trailing = rest.slice(rest.lastIndexOf(':') + 1);
+  if (trailing === 'ro' || trailing === 'rw') {
+    accessMode = trailing;
+    rest = rest.slice(0, rest.lastIndexOf(':'));
+  }
+  const containerColon = rest.lastIndexOf(':');
   return {
     id: nextRowId++,
-    host: parts[0] ?? '',
-    container: parts[1] ?? '',
+    host: containerColon === -1 ? rest : rest.slice(0, containerColon),
+    container: containerColon === -1 ? '' : rest.slice(containerColon + 1),
     accessMode,
   };
 }

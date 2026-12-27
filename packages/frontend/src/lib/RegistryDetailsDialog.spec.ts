@@ -81,4 +81,21 @@ describe('RegistryDetailsDialog', () => {
     await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  test('Escape closes and returns focus to the trigger that opened the dialog', async () => {
+    const trigger = document.createElement('button');
+    document.body.append(trigger);
+    try {
+      trigger.focus();
+      const onClose = vi.fn();
+      const { unmount } = render(RegistryDetailsDialog, { server: full, onClose, onConfigure: vi.fn() });
+      expect(trigger).not.toHaveFocus(); // focus moved into the dialog on open
+      await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledExactlyOnceWith();
+      unmount(); // the parent unmounts the dialog on close
+      expect(trigger).toHaveFocus();
+    } finally {
+      trigger.remove();
+    }
+  });
 });

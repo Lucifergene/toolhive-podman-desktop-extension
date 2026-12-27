@@ -1,4 +1,6 @@
 <script lang="ts">
+import { onDestroy } from 'svelte';
+import { dialogFocus } from './dialogFocus';
 import { focusHeading } from './focusHeading';
 import type { RegistryServer } from '/@shared/src/types';
 
@@ -31,6 +33,16 @@ function formatDate(value: string): string {
 }
 
 let dialogElement: HTMLDivElement;
+
+// Focus restore: the trigger that opened this dialog gets focus back on close (Escape,
+// Close and the configure handoff all unmount it in the parent). Captured before the
+// {@attach focusHeading} effect moves focus into the dialog.
+const focus = dialogFocus();
+focus.capture();
+
+onDestroy(() => {
+  focus.restore();
+});
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
