@@ -101,6 +101,11 @@ re-litigated during implementation:
   The F5 dialog handles this honestly ("edit continues; refresh to
   observe"). Follow-up: adopt the `createWorkload` background-status
   pattern (creates[] in getServerInfo) for edits.
+- **Three `⋮` menu entries from the mockup** — "Authenticate…" (re-auth
+  lives on the detail recovery callout per F6 scope), "Customize tools…"
+  (upstream `tools` is a filter, not a discovered inventory — B3-01/E0)
+  and "Copy to group…" (no upstream copy/move endpoint — B3-01). Each is
+  spike-justified; recorded here so success criterion 1 stays satisfied.
 
 ## Success criteria
 

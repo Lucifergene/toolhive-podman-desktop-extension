@@ -51,7 +51,7 @@ implementation) and its *Test* column is filled when the test exists.
 | B3-03 | B3 | edit surface (update/getConfig/export) | `toolhive-rest-client.spec.ts` (full-replace, long timeout, 400/404) | **done** — merged in `82995e0` |
 | B3-04 | B3 | groups CRUD | `api-impl.spec.ts` (201/409/204, default-400 typed) | **done** — merged in `82995e0` |
 | B3-05 | B3 | registry auth + typed 503 hydration | `toolhive-rest-client.spec.ts` (structured error, login fast-window) | **done** — merged in `82995e0` |
-| F1-01..04 | F1 | table layout/tabs/selection/actions | `Workloads.spec.ts` (72 tests) + `serverTable.spec.ts` (26) + `RowMenu`/`StatusInfo` specs | **done** — merged in `f44ff73`, live-verified in browser |
+| F1-01..04 | F1 | table layout/tabs/selection/actions | `Workloads.spec.ts` (72 tests) + `serverTable.spec.ts` (26) + `RowMenu`/`StatusInfo` specs | **done** — merged in `f44ff73`, live-verified in browser; ⋮ container/terminal links deferred (strategy *Deferred*: needs navigation API + container-id path) |
 | F1-05 | F1 | status ⓘ popover → detail link | `StatusInfo.spec.ts` (7) | **done** — merged in `f44ff73` |
 | F1-06 | F1 | existing states preserved | all 39 pre-existing behavior tests kept green (12 legitimately updated) | **done** — merged in `f44ff73` |
 | F1-07 | F1 | nav attribution + Settings community statement | `Nav.spec.ts` | **done** — merged in `f44ff73` |
