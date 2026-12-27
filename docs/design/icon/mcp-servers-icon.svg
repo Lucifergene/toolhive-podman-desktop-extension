@@ -1,0 +1,27 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  role="img"
+  aria-label="MCP servers connected to an endpoint"
+>
+  <g
+    stroke="currentColor"
+    stroke-width="1.35"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <rect x="3.3" y="1.5" width="17.4" height="4.2" rx="0.85" />
+    <rect x="3.3" y="7.1" width="17.4" height="4.2" rx="0.85" />
+    <rect x="3.3" y="12.7" width="17.4" height="4.2" rx="0.85" />
+    <path d="M12 16.9v2.4m-3.5 1h2.5m2 0h2.5" />
+    <circle cx="12" cy="20.3" r="1" />
+  </g>
+  <g fill="currentColor">
+    <circle cx="6.1" cy="3.6" r="0.55" />
+    <circle cx="6.1" cy="9.2" r="0.55" />
+    <circle cx="6.1" cy="14.8" r="0.55" />
+  </g>
+</svg>

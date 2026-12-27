@@ -1,0 +1,134 @@
+# S1 · MCP Server Management Redesign
+
+> **GH issue:** [#8](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/8) · **Board:** [ToolHive for Podman Desktop](https://github.com/users/Lucifergene/projects/5)
+> **Type:** strategy · **Status:** Backlog
+
+## Outcome
+
+Podman Desktop users manage local and remote MCP servers through ToolHive
+with the approved, Podman-native redesign shipped in production: one
+Servers table with exact statuses, bulk start with per-item outcomes, a
+responsive registry, detail views with recovery guidance, and the ability
+to edit workloads, manage groups and clear remote authentication blockers.
+
+## User journey (the backbone)
+
+The epics hang off this narrative. A story that serves no step below does
+not belong in S1.
+
+1. **Discover** — browse, search and filter the registry; inspect a
+   server's details before committing to it. *(F3)*
+2. **Run** — configure a server (required fields, review) and launch it.
+   *(F3, E0)*
+3. **Monitor** — see every server with its exact backend status; sort,
+   filter by status/type/search, select rows. *(F1, B1)*
+4. **Understand** — drill into a server: context, transport, logs, and why
+   it needs attention. *(F4, B1)*
+5. **Act** — start/stop/restart/delete one server; start many with a
+   preview and per-item outcomes. *(F1, F2, B2)*
+6. **Maintain** — edit a workload's configuration, manage groups, clear
+   remote authentication blockers. *(F5, F6, B3)*
+7. **Trust** — naming, attribution, settings and the icon make the
+   extension look native and stay honest about being community-run.
+   *(P1)*
+
+## Scope
+
+- **Servers table** — selection with select-all/indeterminate/count,
+  sortable columns, status tabs synchronized with the search box, Local /
+  Remote type filter, clickable status details, compact
+  `Start/Stop · Restart · ⋮` actions with container/details links inside `⋮`.
+- **Status taxonomy** — All · Running · Starting/stopping · Stopped ·
+  Needs attention. Transitioning covers Starting/Stopping/Removing;
+  Needs attention covers Error/Unhealthy/Unknown/Unauthenticated/
+  Auth retrying/Policy stopped; ordinary Stopped excludes Policy stopped.
+  The UI shows exact backend status, never inferred auth/health.
+- **Bulk start only** — preview of per-item outcomes; no bulk stop/delete,
+  no extra confirmation dialog. Bulk-start eligibility: every selected
+  workload except Running/Starting, including Unhealthy and
+  Unauthenticated; an accepted request does not prove authentication or
+  health.
+- **Registry** — responsive three-column cards, search, Local/Remote/
+  Collections filter, Cards/List toggle, Configure shortcut, More details,
+  refresh, Add custom server.
+- **Server detail & recovery** — Overview with full context and per-class
+  recovery guidance (remote Unhealthy may self-recover; local Unhealthy
+  generally needs a restart).
+- **Workload edit** — edit a workload's configuration within what the
+  ToolHive API supports, feature-gated when it does not.
+- **Groups** — create/assign groups; group visibility in the table.
+- **Remote auth** — surface remote authentication blockers as attention
+  states and clear them where the API allows.
+- **Branding** — **MCP Servers** in the sidebar, **ToolHive MCP Servers**
+  in the catalog, scope description "Manage local and remote MCP servers
+  through ToolHive", subtle "Powered by ToolHive" attribution,
+  community/not-endorsed statement, approved transparent outlined icon.
+
+## Out of scope
+
+- Clients, Skills management, Chat Playground, custom agents.
+- Workload **upgrade** surface (deferred; see *Deferred* below).
+
+## Deferred
+
+Decisions to keep something out of v1, with reasons, so they are not
+re-litigated during implementation:
+
+- **Workload upgrade flows** — the locked mockup has no upgrade surface;
+  re-open as a future strategy if the API grows one.
+- **Registry badges/logos/version metadata** in the mockup are
+  illustrative; unsupported metadata is not invented for v1.
+
+## Success criteria
+
+1. Every behavior in the locked mockup is either implemented against the
+   real ToolHive API or explicitly listed in *Deferred* above.
+2. Every acceptance criterion in every story maps to at least one
+   automated test — the full chain AC → test → story → epic → journey step
+   is recorded in [`traceability.md`](traceability.md).
+3. `npm run build`, `lint:check`, `typecheck`, `svelte:check`
+   (0 new errors) and `npm test` are green on the integration branch.
+4. Every merged diff passed an independent fresh-context review against
+   its acceptance criteria.
+5. The extension installs and its core flows run on Podman
+   Desktop >= 1.12; any residual runtime risk is documented in the H1
+   findings.
+6. No breaking changes: extension ID `toolhive`, `toolhive.*`
+   configuration keys, command IDs, view type, stored user data, and the
+   `>=1.12.0` engines floor all remain unchanged.
+
+## Delivery waves
+
+| Wave | Contents | Parallelism |
+|---|---|---|
+| **0 · Foundation** | E0 contract & fixtures, plus all **spikes** (B2-01, B3-01, F3-01) that gate Wave 1 design | Serial; human approves the contract |
+| **1 · Build** | B1, B2, B3, F1, F2, F3, F4, F5, F6, P1 | Parallel agents, one worktree per agent, contracts-first via E0 |
+| **2 · Integration** | I1 — ordered merges, real-client swap, live ToolHive end-to-end | One integration owner |
+| **3 · Hardening** | H1 — independent review, accessibility, 1.12 verification | Review agents |
+
+## Epic index
+
+| Epic | Title | Journey step | Wave | GH | Depends on |
+|---|---|---|---|---|---|
+| E0 | Shared contract & fixtures | underpins all | 0 | [#9](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/9) | spikes B2-01/B3-01/F3-01 |
+| B1 | Backend workload metadata projection | Monitor, Understand | 1 | [#10](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/10) | E0 |
+| B2 | Backend bulk start | Act | 1 | [#11](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/11) | B2-01, E0 |
+| B3 | Backend edit, groups & remote auth | Maintain | 1 | [#19](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/19) | B3-01, E0 |
+| F1 | Servers table | Monitor, Act | 1 | [#12](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/12) | E0 |
+| F2 | Bulk start UI | Act | 1 | [#13](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/13) | F1, B2 |
+| F3 | Registry | Discover, Run | 1 | [#14](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/14) | F3-01, E0 |
+| F4 | Server detail & recovery | Understand | 1 | [#15](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/15) | F1, B1 |
+| F5 | Workload edit & groups UI | Maintain | 1 | [#20](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/20) | B3, F1 |
+| F6 | Remote auth UI | Maintain | 1 | [#21](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/21) | B3, F1 |
+| P1 | Branding & packaging | Trust | 1 | [#16](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/16) | — |
+| I1 | Integration | all | 2 | [#17](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/17) | all Wave 1 |
+| H1 | Review & hardening | all | 3 | [#18](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/18) | I1 |
+
+## References
+
+- Locked interactive mockup: [`../../../design/toolhive-ui/index.html`](../../../design/toolhive-ui/index.html)
+- Design notes: [`../../../design/toolhive-ui/README.md`](../../../design/toolhive-ui/README.md)
+- Status/search spec: [`../../../superpowers/specs/2026-12-27-toolhive-server-status-search-design.md`](../../../superpowers/specs/2026-12-27-toolhive-server-status-search-design.md)
+- Bulk-start spec: [`../../../superpowers/specs/2026-12-27-toolhive-bulk-start-design.md`](../../../superpowers/specs/2026-12-27-toolhive-bulk-start-design.md)
+- Studio parity research: [`../../../research/2026-12-27-studio-parity-and-podman-integration.md`](../../../research/2026-12-27-studio-parity-and-podman-integration.md)
+- Podman-native UI research: [`../../../research/2026-12-27-podman-native-ui-research.md`](../../../research/2026-12-27-podman-native-ui-research.md)

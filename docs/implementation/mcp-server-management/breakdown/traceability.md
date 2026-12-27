@@ -1,0 +1,42 @@
+# Traceability index
+
+The chain every acceptance criterion must be able to walk:
+**AC → test → story → epic → journey step → strategy success criterion.**
+
+This file is maintained as stories land. Until stories are implemented,
+it records the plan: which story owns which acceptance criterion. Rows are
+added when a story's acceptance criteria are written (before
+implementation) and its *Test* column is filled when the test exists.
+
+## Journey steps
+
+| # | Step | Epics |
+|---|---|---|
+| 1 | Discover | F3 |
+| 2 | Run | F3, E0 |
+| 3 | Monitor | F1, B1 |
+| 4 | Understand | F4, B1 |
+| 5 | Act | F1, F2, B2 |
+| 6 | Maintain | F5, F6, B3 |
+| 7 | Trust | P1 |
+
+## Spike findings registry
+
+| Spike | Question it answers | Findings doc | Gates |
+|---|---|---|---|
+| [E0-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/22) | Which workload fields does thv v0.80 actually return? | pending | E0-02, E0-03, B1-01 |
+| [B2-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/23) | Does the bulk restart endpoint return per-item outcomes? | pending | E0-03, B2-02 |
+| [B3-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/24) | Which edit/groups/remote-auth endpoints exist? | pending | E0-03, B3-02..05, F5, F6 |
+| [F3-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/25) | Do registry collections exist upstream? | pending | E0-03, F3-05 |
+
+## Story → acceptance criteria → tests
+
+| Story | Epic | ACs | Tests | Status |
+|---|---|---|---|---|
+| E0-01 | E0 | 4 | n/a (spike — findings doc) | not started |
+| B2-01 | B2 | 4 | n/a (spike) | not started |
+| B3-01 | B3 | 5 | n/a (spike) | not started |
+| F3-01 | F3 | 4 | n/a (spike) | not started |
+
+*Remaining rows are added as story files are detailed in
+[`stories/`](stories/).*
