@@ -71,6 +71,7 @@ implementation) and its *Test* column is filled when the test exists.
 | F6-01 | F6 | auth surfacing + workload re-auth action | `ReauthDialog.spec.ts` | **done** — merged in `9d68e33` |
 | F6-02 | F6 | registry sign-in/out flow | `RegistryAuthBanner.spec.ts` + `registryAuthFlow` | **done** — merged in `9d68e33` |
 | F7 | F5/F1 completion | unified Add server ▾ dialog (Local/Package/Remote-honest-deferral) | `AddServerDialog.spec.ts` (8) + `Workloads.spec.ts` (4) | **done** — merged in `7783ea5` |
+| H1 fix wave 1 | H1 | volume round-trip, default-group guard, dialog focus restore | `EditConfigurationDialog.spec.ts` (+7), `GroupsDialog.spec.ts` (+1), focus tests (+3) | **done** — merged in `948612f` |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
