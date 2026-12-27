@@ -33,6 +33,11 @@ implementation) and its *Test* column is filled when the test exists.
 
 | Story | Epic | ACs | Tests | Status |
 |---|---|---|---|---|
+| E0-02 | E0 | workload/registry types + taxonomy | `types.spec.ts` (conformance, taxonomy exhaustive, isZeroTimestamp) + `workload-status.spec.ts` | **done** — merged in `6312124` |
+| E0-03 | E0 | redesign RPC surface (additive) | `types.spec.ts` additivity pins (274-288) + mock-client contract tests | **done** — merged in `6312124` |
+| E0-04 | E0 | fixture-backed mock client | `mock-client.spec.ts` (kick-off/poll, full-replace, default-group 400) | **done** — merged in `6312124` |
+| E0-05 | E0 | mockup-state fixtures (12 rows, all 11 statuses) | `fixtures.spec.ts` + consumed by every F-spec | **done** — merged in `6312124` |
+| E0-projection | E0 | listRegistry carries real fields | `toolhive-rest-client.spec.ts` (full projection incl. sensitive-headers exclusion) | **done** — H1-A blocker fix on the integration branch |
 | E0-01 | E0 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B2-02 | B2 | fan-out composition | `api-impl.spec.ts` (mixed 404/400, all-success) | **done** — merged in `b1f78e8`, checks re-run by coordinator |
 | B2-03 | B2 | partial failure + transport loss | `api-impl.spec.ts` (ECONNREFUSED/ETIMEDOUT per item, input order, empty batch, no-server) | **done** — merged in `b1f78e8` |

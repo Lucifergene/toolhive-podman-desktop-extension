@@ -301,7 +301,7 @@ describe('ToolHiveRestClient', () => {
     ]);
   });
 
-  test('listRegistry maps the registries response', async () => {
+  test('listRegistry maps the registries response with the full E0 projection (H1-A blocker fix)', async () => {
     reply(
       200,
       JSON.stringify({
@@ -312,6 +312,12 @@ describe('ToolHiveRestClient', () => {
             description: 'Time server',
             image: 'ghcr.io/stacklok/dockyard/uvx/mcp-server-time:2026.11.18',
             repository_url: 'https://github.com/x/time',
+            tier: 'Official',
+            status: 'Active',
+            tags: ['time'],
+            metadata: { stars: 12, last_updated: '2026-11-23T18:12:42Z' },
+            overview: '## Time MCP Server',
+            transport: 'stdio',
           },
         ],
         remote_servers: [
@@ -321,6 +327,9 @@ describe('ToolHiveRestClient', () => {
             description: 'Hosted elsewhere',
             repository_url: 'https://github.com/example/remote',
             url: 'https://mcp.example.com',
+            tier: 'Community',
+            status: 'Deprecated',
+            transport: 'streamable-http',
             headers: [{ name: 'Authorization', default: 'must-not-be-exposed' }],
           },
         ],
@@ -336,14 +345,26 @@ describe('ToolHiveRestClient', () => {
         description: 'Time server',
         image: 'ghcr.io/stacklok/dockyard/uvx/mcp-server-time:2026.11.18',
         repository: 'https://github.com/x/time',
+        tier: 'Official',
+        status: 'Active',
+        tags: ['time'],
+        metadata: { stars: 12, last_updated: '2026-11-23T18:12:42Z' },
+        overview: '## Time MCP Server',
+        transport: 'stdio',
       },
       {
         name: 'io.example/remote',
         title: 'Remote server',
         description: 'Hosted elsewhere',
         repository: 'https://github.com/example/remote',
+        tier: 'Community',
+        status: 'Deprecated',
+        transport: 'streamable-http',
+        url: 'https://mcp.example.com',
       },
     ]);
+    // Sensitive header defaults from the raw payload never cross the projection.
+    expect(JSON.stringify(result)).not.toContain('must-not-be-exposed');
   });
 
   // -------------------------------------------------------------------------

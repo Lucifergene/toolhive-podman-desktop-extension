@@ -56,6 +56,14 @@ interface RawRegistryServer {
   description?: string;
   image?: string;
   repository_url?: string;
+  tier?: 'Official' | 'Community';
+  status?: 'Active' | 'Deprecated';
+  tags?: string[];
+  metadata?: { stars?: number; last_updated?: string };
+  overview?: string;
+  transport?: string;
+  /** Upstream URL — present on remote entries only (F3-01 spike AC1). */
+  url?: string;
 }
 
 /** One entry of GET /registry's `registries` envelope (auth fields per B3-01 spike §3.1). */
@@ -206,17 +214,26 @@ export class ToolHiveRestClient {
     const data = this.json<{ servers?: RawRegistryServer[]; remote_servers?: RawRegistryServer[] }>(
       await this.request('GET', `${BASE}/registry/default/servers`),
     );
-    const metadata = (s: RawRegistryServer) => ({
+    // E0/F3-01 projection: carry the real registry payload fields the UI renders
+    // (tier, status, tags, metadata, overview, transport; url on remote entries).
+    // Provenance: live-captured v0.80.0 payload in
+    // docs/research/2026-12-27-thv-registry-collections-spike.md (AC1/AC4).
+    const metadata = (s: RawRegistryServer): RegistryServer => ({
       name: s.name,
       title: s.title,
       description: s.description,
       repository: s.repository_url,
-    });
-    const servers: RegistryServer[] = (data.servers ?? []).map(s => ({
-      ...metadata(s),
+      tier: s.tier,
+      status: s.status,
+      tags: s.tags,
+      metadata: s.metadata,
+      overview: s.overview,
+      transport: s.transport,
+      url: s.url,
       image: s.image,
-    }));
-    const remoteServers: RegistryServer[] = (data.remote_servers ?? []).map(s => metadata(s));
+    });
+    const servers: RegistryServer[] = (data.servers ?? []).map(metadata);
+    const remoteServers: RegistryServer[] = (data.remote_servers ?? []).map(metadata);
     return [...servers, ...remoteServers];
   }
 

@@ -106,9 +106,12 @@ export interface ToolHiveRedesignApi extends ToolHiveApi {
   /** Registry auth state of the thv server (browse-private-registry auth; distinct from workload auth). */
   getRegistryAuthStatus(): Promise<RegistryAuthStatus>;
   /**
-   * Interactive registry OAuth login: the flow runs server-side (it opens the browser there) and
-   * the promise resolves once authenticated. If the user's browser dance can exceed the 10s RPC
-   * window, poll getRegistryAuthStatus while it completes.
+   * Kicks off the interactive registry OAuth login (the flow runs server-side and opens
+   * the browser there). Resolution is a KICK-OFF acknowledgement, NOT proof of
+   * authentication: a fast 200 (cached tokens) resolves truthfully, otherwise the
+   * late outcome is deliberately swallowed and getRegistryAuthStatus() is the poll
+   * surface and the only source of truth for the real auth_status. A typed 400
+   * rejects synchronously when OAuth is not configured.
    */
   registryLogin(): Promise<{ status: 'authenticated' }>;
   /** Clears cached registry tokens; resolves once logged out. */
