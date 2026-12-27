@@ -217,29 +217,29 @@ test('closes the Run dialog when later case work fails after this case opened it
 // why_new=the existing version test covered only prerelease identity;
 // seam=none; no_claim=authenticity or layout of the host Extensions DOM (text fixtures).
 test('remote extension validation rejects unsafe provenance and requires the exact visible version', () => {
-  const card = 'ToolHive extension\nInstalled\nv0.1.0-rc.1\nPodman\n';
+  const card = 'ToolHive MCP Servers extension\nInstalled\nv0.1.0-rc.1\nPodman\n';
 
   assert.equal(typeof createWorkloadsUtils.validateRemoteExtensionCard, 'function');
   assert.throws(
     () => createWorkloadsUtils.validateRemoteExtensionCard(card, '0.1.0'),
-    /Expected ToolHive extension v0\.1\.0/,
+    /Expected ToolHive MCP Servers extension v0\.1\.0/,
   );
   assert.match(createWorkloadsUtils.validateRemoteExtensionCard(card, '0.1.0-rc.1'), /v0\.1\.0-rc\.1/);
 
   for (const { text, error } of [
     { text: '', error: /not shown as an installed extension/ },
-    { text: 'ToolHive extension\nInstall\nv0.1.0\nPodman\n', error: /not shown as an installed extension/ },
+    { text: 'ToolHive MCP Servers extension\nInstall\nv0.1.0\nPodman\n', error: /not shown as an installed extension/ },
     ...['devMode Extension', 'Bundled extension', 'Pre-installed'].map(provenance => ({
-      text: `ToolHive extension\nInstalled\nv0.1.0\n${provenance}\nPodman\n`,
+      text: `ToolHive MCP Servers extension\nInstalled\nv0.1.0\n${provenance}\nPodman\n`,
       error: /not a remote custom OCI extension/,
     })),
-    { text: 'ToolHive extension\nInstalled\nPodman\n', error: /version was not visible/ },
+    { text: 'ToolHive MCP Servers extension\nInstalled\nPodman\n', error: /version was not visible/ },
   ]) {
     assert.throws(() => createWorkloadsUtils.validateRemoteExtensionCard(text, '0.1.0'), error);
   }
   assert.equal(
-    createWorkloadsUtils.validateRemoteExtensionCard('ToolHive extension\nInstalled\nv0.1.0\nPodman\n', 'v0.1.0'),
-    'ToolHive extension | Installed | v0.1.0',
+    createWorkloadsUtils.validateRemoteExtensionCard('ToolHive MCP Servers extension\nInstalled\nv0.1.0\nPodman\n', 'v0.1.0'),
+    'ToolHive MCP Servers extension | Installed | v0.1.0',
   );
 });
 

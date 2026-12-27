@@ -55,25 +55,25 @@ export async function withOwnedRunDialog(session, run) {
 }
 
 export function validateRemoteExtensionCard(text, expectedVersion = process.env.PD_EXPECTED_TOOLHIVE_VERSION) {
-  const marker = 'ToolHive extension\nInstalled\n';
+  const marker = 'ToolHive MCP Servers extension\nInstalled\n';
   const start = text.indexOf(marker);
-  if (start < 0) throw new Error('ToolHive is not shown as an installed extension in Podman Desktop');
+  if (start < 0) throw new Error('ToolHive MCP Servers is not shown as an installed extension in Podman Desktop');
 
   const remainder = text.slice(start);
   const end = remainder.indexOf('\nPodman\n');
   const card = end < 0 ? remainder.slice(0, 500) : remainder.slice(0, end);
   if (/devMode Extension|Bundled extension|Pre-installed/i.test(card)) {
-    throw new Error(`ToolHive is not a remote custom OCI extension: ${card.replace(/\n/g, ' | ')}`);
+    throw new Error(`ToolHive MCP Servers is not a remote custom OCI extension: ${card.replace(/\n/g, ' | ')}`);
   }
 
   const version = card.match(/\bv(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?=$|[\s|])/m)?.[1];
   if (!version) {
-    throw new Error(`ToolHive extension version was not visible in the Installed list: ${card.replace(/\n/g, ' | ')}`);
+    throw new Error(`ToolHive MCP Servers extension version was not visible in the Installed list: ${card.replace(/\n/g, ' | ')}`);
   }
 
   const expected = expectedVersion?.replace(/^v/, '');
   if (expected && version !== expected) {
-    throw new Error(`Expected ToolHive extension v${expected}, found: ${card.replace(/\n/g, ' | ')}`);
+    throw new Error(`Expected ToolHive MCP Servers extension v${expected}, found: ${card.replace(/\n/g, ' | ')}`);
   }
   return card.replace(/\n/g, ' | ');
 }

@@ -23,7 +23,7 @@ export async function targets() {
  * The webview target does not exist until its panel has been opened at least
  * once, so every run has to do this before findWebview can succeed.
  */
-export async function openPanel(name = 'ToolHive', tries = 30) {
+export async function openPanel(name = 'MCP Servers', tries = 30) {
   for (let i = 0; i < tries; i++) {
     const host = (await targets().catch(() => [])).find(t => t.type === 'page' && t.url.includes('app.asar'));
     if (host?.webSocketDebuggerUrl) {

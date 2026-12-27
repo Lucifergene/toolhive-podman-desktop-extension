@@ -1,7 +1,7 @@
 {
   "name": "toolhive",
-  "displayName": "ToolHive",
-  "description": "Manage ToolHive MCP servers",
+  "displayName": "ToolHive MCP Servers",
+  "description": "Manage local and remote MCP servers through ToolHive",
   "version": "0.1.1",
   "icon": "icon.png",
   "publisher": "akundu",
