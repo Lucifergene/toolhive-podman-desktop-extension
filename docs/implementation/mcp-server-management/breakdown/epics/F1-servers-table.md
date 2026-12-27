@@ -55,6 +55,7 @@ connection-error states) still pass their tests.
 | F1-04 | story | Compact row actions + `⋮` menu with container/details links | F1-01 |
 | F1-05 | story | Status ⓘ popover linking to detail/recovery | F1-01 |
 | F1-06 | story | Preserve & test existing states (loading, empty, error, create banners) | F1-01..F1-04 |
+| F1-07 | story | Nav "Powered by ToolHive" attribution + Settings community statement (moved from P1-02 during Wave 1) | F1-01 |
 
 ## References
 

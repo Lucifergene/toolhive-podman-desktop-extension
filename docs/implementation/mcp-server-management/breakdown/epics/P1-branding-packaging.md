@@ -46,7 +46,7 @@ and green; icon assets verified (transparent PNG, correct hash recorded).
 | ID | Type | Title | Depends on |
 |---|---|---|---|
 | P1-01 | story | Manifest + extension title/labels + scope description | — |
-| P1-02 | story | Attribution & community statement (README/About/Settings) | — |
+| P1-02 | story | Attribution & community statement in README (frontend placements moved to F1-07) | — |
 | P1-03 | story | Icon: regenerate packaged PNG from approved vector | — |
 | P1-04 | story | Update tests/e2e referencing manifest or naming | P1-01 |
 
