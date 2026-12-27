@@ -1,7 +1,13 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import { ToolHiveApiError, ToolHiveConnectionError, type CreateWorkloadRequest } from '/@shared/src/types';
-import { ToolHiveApiImpl } from './api-impl';
+import {
+  ToolHiveApiError,
+  ToolHiveConnectionError,
+  ToolHiveRegistryError,
+  type CreateWorkloadRequest,
+  type UpdateWorkloadRequest,
+} from '/@shared/src/types';
+import { REGISTRY_LOGIN_FAST_WINDOW_MS, ToolHiveApiImpl } from './api-impl';
 import { getToolHiveCapabilities } from './create-workload';
 import { REQUEST_TIMEOUT_MS } from './toolhive-rest-client';
 
@@ -390,6 +396,10 @@ describe('ToolHiveApiImpl', () => {
       volumes: true,
       networkProfiles: true,
       podmanHostAccess: false,
+      workloadEdit: false,
+      groups: false,
+      remoteAuth: false,
+      registryAuth: false,
     });
     expect(getToolHiveCapabilities('v0.80.0')).toEqual({
       packages: true,
@@ -397,6 +407,10 @@ describe('ToolHiveApiImpl', () => {
       volumes: true,
       networkProfiles: true,
       podmanHostAccess: true,
+      workloadEdit: true,
+      groups: true,
+      remoteAuth: true,
+      registryAuth: true,
     });
     expect(getToolHiveCapabilities('v0.78.9')).toEqual({
       packages: false,
@@ -404,6 +418,10 @@ describe('ToolHiveApiImpl', () => {
       volumes: false,
       networkProfiles: false,
       podmanHostAccess: false,
+      workloadEdit: false,
+      groups: false,
+      remoteAuth: false,
+      registryAuth: false,
     });
     expect(getToolHiveCapabilities()).toEqual({
       packages: false,
@@ -411,6 +429,10 @@ describe('ToolHiveApiImpl', () => {
       volumes: false,
       networkProfiles: false,
       podmanHostAccess: false,
+      workloadEdit: false,
+      groups: false,
+      remoteAuth: false,
+      registryAuth: false,
     });
     expect(getToolHiveCapabilities('development')).toEqual(getToolHiveCapabilities());
     expect(getToolHiveCapabilities('v0.80.0-rc.1')).toEqual({
@@ -419,6 +441,10 @@ describe('ToolHiveApiImpl', () => {
       volumes: false,
       networkProfiles: false,
       podmanHostAccess: false,
+      workloadEdit: false,
+      groups: false,
+      remoteAuth: false,
+      registryAuth: false,
     });
   });
 
@@ -662,6 +688,197 @@ describe('ToolHiveApiImpl', () => {
     await expect(api.bulkStartWorkloads(['a'])).rejects.toMatchObject({ name: 'ToolHiveNoServerError' });
   });
 
+  // -------------------------------------------------------------------------
+  // B3-03 workload edit: async-accepted (kick-off) semantics — the promise proves
+  // acceptance only; the starting→running swap is observed via status polling.
+  // -------------------------------------------------------------------------
+
+  test('updateWorkload passes the full-replace request through and resolves at acceptance', async () => {
+    const updateWorkload = vi.fn().mockResolvedValue({ name: 'exa', port: 12544 });
+    const { api, client } = setup({ updateWorkload });
+    const request: UpdateWorkloadRequest = {
+      image: 'https://mcp.exa.ai/mcp',
+      network_isolation: false, // MUST be explicit: omitted means ON upstream
+      group: 'default',
+    };
+    expect(await api.updateWorkload('exa', request)).toEqual({ name: 'exa', port: 12544 });
+    expect(updateWorkload).toHaveBeenCalledExactlyOnceWith('exa', request);
+    // Kick-off: acceptance only — the backend never polls status itself, and never waits for running.
+    expect(client.getWorkloadStatus).not.toHaveBeenCalled();
+    expect(client.listWorkloads).not.toHaveBeenCalled();
+  });
+
+  test('updateWorkload propagates typed edit rejections (400 unknown group, 404 unknown workload)', async () => {
+    const updateWorkload = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ToolHiveApiError(400, `group 'nope' does not exist`, 'POST', '/api/v1beta/workloads/exa/edit'),
+      )
+      .mockRejectedValueOnce(
+        new ToolHiveApiError(404, 'workload not found', 'POST', '/api/v1beta/workloads/ghost/edit'),
+      );
+    const { api } = setup({ updateWorkload });
+    await expect(api.updateWorkload('exa', {})).rejects.toMatchObject({
+      name: 'ToolHiveApiError',
+      status: 400,
+      message: expect.stringContaining(`group 'nope' does not exist`),
+    });
+    await expect(api.updateWorkload('ghost', {})).rejects.toMatchObject({ name: 'ToolHiveApiError', status: 404 });
+  });
+
+  test('getWorkloadConfig and exportWorkload delegate to the client', async () => {
+    const config = { name: 'exa', image: 'https://mcp.exa.ai/mcp', network_isolation: true };
+    const exported = { name: 'exa', redacted: true };
+    const { api, client } = setup({
+      getWorkloadConfig: vi.fn().mockResolvedValue(config),
+      exportWorkload: vi.fn().mockResolvedValue(exported),
+    });
+    expect(await api.getWorkloadConfig('exa')).toEqual(config);
+    expect(await api.exportWorkload('exa')).toEqual(exported);
+    expect(client.getWorkloadConfig).toHaveBeenCalledExactlyOnceWith('exa');
+    expect(client.exportWorkload).toHaveBeenCalledExactlyOnceWith('exa');
+  });
+
+  test('getWorkloadConfig propagates a typed 404 envelope', async () => {
+    const getWorkloadConfig = vi
+      .fn()
+      .mockRejectedValue(new ToolHiveApiError(404, 'workload not found', 'GET', '/api/v1beta/workloads/ghost'));
+    const { api } = setup({ getWorkloadConfig });
+    await expect(api.getWorkloadConfig('ghost')).rejects.toMatchObject({ name: 'ToolHiveApiError', status: 404 });
+  });
+
+  // -------------------------------------------------------------------------
+  // B3-04 groups surface
+  // -------------------------------------------------------------------------
+
+  test('group surface delegates with the exact wire arguments', async () => {
+    const groups = [{ name: 'default', registered_clients: ['vscode'] }];
+    const { api, client } = setup({
+      listGroups: vi.fn().mockResolvedValue(groups),
+      createGroup: vi.fn().mockResolvedValue({ name: 'dev' }),
+      deleteGroup: vi.fn().mockResolvedValue(undefined),
+    });
+    expect(await api.listGroups()).toEqual(groups);
+    expect(await api.createGroup('dev')).toEqual({ name: 'dev' });
+    await api.deleteGroup('dev', true);
+    expect(client.listGroups).toHaveBeenCalledExactlyOnceWith();
+    expect(client.createGroup).toHaveBeenCalledExactlyOnceWith('dev');
+    expect(client.deleteGroup).toHaveBeenCalledExactlyOnceWith('dev', true);
+  });
+
+  test('group rejections keep typed envelopes: 409 conflict and protected-default 400', async () => {
+    const createGroup = vi
+      .fn()
+      .mockRejectedValue(new ToolHiveApiError(409, 'group dev already exists', 'POST', '/api/v1beta/groups'));
+    const deleteGroup = vi
+      .fn()
+      .mockRejectedValue(
+        new ToolHiveApiError(400, 'cannot delete group default', 'DELETE', '/api/v1beta/groups/default'),
+      );
+    const { api } = setup({ createGroup, deleteGroup });
+    await expect(api.createGroup('dev')).rejects.toMatchObject({ name: 'ToolHiveApiError', status: 409 });
+    await expect(api.deleteGroup('default', false)).rejects.toMatchObject({ name: 'ToolHiveApiError', status: 400 });
+  });
+
+  // -------------------------------------------------------------------------
+  // B3-05 registry auth surface
+  // -------------------------------------------------------------------------
+
+  test('registry auth status and logout delegate to the client', async () => {
+    const status = { auth_status: 'none' as const, auth_type: '' };
+    const { api, client } = setup({
+      getRegistryAuthStatus: vi.fn().mockResolvedValue(status),
+      registryLogout: vi.fn().mockResolvedValue({ status: 'logged_out' }),
+    });
+    expect(await api.getRegistryAuthStatus()).toEqual(status);
+    expect(await api.registryLogout()).toEqual({ status: 'logged_out' });
+    expect(client.getRegistryAuthStatus).toHaveBeenCalledExactlyOnceWith();
+    expect(client.registryLogout).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  test('registryLogin passes a fast 200 through unchanged', async () => {
+    const registryLogin = vi.fn().mockResolvedValue({ status: 'authenticated' });
+    const { api } = setup({ registryLogin });
+    expect(await api.registryLogin()).toEqual({ status: 'authenticated' });
+    expect(registryLogin).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  test('registryLogin rejects typed when OAuth is not configured (fast 400)', async () => {
+    const registryLogin = vi
+      .fn()
+      .mockRejectedValue(
+        new ToolHiveApiError(
+          400,
+          'oauth is not configured: PUT /api/v1beta/registry/default',
+          'POST',
+          '/api/v1beta/registry/auth/login',
+        ),
+      );
+    const { api } = setup({ registryLogin });
+    await expect(api.registryLogin()).rejects.toMatchObject({ name: 'ToolHiveApiError', status: 400 });
+  });
+
+  test('registryLogin resolves promptly once the interactive window runs long, swallowing the late outcome', async () => {
+    vi.useFakeTimers();
+    try {
+      const login = deferred<{ status: 'authenticated' }>();
+      const registryLogin = vi.fn(() => login.promise);
+      const { api } = setup({ registryLogin });
+      let settled: string | undefined;
+      const pending = api.registryLogin().then(
+        () => (settled = 'resolved'),
+        () => (settled = 'rejected'),
+      );
+
+      await vi.advanceTimersByTimeAsync(REGISTRY_LOGIN_FAST_WINDOW_MS - 1);
+      expect(settled).toBeUndefined(); // still inside the fast-answer window
+
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(settled).toBe('resolved'); // kick-off acknowledgment, not proof of authentication
+
+      // The flow continues server-side; a late failure must never surface as an unhandled rejection.
+      login.reject(new ToolHiveApiError(500, 'late login failure', 'POST', '/api/v1beta/registry/auth/login'));
+      await vi.advanceTimersByTimeAsync(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('structured registry errors reject with the serialized ToolHiveRegistryError envelope', async () => {
+    const listRegistry = vi
+      .fn()
+      .mockRejectedValue(
+        new ToolHiveRegistryError(
+          'registry_auth_required',
+          503,
+          'registry requires authentication: POST to /api/v1beta/registry/auth/login',
+        ),
+      );
+    const { api } = setup({ listRegistry });
+    await expect(api.listRegistry()).rejects.toMatchObject({
+      name: 'ToolHiveRegistryError',
+      status: 503,
+      code: 'registry_auth_required',
+      message: expect.stringContaining('/registry/auth/login'),
+    });
+  });
+
+  test.each([
+    ['updateWorkload', (api: ToolHiveApiImpl) => api.updateWorkload('x', {})],
+    ['getWorkloadConfig', (api: ToolHiveApiImpl) => api.getWorkloadConfig('x')],
+    ['exportWorkload', (api: ToolHiveApiImpl) => api.exportWorkload('x')],
+    ['listGroups', (api: ToolHiveApiImpl) => api.listGroups()],
+    ['createGroup', (api: ToolHiveApiImpl) => api.createGroup('dev')],
+    ['deleteGroup', (api: ToolHiveApiImpl) => api.deleteGroup('dev', false)],
+    ['getRegistryAuthStatus', (api: ToolHiveApiImpl) => api.getRegistryAuthStatus()],
+    ['registryLogin', (api: ToolHiveApiImpl) => api.registryLogin()],
+    ['registryLogout', (api: ToolHiveApiImpl) => api.registryLogout()],
+  ] as const)('%s rejects with the ToolHiveNoServerError envelope when no server', async (_method, invoke) => {
+    const { api } = setup({}, { getClient: () => undefined });
+    await expect(invoke(api)).rejects.toMatchObject({ name: 'ToolHiveNoServerError' });
+  });
+
   test('searchRegistry filters client-side', async () => {
     const { api } = setup({
       listRegistry: vi
@@ -695,6 +912,10 @@ describe('ToolHiveApiImpl', () => {
         volumes: true,
         networkProfiles: true,
         podmanHostAccess: true,
+        workloadEdit: true,
+        groups: true,
+        remoteAuth: true,
+        registryAuth: true,
       },
     });
   });

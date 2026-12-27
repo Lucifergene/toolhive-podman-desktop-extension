@@ -1,4 +1,4 @@
-import type { ToolHiveApi } from '/@shared/src/toolhive-api';
+import type { ToolHiveRedesignApi } from '/@shared/src/toolhive-api';
 import {
   ToolHiveApiError,
   ToolHiveNoServerError,
@@ -6,10 +6,14 @@ import {
   type CreateStatus,
   type CreateWorkloadRequest,
   type LogsPayload,
+  type RegistryAuthStatus,
+  type RegistryGroup,
   type RegistryServer,
   type ServerInfo,
+  type UpdateWorkloadRequest,
   type VolumePathSelectionResult,
   type Workload,
+  type WorkloadConfig,
 } from '/@shared/src/types';
 import type { ServerManager } from './server-manager';
 import type { InstallPhase } from './thv-installer';
@@ -52,6 +56,14 @@ function toBulkStartError(err: unknown): NonNullable<BulkStartResult['error']> {
 
 const VOLUME_PICKER_OPERATION_TTL_MS = 10 * 60 * 1000;
 const MAX_VOLUME_PICKER_OPERATIONS = 100;
+/**
+ * How long registryLogin waits for a fast upstream answer (400 "OAuth not configured" arrives
+ * immediately, as does a 200 when a valid token is already cached) before falling back to kick-off
+ * semantics: the interactive browser dance can run for minutes, far past the 10s RPC window, so the
+ * RPC resolves promptly and the frontend polls getRegistryAuthStatus for the real outcome.
+ * Exported for the spec (module-level, so RpcExtension does not publish it as an RPC channel).
+ */
+export const REGISTRY_LOGIN_FAST_WINDOW_MS = 5_000;
 
 type VolumePickerOperation =
   | { state: 'pending'; expiresAt: number }
@@ -106,7 +118,7 @@ function removeExpiredVolumePickerOperations(operations: Map<string, VolumePicke
   }
 }
 
-export class ToolHiveApiImpl implements ToolHiveApi {
+export class ToolHiveApiImpl implements ToolHiveRedesignApi {
   private readonly manager: ServerManager;
   private readonly configProvider: ToolHiveApiImplOptions['configProvider'];
 
@@ -172,6 +184,94 @@ export class ToolHiveApiImpl implements ToolHiveApi {
         return { name, accepted: false, error: toBulkStartError(outcome.reason) };
       });
     });
+  }
+
+  /**
+   * Full-replace edit (POST /workloads/{name}/edit): the workload is stopped, deleted, recreated and
+   * started — editing a running workload is allowed but always causes downtime, and the swap is
+   * asynchronous. The promise resolves at the 200 {name, port} ACCEPTANCE and never waits for the
+   * workload to reach running (kick-off semantics: poll getWorkloads/getWorkloadStatus for
+   * starting→running; this method issues no status calls of its own). The name is immutable and comes
+   * from the path argument; `network_isolation` MUST be explicit in the request (omitted ⇒ ON
+   * upstream); the group must already exist (400 otherwise); port 0/omitted preserves the port.
+   *
+   * F5/F6 note: upstream validates + pulls the image synchronously before answering (edit route =
+   * long-running class, see EDIT_TIMEOUT_MS). An edit that keeps the existing image answers in well
+   * under the RPC window; an edit that switches to an uncached image can outlast it, in which case
+   * the webview's await falls through to its timeout — observe the outcome via status polling, never
+   * via this promise alone.
+   */
+  updateWorkload(name: string, request: UpdateWorkloadRequest): Promise<{ name: string; port: number }> {
+    return withClient(this.manager, c => c.updateWorkload(name, request));
+  }
+
+  /**
+   * The GET /workloads/{name} run-config echo: the canonical edit round-trip source
+   * (getWorkloadConfig → mutate → updateWorkload). Completely different schema from the list
+   * Workload; secrets appear as store references only.
+   */
+  getWorkloadConfig(name: string): Promise<WorkloadConfig> {
+    return withClient(this.manager, c => c.getWorkloadConfig(name));
+  }
+
+  /** Redacted full RunConfig (OIDC/auth-middleware secrets stripped upstream) for display only; opaque shape. */
+  exportWorkload(name: string): Promise<unknown> {
+    return withClient(this.manager, c => c.exportWorkload(name));
+  }
+
+  /** Groups never list their workloads: derive membership from each workload's `group` field. */
+  listGroups(): Promise<RegistryGroup[]> {
+    return withClient(this.manager, c => c.listGroups());
+  }
+
+  /** Creates a group; resolves {name} on 201. Conflicts (existing name) reject upstream with 409. */
+  createGroup(name: string): Promise<{ name: string }> {
+    return withClient(this.manager, c => c.createGroup(name));
+  }
+
+  /**
+   * withWorkloads=false moves member workloads to the `default` group; true deletes all workloads in
+   * the group. Deleting the `default` group is rejected upstream with 400 — surfaced typed so the UI
+   * can gate it off (CONTRACTS.protectedGroupName).
+   */
+  deleteGroup(name: string, withWorkloads: boolean): Promise<void> {
+    return withClient(this.manager, c => c.deleteGroup(name, withWorkloads));
+  }
+
+  /** Registry auth state of the thv server (browse-private-registry auth; distinct from workload auth). */
+  getRegistryAuthStatus(): Promise<RegistryAuthStatus> {
+    return withClient(this.manager, c => c.getRegistryAuthStatus());
+  }
+
+  /**
+   * Interactive registry OAuth login: the flow runs SERVER-side (it opens the browser on the host),
+   * so the POST can easily outlast the 10s RPC window. Kick-off + poll convention (like
+   * createWorkload): fast upstream answers stay truthful — 400 "OAuth not configured" arrives
+   * immediately and rejects this RPC typed, and an already-cached token resolves a truthful 200 — but
+   * once REGISTRY_LOGIN_FAST_WINDOW_MS elapses the RPC resolves promptly while the flow continues in
+   * the background. From that point a resolved {status:'authenticated'} only means "login kicked
+   * off", never proof of authentication: the frontend MUST poll getRegistryAuthStatus for the flip to
+   * authenticated (a late failure is deliberately swallowed here).
+   */
+  registryLogin(): Promise<{ status: 'authenticated' }> {
+    return withClient(this.manager, async c => {
+      const login = c.registryLogin();
+      // Attached before the race: once the fast window elapses, the late outcome is intentionally
+      // dropped (polling is the source of truth), and a late rejection must never be unhandled.
+      login.catch(() => undefined);
+      let fastWindowTimer: ReturnType<typeof setTimeout> | undefined;
+      const fastWindow = new Promise<'fast-window-elapsed'>(resolve => {
+        fastWindowTimer = setTimeout(() => resolve('fast-window-elapsed'), REGISTRY_LOGIN_FAST_WINDOW_MS);
+      });
+      const outcome = await Promise.race([login, fastWindow]);
+      clearTimeout(fastWindowTimer);
+      return outcome === 'fast-window-elapsed' ? { status: 'authenticated' } : outcome;
+    });
+  }
+
+  /** Clears cached registry tokens; resolves once logged out. */
+  registryLogout(): Promise<{ status: 'logged_out' }> {
+    return withClient(this.manager, c => c.registryLogout());
   }
 
   deleteWorkload(name: string): Promise<{ stopIssued: boolean }> {

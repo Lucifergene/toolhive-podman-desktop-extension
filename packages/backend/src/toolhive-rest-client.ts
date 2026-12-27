@@ -3,11 +3,21 @@ import http from 'node:http';
 import type {
   CreateWorkloadRequest,
   LogsPayload,
+  RegistryAuthStatus,
+  RegistryGroup,
   RegistryServer,
+  RegistryErrorCode,
   ToolHiveCreateWorkloadRequest,
+  UpdateWorkloadRequest,
   Workload,
+  WorkloadConfig,
 } from '/@shared/src/types';
-import { ToolHiveApiError, ToolHiveConnectionError } from '/@shared/src/types';
+import {
+  isRegistryErrorCode,
+  ToolHiveApiError,
+  ToolHiveConnectionError,
+  ToolHiveRegistryError,
+} from '/@shared/src/types';
 
 const BASE = '/api/v1beta';
 /**
@@ -21,6 +31,18 @@ export const REQUEST_TIMEOUT_MS = 8_000;
  * Only the background create task in api-impl calls it, never an RPC hot path.
  */
 export const CREATE_TIMEOUT_MS = 7 * 60_000;
+/**
+ * POST /workloads/{name}/edit is mounted in thv's long-running route class (~11 min: validation may
+ * pull the image, exactly like create — B3-01 spike §1.1, workloads.go:117,133), so it cannot share
+ * the 8s default deadline. Mirror of CREATE_TIMEOUT_MS semantics.
+ */
+export const EDIT_TIMEOUT_MS = 7 * 60_000;
+/**
+ * POST /registry/auth/login blocks until the user completes the host-side OAuth browser dance, which
+ * can take minutes. api-impl never waits for it on the RPC hot path (kick-off + poll convention);
+ * the frontend observes the outcome via getRegistryAuthStatus.
+ */
+export const REGISTRY_LOGIN_TIMEOUT_MS = 5 * 60_000;
 
 interface RawResponse {
   status: number;
@@ -36,7 +58,33 @@ interface RawRegistryServer {
   repository_url?: string;
 }
 
+/** One entry of GET /registry's `registries` envelope (auth fields per B3-01 spike §3.1). */
+interface RawRegistryInfo {
+  name?: string;
+  auth_status?: RegistryAuthStatus['auth_status'];
+  auth_type?: string;
+}
+
 const enc = encodeURIComponent;
+
+/**
+ * Registry endpoints answer errors as STRUCTURED JSON `{code, message}` (503 registry_auth_required /
+ * registry_unavailable, 502 registry_legacy_format — B3-01 spike §3.1, upstream registry.go
+ * RegistryAuthRequiredCode), unlike the workload API's plain-text errors. Returns the structured
+ * payload only when the body really carries a known code; anything else (plain text, unknown or
+ * missing code, malformed JSON) falls back to the plain ToolHiveApiError path.
+ */
+function parseStructuredRegistryError(body: string): { code: RegistryErrorCode; message: string } | undefined {
+  try {
+    const data = JSON.parse(body) as { code?: unknown; message?: unknown };
+    if (isRegistryErrorCode(data?.code)) {
+      return { code: data.code, message: typeof data.message === 'string' ? data.message : body };
+    }
+  } catch {
+    // Plain-text error body (the workload API's convention): not a structured registry error.
+  }
+  return undefined;
+}
 
 /**
  * Explicit projection: never spread RPC input (which may contain transient secret values) onto the wire.
@@ -190,6 +238,84 @@ export class ToolHiveRestClient {
     return this.json(await this.request('POST', `${BASE}/workloads`, request, CREATE_TIMEOUT_MS));
   }
 
+  /**
+   * Full-replace edit (POST /workloads/{name}/edit): the request body IS the entire new run config —
+   * no PATCH/merge semantics exist upstream. The name is immutable and comes from the path, never the
+   * body. `network_isolation` MUST already be explicit in the caller's request (omitted ⇒ ON upstream
+   * — B3-01 spike §1.2); this method passes the body through untouched. 200 `{name, port}` only proves
+   * ACCEPTANCE: the stop→delete→recreate→start swap continues in the background (poll status; never
+   * wait here). `proxy_port` 0/omitted preserves the existing port. 400 bad request / unknown group,
+   * 404 unknown workload. Long timeout: validation may pull the image (spike §1.1).
+   */
+  async updateWorkload(name: string, request: UpdateWorkloadRequest): Promise<{ name: string; port: number }> {
+    return this.json(await this.request('POST', `${BASE}/workloads/${enc(name)}/edit`, request, EDIT_TIMEOUT_MS));
+  }
+
+  /**
+   * The GET /workloads/{name} run-config echo (a createRequest re-serialized from persisted state —
+   * a COMPLETELY different schema from the list `Workload`): the canonical edit round-trip source
+   * (getWorkloadConfig → mutate → updateWorkload). Secrets appear as store references only.
+   */
+  async getWorkloadConfig(name: string): Promise<WorkloadConfig> {
+    return this.json(await this.request('GET', `${BASE}/workloads/${enc(name)}`));
+  }
+
+  /** Redacted full RunConfig (OIDC/auth-middleware secrets stripped upstream) for display only; opaque shape. */
+  async exportWorkload(name: string): Promise<unknown> {
+    return this.json(await this.request('GET', `${BASE}/workloads/${enc(name)}/export`));
+  }
+
+  /**
+   * Groups never list their workloads: membership is derived from each workload's `group` field
+   * (B3-01 spike §2.1). `registered_clients` is normalized defensively in case upstream ever omits
+   * it (the live probe always carried it; only plugins/skills are documented omitempty).
+   */
+  async listGroups(): Promise<RegistryGroup[]> {
+    const data = this.json<{ groups?: RegistryGroup[] }>(await this.request('GET', `${BASE}/groups`));
+    return (data.groups ?? []).map(group => ({ ...group, registered_clients: group.registered_clients ?? [] }));
+  }
+
+  /** POST /groups `{name}` → 201 `{name}`; a duplicate name rejects 409 (typed). */
+  async createGroup(name: string): Promise<{ name: string }> {
+    return this.json(await this.request('POST', `${BASE}/groups`, { name }));
+  }
+
+  /**
+   * DELETE /groups/{name}?with-workloads=true|false → 204. false moves member workloads to the
+   * `default` group; true deletes them. Deleting `default` itself rejects 400 (typed) — gate it off
+   * in the UI (CONTRACTS.protectedGroupName).
+   */
+  async deleteGroup(name: string, withWorkloads: boolean): Promise<void> {
+    await this.request('DELETE', `${BASE}/groups/${enc(name)}?with-workloads=${withWorkloads}`);
+  }
+
+  /**
+   * Registry auth state of the thv SERVER (browse-private-registry auth; distinct from workload
+   * auth). GET /registry carries `registries[0].auth_status` (none|configured|authenticated) and
+   * `auth_type` ('oauth' when configured, '' when none — B3-01 spike §3.1). A missing envelope
+   * entry reads as "no auth", mirroring the `?? []` fallbacks of the other list endpoints.
+   */
+  async getRegistryAuthStatus(): Promise<RegistryAuthStatus> {
+    const data = this.json<{ registries?: RawRegistryInfo[] }>(await this.request('GET', `${BASE}/registry`));
+    const registry = data.registries?.[0];
+    return { auth_status: registry?.auth_status ?? 'none', auth_type: registry?.auth_type ?? '' };
+  }
+
+  /**
+   * Interactive OAuth login (serve mode): the flow runs server-side and opens a browser on the HOST,
+   * so the POST stays open until the user completes the dance — hence REGISTRY_LOGIN_TIMEOUT_MS, not
+   * the 8s default. Resolves `{status:'authenticated'}` on 200; 400 typed when OAuth is not
+   * configured. api-impl applies kick-off semantics on top of this.
+   */
+  async registryLogin(): Promise<{ status: 'authenticated' }> {
+    return this.json(await this.request('POST', `${BASE}/registry/auth/login`, undefined, REGISTRY_LOGIN_TIMEOUT_MS));
+  }
+
+  /** Clears cached registry tokens; resolves `{status:'logged_out'}` on 200. */
+  async registryLogout(): Promise<{ status: 'logged_out' }> {
+    return this.json(await this.request('POST', `${BASE}/registry/auth/logout`));
+  }
+
   private json<T>(res: RawResponse): T {
     return JSON.parse(res.body) as T;
   }
@@ -228,7 +354,7 @@ export class ToolHiveRestClient {
           const text = Buffer.concat(chunks).toString('utf8');
           const status = res.statusCode ?? 0;
           if (status < 200 || status >= 300) {
-            reject(new ToolHiveApiError(status, text, method, path));
+            reject(this.errorFromResponse(method, path, status, text));
             return;
           }
           resolve({ status, headers: res.headers, body: text });
@@ -238,6 +364,25 @@ export class ToolHiveRestClient {
       if (payload !== undefined) req.write(payload);
       req.end();
     });
+  }
+
+  /**
+   * Registry endpoints answer errors as structured JSON `{code, message}` (B3-01 spike §3.1), unlike
+   * the plain-text workload API: hydrate those to ToolHiveRegistryError so the frontend can branch on
+   * `code`. Scoped to /registry paths only — every other error (including plain-text registry bodies
+   * and non-registry endpoints) keeps the existing ToolHiveApiError contract unchanged.
+   */
+  private errorFromResponse(
+    method: string,
+    path: string,
+    status: number,
+    body: string,
+  ): ToolHiveApiError | ToolHiveRegistryError {
+    if (path.startsWith(`${BASE}/registry`)) {
+      const structured = parseStructuredRegistryError(body);
+      if (structured) return new ToolHiveRegistryError(structured.code, status, structured.message);
+    }
+    return new ToolHiveApiError(status, body, method, path);
   }
 
   private connError(method: string, path: string, err: Error): ToolHiveConnectionError {
