@@ -3,6 +3,8 @@ import {
   ToolHiveConnectionError,
   ToolHiveDeleteTimeoutError,
   ToolHiveNoServerError,
+  ToolHiveRegistryError,
+  isRegistryErrorCode,
 } from '/@shared/src/types';
 
 /**
@@ -31,12 +33,25 @@ export function hydrateError(err: unknown): unknown {
     case 'ToolHiveDeleteTimeoutError':
       out = new ToolHiveDeleteTimeoutError('');
       break;
+    case 'ToolHiveRegistryError':
+      // Envelope `code` is only trusted after the runtime guard; an unknown value falls back to
+      // the generic unavailable code so the class invariant (code: RegistryErrorCode) holds.
+      out = new ToolHiveRegistryError(
+        isRegistryErrorCode(o.code) ? o.code : 'registry_unavailable',
+        typeof o.status === 'number' ? o.status : 0,
+        message,
+      );
+      break;
   }
   if (!out) return err;
   out.message = message;
   // Preserve every other envelope field (reason, method, path, body, errno, cause, ...).
   for (const [k, v] of Object.entries(o)) {
     if (k !== 'name' && k !== 'message') (out as unknown as Record<string, unknown>)[k] = v;
+  }
+  // The copy loop above restores envelope values verbatim; re-assert the typed-code invariant.
+  if (out instanceof ToolHiveRegistryError && !isRegistryErrorCode(out.code)) {
+    out.code = 'registry_unavailable';
   }
   return out;
 }

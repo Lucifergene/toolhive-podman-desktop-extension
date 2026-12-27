@@ -1,0 +1,302 @@
+<script lang="ts">
+import { onDestroy, onMount } from 'svelte';
+import { focusHeading } from './focusHeading';
+import { registryWorkloadName } from './registryWorkloadName';
+import { toolhiveClient } from '../api/client';
+import {
+  ToolHiveConnectionError,
+  ToolHiveNoServerError,
+  type CreateWorkloadRequest,
+  type RequestedTransportType,
+  type RegistryServer,
+  type ToolHiveCapabilities,
+} from '/@shared/src/types';
+
+/**
+ * Configure flow for one registry entry (locked mockup: configureRegistry → reviewRegistry):
+ * required fields (workload name; group optional) → review summary → install.
+ *
+ * Install reuses the existing create pipeline's semantics (the same kick-off RunForm uses:
+ * createWorkload resolves once queued; progress and failures surface via
+ * getServerInfo().creates on MCP Servers). The entry's reference is prefilled — image for
+ * local (image-backed) entries, url for remote (URL-backed) entries.
+ *
+ * Remote entries: the current create pipeline (CreateWorkloadRequest) is image-only — it
+ * cannot create remote workloads — so the review step shows the prefilled URL summary and
+ * states that honestly instead of sending a request that cannot succeed.
+ */
+let {
+  server,
+  onClose,
+  onInstalled,
+}: {
+  server: RegistryServer;
+  onClose: () => void;
+  onInstalled: (name: string) => void;
+} = $props();
+
+const title = $derived(server.title ?? server.name);
+const reference = $derived(server.image ?? server.url ?? '');
+/** Only image-backed entries can go through the existing create pipeline. */
+const installable = $derived(server.image !== undefined);
+const transport = $derived<RequestedTransportType>(
+  server.transport === 'sse' || server.transport === 'streamable-http' ? server.transport : 'stdio',
+);
+
+let step = $state<'configure' | 'review'>('configure');
+// svelte-ignore state_referenced_locally
+let name = $state(registryWorkloadName(server.name));
+let group = $state('');
+let capabilities = $state<ToolHiveCapabilities | undefined>();
+let capabilityVersion = $state('');
+let capabilityLoadFailed = $state(false);
+let capabilityLoading = $state(true);
+let pending = $state(false);
+let unavailable = $state(false);
+let fieldError = $state<string>();
+let fieldErrors = $state<Record<string, string>>({});
+let dialogElement: HTMLDivElement;
+let closed = false;
+
+const maxErrorLength = 300;
+const inputClass =
+  'w-full rounded border border-[var(--pd-border)] bg-[var(--pd-content-bg)] px-2 py-1.5 text-[var(--pd-default-text)]';
+const subtleText = 'text-sm text-[var(--thv-muted)]';
+
+const available = () => capabilities?.packages ?? (capabilityLoadFailed && !capabilityLoading);
+
+onMount(() => {
+  void loadCapabilities();
+});
+
+onDestroy(() => {
+  closed = true;
+});
+
+async function loadCapabilities(): Promise<void> {
+  try {
+    const info = await toolhiveClient.getServerInfo();
+    if (closed) return;
+    capabilities = info.capabilities;
+    capabilityVersion = info.thvVersion ?? '';
+    capabilityLoadFailed = !info.capabilities;
+  } catch {
+    if (!closed) capabilityLoadFailed = true;
+  } finally {
+    if (!closed) capabilityLoading = false;
+  }
+}
+
+function validate(): boolean {
+  const errors: Record<string, string> = {};
+  if (!name.trim()) errors.name = 'Enter a server name.';
+  fieldErrors = errors;
+  if (Object.keys(errors).length) {
+    dialogElement?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    return false;
+  }
+  return true;
+}
+
+function review(event: Event): void {
+  event.preventDefault();
+  if (pending || capabilityLoading || !available() || !validate()) return;
+  fieldError = undefined;
+  unavailable = false;
+  step = 'review';
+  dialogElement?.querySelector<HTMLElement>('#registry-configure-title')?.focus();
+}
+
+function backToConfigure(): void {
+  step = 'configure';
+  dialogElement?.querySelector<HTMLElement>('#registry-configure-title')?.focus();
+}
+
+function buildRequest(): CreateWorkloadRequest {
+  const request: CreateWorkloadRequest = {
+    name: name.trim(),
+    image: server.image ?? '',
+    transport,
+    proxy_mode: transport === 'stdio' ? 'streamable-http' : transport,
+  };
+  if (group.trim()) request.group = group.trim();
+  return request;
+}
+
+function sanitize(message: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = message.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  return clean.length > maxErrorLength ? clean.slice(0, maxErrorLength) + '…' : clean;
+}
+
+async function install(): Promise<void> {
+  if (pending || closed || capabilityLoading || !available()) return;
+  pending = true;
+  fieldError = undefined;
+  unavailable = false;
+  try {
+    const request = buildRequest();
+    await toolhiveClient.createWorkload(request);
+    if (!closed) onInstalled(request.name);
+  } catch (error) {
+    if (closed) return;
+    if (error instanceof ToolHiveConnectionError || error instanceof ToolHiveNoServerError) {
+      unavailable = true;
+    } else {
+      fieldError = sanitize(error instanceof Error ? error.message : String(error));
+    }
+  } finally {
+    if (!closed) pending = false;
+  }
+}
+
+function close(): void {
+  if (closed) return;
+  closed = true;
+  onClose();
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    close();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const focusable = [
+    ...(dialogElement?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]',
+    ) ?? []),
+  ];
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogElement)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+</script>
+
+<div
+  class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6"
+  role="presentation"
+  onclick={event => event.target === event.currentTarget && close()}>
+  <div
+    bind:this={dialogElement}
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="registry-configure-title"
+    tabindex="-1"
+    class="registry-dialog flex max-h-[min(92vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[var(--thv-border)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
+    onkeydown={onKeydown}>
+    <header class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--thv-border)] p-5">
+      <div>
+        <h2 id="registry-configure-title" class="text-xl font-semibold outline-none" {@attach focusHeading}>
+          {step === 'configure' ? `Configure ${title}` : `Review ${name.trim()}`}
+        </h2>
+        <p class={subtleText}>
+          {step === 'configure'
+            ? `Registry entry ${title} · ${reference}`
+            : 'Review the configuration before installing.'}
+        </p>
+      </div>
+      <button type="button" class="rounded px-2 py-1 hover:bg-black/10" aria-label="Close dialog" onclick={close}
+        >×</button>
+    </header>
+
+    <form class="flex min-h-0 flex-1 flex-col" onsubmit={review}>
+      <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
+        {#if step === 'configure'}
+          {#if !capabilityLoading && capabilities && !capabilities.packages}
+            <div role="alert" class="rounded border border-amber-600 bg-amber-600/10 p-3">
+              Installing registry servers requires ToolHive v0.79.0 or newer. {capabilityVersion
+                ? `(connected: ${capabilityVersion})`
+                : ''}
+            </div>
+          {/if}
+          <label class="flex flex-col gap-1">
+            Workload name *
+            <input
+              class={inputClass}
+              aria-label="Workload name"
+              bind:value={name}
+              placeholder="my-server"
+              aria-invalid={!!fieldErrors.name}
+              aria-describedby={fieldErrors.name ? 'registry-name-error' : undefined} />
+            {#if fieldErrors.name}<span id="registry-name-error" role="alert" class="text-sm text-red-600"
+                >{fieldErrors.name}</span
+              >{/if}
+          </label>
+          <label class="flex flex-col gap-1">
+            Group
+            <input class={inputClass} aria-label="Group" bind:value={group} />
+            <span class={subtleText}>Optional; an unknown group is rejected by ToolHive when installing.</span>
+          </label>
+          <p class={subtleText}>Source: {reference} · {transport}.</p>
+        {:else}
+          <dl class="registry-meta">
+            <dt>Registry entry</dt>
+            <dd>{title}</dd>
+            <dt>Source</dt>
+            <dd class="font-mono text-xs">{reference}</dd>
+            <dt>Transport</dt>
+            <dd>{transport}</dd>
+            <dt>Group</dt>
+            <dd>{group.trim() || 'default'}</dd>
+          </dl>
+          {#if installable}
+            <div class="registry-callout" role="note">
+              Install queues the workload and pulls the image in the background — an uncached image can take a few
+              minutes. Progress and failures appear on MCP Servers.
+            </div>
+          {:else}
+            <div class="registry-callout" role="note">
+              Remote registry entries are served at their upstream URL. This extension version installs local
+              (image-backed) servers only, so no installation is sent for this entry.
+            </div>
+          {/if}
+        {/if}
+
+        {#if unavailable}
+          <div role="alert" class="flex items-center gap-3 rounded border border-red-600 bg-red-600/10 p-3">
+            <span class="flex-1">Server unavailable</span>
+            <button type="button" class="thv-button" disabled={pending} onclick={() => install()}>Retry</button>
+          </div>
+        {/if}
+        {#if fieldError}<div
+            role="alert"
+            data-testid="field-error"
+            class="rounded border border-red-600 bg-red-600/10 p-3">
+            {fieldError}
+          </div>{/if}
+      </div>
+
+      <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--thv-border)] p-4">
+        {#if step === 'configure'}
+          <button type="button" class="thv-button" onclick={close}>Cancel</button>
+          <button
+            type="submit"
+            class="thv-button thv-button-primary"
+            disabled={pending || capabilityLoading || !available()}
+            aria-busy={pending}>Review installation</button>
+        {:else}
+          <button type="button" class="thv-button" onclick={backToConfigure}>Back</button>
+          {#if installable}
+            <button
+              type="button"
+              class="thv-button thv-button-primary"
+              disabled={pending || capabilityLoading || !available()}
+              aria-busy={pending}
+              onclick={() => install()}>{pending ? 'Installing…' : 'Install'}</button>
+          {:else}
+            <button type="button" class="thv-button" onclick={close}>Close</button>
+          {/if}
+        {/if}
+      </footer>
+    </form>
+  </div>
+</div>

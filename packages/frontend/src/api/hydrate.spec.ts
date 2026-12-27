@@ -5,6 +5,7 @@ import {
   ToolHiveConnectionError,
   ToolHiveDeleteTimeoutError,
   ToolHiveNoServerError,
+  ToolHiveRegistryError,
 } from '/@shared/src/types';
 
 describe('hydrateError', () => {
@@ -31,6 +32,22 @@ describe('hydrateError', () => {
     expect(hydrateError('boom')).toBe('boom');
     const other = { name: 'Other', message: 'm' };
     expect(hydrateError(other)).toBe(other);
+  });
+  test('rehydrates ToolHiveRegistryError so UI code can branch on code', () => {
+    const e = hydrateError(new ToolHiveRegistryError('registry_auth_required', 503, 'sign in required').toJSON());
+    expect(e).toBeInstanceOf(ToolHiveRegistryError);
+    expect((e as ToolHiveRegistryError).code).toBe('registry_auth_required');
+    expect((e as ToolHiveRegistryError).status).toBe(503);
+    expect((e as Error).message).toBe('sign in required');
+    const legacy = hydrateError(new ToolHiveRegistryError('registry_legacy_format', 502, 'convert it').toJSON());
+    expect((legacy as ToolHiveRegistryError).code).toBe('registry_legacy_format');
+    expect((legacy as ToolHiveRegistryError).status).toBe(502);
+  });
+  test('an unknown registry error code falls back to the generic unavailable code', () => {
+    const e = hydrateError({ name: 'ToolHiveRegistryError', message: 'm', code: 'bogus', status: 502 });
+    expect(e).toBeInstanceOf(ToolHiveRegistryError);
+    expect((e as ToolHiveRegistryError).code).toBe('registry_unavailable');
+    expect((e as ToolHiveRegistryError).status).toBe(502);
   });
   test('preserves extra envelope fields', () => {
     const e = hydrateError({
