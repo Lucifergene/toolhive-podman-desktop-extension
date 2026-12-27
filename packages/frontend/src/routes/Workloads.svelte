@@ -1,3 +1,326 @@
+<style>
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.toolbar-left {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.toolbar input[type='search'] {
+  width: 288px;
+  max-width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--thv-muted);
+  border-radius: 0;
+  padding: 6px 2px;
+  background: transparent;
+  color: var(--pd-default-text, inherit);
+}
+
+.toolbar input[type='search']::placeholder {
+  color: var(--thv-muted);
+}
+
+.toolbar select {
+  border: 1px solid var(--thv-border);
+  border-radius: 4px;
+  background: var(--pd-content-bg, transparent);
+  padding: 5px 8px;
+}
+
+.small {
+  font-size: 11px;
+}
+
+.muted {
+  color: var(--thv-muted);
+}
+
+.filters {
+  display: flex;
+  gap: 5px;
+  border-bottom: 1px solid var(--thv-border);
+  overflow: auto;
+}
+
+.tab {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--thv-muted);
+  padding: 8px 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab[aria-pressed='true'] {
+  border-bottom-color: var(--thv-accent);
+  color: var(--thv-accent);
+}
+
+.srv-table-frame {
+  overflow-x: auto;
+}
+
+.srv-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 6px;
+  text-align: left;
+  table-layout: fixed;
+}
+
+.srv-table th {
+  padding: 0 12px;
+  color: var(--thv-muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.selection-heading {
+  width: 42px;
+  text-align: center;
+}
+
+.col-name {
+  width: 22%;
+}
+
+.col-type {
+  width: 15%;
+}
+
+.col-group {
+  width: 15%;
+}
+
+.actions-heading {
+  width: 118px;
+  padding-right: 16px;
+  text-align: right;
+}
+
+.sort-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.sort-button:hover {
+  color: var(--pd-default-text, inherit);
+}
+
+.sort-mark {
+  margin-left: 3px;
+  font-size: 9px;
+  opacity: 0.65;
+}
+
+.srv-table td {
+  padding: 8px 12px;
+  border-top: 1px solid var(--thv-border);
+  border-bottom: 1px solid var(--thv-border);
+  background: color-mix(in srgb, var(--pd-default-text, #777) 4%, var(--pd-content-bg, transparent));
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.srv-table td:first-child,
+.srv-table td.selection-cell {
+  border-left: 1px solid var(--thv-border);
+  border-radius: 7px 0 0 7px;
+}
+
+.srv-table td:last-child,
+.srv-table td.actions-cell {
+  border-right: 1px solid var(--thv-border);
+  border-radius: 0 7px 7px 0;
+}
+
+.selection-cell {
+  text-align: center;
+}
+
+.select-box {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--thv-accent);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.select-box:disabled {
+  cursor: not-allowed;
+}
+
+.name-cell {
+  min-width: 0;
+}
+
+.server-name {
+  color: var(--pd-default-text, inherit);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.server-name:hover {
+  color: var(--thv-accent);
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.status {
+  color: var(--thv-muted);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.status.warning {
+  color: var(--thv-warning-text);
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--pd-default-text, #777) 12%, transparent);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.truncate {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--thv-muted);
+  font-size: 11px;
+}
+
+.actions-cell {
+  padding-right: 16px;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pd-default-text, #777) 10%, transparent);
+}
+
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.icon-button svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.confirm-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.confirm-text {
+  color: var(--thv-muted);
+  font-size: 11px;
+}
+
+.row-error {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.row-error-dismiss {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.callout {
+  margin-top: 4px;
+  padding: 12px 15px;
+  border-left: 2px solid var(--thv-accent);
+  background: color-mix(in srgb, var(--pd-default-text, #777) 5%, var(--pd-content-bg, transparent));
+  color: var(--thv-muted);
+  font-size: 11px;
+}
+
+.callout strong {
+  color: var(--pd-default-text, inherit);
+}
+
+@media (max-width: 900px) {
+  .secondary-col {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .source-col {
+    display: none;
+  }
+}
+</style>
+
 <script lang="ts">
 import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
@@ -6,11 +329,40 @@ import type { ServerInfo, Workload } from '/@shared/src/types';
 import { ToolHiveDeleteTimeoutError } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 import StatusBadge from '../lib/StatusBadge.svelte';
+import StatusInfo from '../lib/StatusInfo.svelte';
+import RowMenu from '../lib/RowMenu.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import { dismissVersionWarning, isVersionWarningDismissed } from '../lib/session';
+import {
+  STATUS_FILTERS,
+  STATUS_FILTER_EMPTY_LABELS,
+  STATUS_FILTER_LABELS,
+  bulkStartEligible,
+  filterWorkloads,
+  formatStatus,
+  parseServerQuery,
+  searchValueForStatus,
+  sortWorkloads,
+  workloadImage,
+  workloadType,
+  type SortKey,
+  type StatusFilter,
+  type TypeFilter,
+} from '../lib/serverTable';
 
-let { onAddServer = () => undefined }: { onAddServer?: (prefill?: { image?: string; name?: string }) => void } =
-  $props();
+let {
+  onAddServer = () => undefined,
+  onBulkStart = undefined,
+}: {
+  onAddServer?: (prefill?: { image?: string; name?: string }) => void;
+  /**
+   * F2 bulk-start hook: receives the eligible selection (every selected workload except
+   * Running/Starting, including Unhealthy and Unauthenticated). F1 renders the trigger and
+   * keeps it disabled while the eligible count is zero; F2 owns the preview dialog and the
+   * per-item outcomes. Absent means no bulk-start flow is wired yet.
+   */
+  onBulkStart?: (targets: Workload[]) => void;
+} = $props();
 
 const POLL_MS = 2000;
 const DELETE_POLL_MS = 2000;
@@ -45,6 +397,17 @@ let timer: ReturnType<typeof setInterval> | undefined;
 let destroyed = false;
 const errorTimers = new Set<ReturnType<typeof setTimeout>>();
 let refreshing = false;
+
+// --- Servers table state (locked mockup) -----------------------------------------------
+// The search box is the source of truth for the status filter; the tabs stay synchronized
+// by rewriting the `is:<status>` token inside it.
+let searchValue = $state('');
+let typeFilter = $state<TypeFilter>('all');
+let groupFilter = $state('all');
+let sortBy = $state<SortKey>('name');
+let sortDir = $state<'asc' | 'desc'>('asc');
+// Selected workload names: survives polls, cleared when a filter dimension changes or the row vanishes.
+let selected = $state(new Set<string>());
 
 const errName = (e: unknown): string | undefined =>
   e && typeof e === 'object' ? (e as { name?: string }).name : undefined;
@@ -98,6 +461,12 @@ async function refresh() {
       for (const n of [...deletedLocally]) if (!names.has(n)) deletedLocally.delete(n);
       workloads = list.filter(w => !deletedLocally.has(w.name)).sort((a, b) => a.name.localeCompare(b.name));
       for (const n of Object.keys(rows)) if (!names.has(n)) delete rows[n];
+      // Selection must never outlive the workload it points at.
+      if (selected.size) {
+        const present = new Set(workloads.map(w => w.name));
+        const pruned = new Set([...selected].filter(n => present.has(n)));
+        if (pruned.size !== selected.size) selected = pruned;
+      }
       bannerError = undefined;
       loaded = true;
     } catch (e) {
@@ -203,6 +572,7 @@ function markDeleted(name: string) {
   deletedLocally.add(name);
   workloads = workloads.filter(w => w.name !== name);
   delete rows[name];
+  if (selected.has(name)) selected = new Set([...selected].filter(n => n !== name));
 }
 
 const isNotFound = (e: unknown): boolean =>
@@ -260,7 +630,6 @@ function go(e: Event, href: string) {
 }
 
 const locked = (r: RowState): boolean => Boolean(r.busy) || Boolean(r.deleting);
-const isActiveStatus = (s: string) => s === 'running' || s === 'starting';
 const noServer = $derived(serverInfo?.mode === 'none');
 const serverStarting = $derived(noServer && Boolean(serverInfo?.starting));
 const failedCreates = $derived((serverInfo?.creates ?? []).filter(c => c.state === 'failed'));
@@ -272,6 +641,118 @@ async function dismissCreate(name: string) {
   if (serverInfo?.creates) serverInfo = { ...serverInfo, creates: serverInfo.creates.filter(c => c.name !== name) };
   await toolhiveClient.dismissCreate(name).catch(() => undefined);
 }
+
+// --- Table derivations -------------------------------------------------------------------
+const query = $derived(parseServerQuery(searchValue));
+const groups = $derived(
+  [...new Set(workloads.map(w => w.group).filter((g): g is string => typeof g === 'string' && g.length > 0))].sort(
+    (a, b) => a.localeCompare(b),
+  ),
+);
+const visible = $derived(
+  sortWorkloads(
+    filterWorkloads(workloads, {
+      status: query.status,
+      type: typeFilter,
+      group: groupFilter,
+      text: query.text,
+    }),
+    sortBy,
+    sortDir,
+  ),
+);
+const selectedVisibleCount = $derived(visible.filter(w => selected.has(w.name)).length);
+const allVisibleSelected = $derived(visible.length > 0 && selectedVisibleCount === visible.length);
+const someVisibleSelected = $derived(selectedVisibleCount > 0 && selectedVisibleCount < visible.length);
+const eligibleSelection = $derived(bulkStartEligible(workloads, selected));
+
+// Mockup fidelity: only these attention statuses render in the warning tone; auth_retrying is
+// automatic recovery in progress and deliberately stays muted, exactly as the mockup styles it.
+const WARNING_STATUSES = new Set(['error', 'unhealthy', 'unknown', 'unauthenticated', 'policy_stopped']);
+const isWarningStatus = (status: string): boolean => WARNING_STATUSES.has(status);
+
+const sortableColumns: Array<{ key: SortKey; label: string; className: string }> = [
+  { key: 'name', label: 'Name', className: 'col-name' },
+  { key: 'source', label: 'Type', className: 'col-type source-col' },
+  { key: 'group', label: 'Group', className: 'col-group secondary-col' },
+  { key: 'image', label: 'Image / upstream', className: 'col-image secondary-col' },
+];
+
+/** The ▲/▼/↕ mark each column header shows (mockup). */
+function sortMark(key: SortKey): string {
+  if (sortBy !== key) return '↕';
+  return sortDir === 'asc' ? '▲' : '▼';
+}
+
+/** aria-sort for each column header. */
+function ariaSortFor(key: SortKey): 'ascending' | 'descending' | 'none' {
+  if (sortBy !== key) return 'none';
+  return sortDir === 'asc' ? 'ascending' : 'descending';
+}
+
+// --- Table handlers -----------------------------------------------------------------------
+function clearSelection() {
+  selected = new Set();
+}
+
+function onSearchInput(e: Event) {
+  const input = e.currentTarget as HTMLInputElement;
+  const q = parseServerQuery(input.value);
+  // Contradictory tokens normalize to the last one (mockup behavior).
+  searchValue =
+    q.statusCount > 1 ? [q.text, q.status === 'all' ? '' : `is:${q.status}`].filter(Boolean).join(' ') : input.value;
+  clearSelection();
+}
+
+function setStatusFilter(status: StatusFilter) {
+  searchValue = searchValueForStatus(searchValue, status);
+  clearSelection();
+}
+
+function onFilterChange() {
+  clearSelection();
+}
+
+function onSort(key: SortKey) {
+  if (sortBy === key) {
+    sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortBy = key;
+    sortDir = 'asc';
+  }
+}
+
+function onSelectAllChange(e: Event) {
+  const checked = (e.currentTarget as HTMLInputElement).checked;
+  const next = new Set(selected);
+  for (const w of visible) {
+    if (checked) next.add(w.name);
+    else next.delete(w.name);
+  }
+  selected = next;
+}
+
+function onSelectRowChange(e: Event, name: string) {
+  const checked = (e.currentTarget as HTMLInputElement).checked;
+  const next = new Set(selected);
+  if (checked) next.add(name);
+  else next.delete(name);
+  selected = next;
+}
+
+function clearTextFilter() {
+  // Clearing removes ordinary text but preserves the chosen status filter (mockup behavior).
+  searchValue = query.status === 'all' ? '' : `is:${query.status}`;
+}
+
+function requestDelete(name: string) {
+  patchRow(name, { confirming: true, error: undefined });
+}
+
+// A selected group that no longer exists (e.g. its last workload was deleted) falls back to All.
+$effect(() => {
+  if (groupFilter !== 'all' && !groups.includes(groupFilter)) groupFilter = 'all';
+});
 </script>
 
 <div class="thv-page">
@@ -291,10 +772,23 @@ async function dismissCreate(name: string) {
     </div>
   {/if}
 
-  <div class="flex items-center justify-between gap-3">
+  <div class="flex items-center justify-between gap-3 flex-wrap">
     <h1 class="text-2xl font-semibold outline-none" use:focusHeading>MCP Servers</h1>
-    <button type="button" class="thv-button" disabled={noServer || recovering} onclick={() => onAddServer()}
-      >Enter image manually</button>
+    <div class="actions">
+      <button
+        type="button"
+        class="thv-button"
+        data-testid="start-selected"
+        disabled={eligibleSelection.length === 0}
+        onclick={() => onBulkStart?.(eligibleSelection)}>
+        Start selected ({eligibleSelection.length})
+      </button>
+      <button
+        type="button"
+        class="thv-button thv-button-primary"
+        disabled={noServer || recovering}
+        onclick={() => onAddServer()}>Enter image manually</button>
+    </div>
   </div>
 
   {#each failedCreates as c (c.name)}
@@ -352,11 +846,20 @@ async function dismissCreate(name: string) {
       pendingLabel={connectOnly ? 'Starting…' : 'Retrying…'} />
     {#if recoverError}<div role="alert" class="thv-error-text text-sm">{recoverError}</div>{/if}
   {:else if loading}
-    <div class="thv-table-frame">
-      <table class="thv-table" aria-busy="true">
-        <thead
-          ><tr><th>MCP Server</th><th>Status</th><th>Image</th><th>URL</th><th>Group</th><th>Actions</th></tr></thead>
-        <tbody><tr><td colspan="6"><div role="status">Loading MCP servers…</div></td></tr></tbody>
+    <div class="srv-table-frame">
+      <table class="srv-table" aria-label="MCP servers" aria-busy="true">
+        <thead>
+          <tr>
+            <th class="selection-heading"></th>
+            {#each sortableColumns as col (col.key)}
+              <th class={col.className}>{col.label}</th>
+            {/each}
+            <th class="actions-heading">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td colspan="6"><div role="status">Loading MCP servers…</div></td></tr>
+        </tbody>
       </table>
     </div>
   {:else if workloads.length === 0}
@@ -369,83 +872,196 @@ async function dismissCreate(name: string) {
       </div>
     {/if}
   {:else}
-    <div class="thv-table-frame">
-      <table class="thv-table">
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <input
+          type="search"
+          aria-label="Search MCP servers"
+          placeholder="Search..."
+          value={searchValue}
+          oninput={onSearchInput} />
+        <label class="small muted">
+          Type
+          <select bind:value={typeFilter} onchange={onFilterChange}>
+            <option value="all">All types</option>
+            <option value="local">Local container</option>
+            <option value="remote">Remote</option>
+          </select>
+        </label>
+        <label class="small muted">
+          Group
+          <select bind:value={groupFilter} onchange={onFilterChange}>
+            <option value="all">All groups</option>
+            {#each groups as g (g)}
+              <option value={g}>{g}</option>
+            {/each}
+          </select>
+        </label>
+      </div>
+      <span class="small muted" data-testid="selection-count" aria-live="polite" hidden={selected.size === 0}
+        >{selected.size} selected</span>
+    </div>
+
+    <div class="filters" role="group" aria-label="Server status filters">
+      {#each STATUS_FILTERS as f (f)}
+        <button type="button" class="tab" aria-pressed={query.status === f} onclick={() => setStatusFilter(f)}
+          >{STATUS_FILTER_LABELS[f]}</button>
+      {/each}
+    </div>
+
+    <div class="srv-table-frame">
+      <table class="srv-table" aria-label="MCP servers">
         <thead>
-          <tr><th>MCP Server</th><th>Status</th><th>Image</th><th>URL</th><th>Group</th><th>Actions</th></tr>
+          <tr>
+            <th class="selection-heading">
+              <input
+                type="checkbox"
+                class="select-box"
+                aria-label="Select all visible MCP servers"
+                checked={allVisibleSelected}
+                indeterminate={someVisibleSelected}
+                disabled={visible.length === 0}
+                onchange={onSelectAllChange} />
+            </th>
+            {#each sortableColumns as col (col.key)}
+              <th class={col.className} aria-sort={ariaSortFor(col.key)}>
+                <button
+                  type="button"
+                  class="sort-button"
+                  aria-label="Sort by {col.key}; currently {sortBy === col.key ? sortDir : 'unsorted'}"
+                  onclick={() => onSort(col.key)}>
+                  {col.label}
+                  <span class="sort-mark" aria-hidden="true">{sortMark(col.key)}</span>
+                </button>
+              </th>
+            {/each}
+            <th class="actions-heading">Actions</th>
+          </tr>
         </thead>
         <tbody>
-          {#each workloads as w (w.name)}
+          {#each visible as w (w.name)}
             {@const row = rows[w.name] ?? {}}
             <tr data-testid="workload-row" data-name={w.name}>
-              <td>
-                <a href="/workloads/{w.name}" onclick={e => go(e, `/workloads/${w.name}`)}>{w.name}</a>
+              <td class="selection-cell">
+                <input
+                  type="checkbox"
+                  class="select-box"
+                  aria-label="Select server {w.name}"
+                  checked={selected.has(w.name)}
+                  onchange={e => onSelectRowChange(e, w.name)} />
               </td>
-              <td>
-                {#if row.deleting}
-                  <StatusBadge status="starting" /> <span class="text-sm">Deleting…</span>
-                {:else}
-                  <StatusBadge status={w.status} />
-                {/if}
-              </td>
-              <td>{w.package ?? ''}</td>
-              <td>{w.url ?? ''}</td>
-              <td>{w.group ?? ''}</td>
-              <td>
-                <div class="flex flex-col gap-2">
-                  {#if row.confirming}
-                    <div role="group" aria-label="Delete {w.name} confirmation" class="flex gap-2">
-                      <button
-                        type="button"
-                        class="thv-button thv-button-danger"
-                        aria-label="Confirm delete {w.name}"
-                        onclick={() => confirmDelete(w.name)}>Delete</button>
-                      <button
-                        type="button"
-                        class="thv-button"
-                        aria-label="Cancel delete {w.name}"
-                        onclick={() => patchRow(w.name, { confirming: false })}>Cancel</button>
-                    </div>
+              <td class="name-cell">
+                <a class="server-name" href="/workloads/{w.name}" onclick={e => go(e, `/workloads/${w.name}`)}
+                  >{w.name}</a>
+                <span class="status-row">
+                  {#if row.deleting}
+                    <span class="status" data-testid="row-deleting">Deleting…</span>
                   {:else}
-                    <div class="flex gap-2">
-                      {#if isActiveStatus(w.status)}
-                        <button
-                          type="button"
-                          class="thv-button"
-                          aria-label="Stop {w.name}"
-                          disabled={locked(row)}
-                          onclick={() => runAction(w.name, () => toolhiveClient.stopWorkload(w.name))}>Stop</button>
-                      {:else}
-                        <button
-                          type="button"
-                          class="thv-button"
-                          aria-label="Start {w.name}"
-                          disabled={locked(row)}
-                          onclick={() => runAction(w.name, () => toolhiveClient.startWorkload(w.name))}>Start</button>
-                      {/if}
-                      <button
-                        type="button"
-                        class="thv-button thv-button-danger"
-                        aria-label="Delete {w.name}"
-                        disabled={locked(row)}
-                        onclick={() => patchRow(w.name, { confirming: true, error: undefined })}>Delete</button>
-                    </div>
+                    <span class="status {isWarningStatus(w.status) ? 'warning' : ''}" data-testid="row-status"
+                      >{formatStatus(w.status)}</span>
+                    {#if w.status_context}
+                      <StatusInfo name={w.name} status={w.status} context={w.status_context} />
+                    {/if}
                   {/if}
-                  {#if row.error}
-                    <div role="alert" class="thv-error-text text-sm" data-testid="row-error">
-                      {row.error}
+                </span>
+              </td>
+              <td class="source-col">{workloadType(w)}</td>
+              <td class="secondary-col"><span class="badge">{w.group ?? ''}</span></td>
+              <td class="secondary-col">
+                <span class="truncate" title={workloadImage(w)}>{workloadImage(w)}</span>
+              </td>
+              <td class="actions-cell">
+                <div class="row-actions">
+                  {#if row.confirming}
+                    <!-- The confirmation row below owns the actions while confirming. -->
+                  {:else}
+                    {#if w.status === 'stopped'}
                       <button
                         type="button"
-                        aria-label="Dismiss error for {w.name}"
-                        onclick={() => patchRow(w.name, { error: undefined })}>×</button>
-                    </div>
+                        class="icon-button"
+                        aria-label="Start {w.name}"
+                        title="Start {w.name}"
+                        disabled={locked(row)}
+                        onclick={() => runAction(w.name, () => toolhiveClient.startWorkload(w.name))}>
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 3 10 7-10 7Z"></path></svg>
+                      </button>
+                    {:else}
+                      <button
+                        type="button"
+                        class="icon-button"
+                        aria-label="Stop {w.name}"
+                        title="Stop {w.name}"
+                        disabled={locked(row)}
+                        onclick={() => runAction(w.name, () => toolhiveClient.stopWorkload(w.name))}>
+                        <svg viewBox="0 0 20 20" aria-hidden="true"
+                          ><rect x="4" y="4" width="12" height="12"></rect></svg>
+                      </button>
+                    {/if}
+                    <button
+                      type="button"
+                      class="icon-button"
+                      aria-label="Restart server {w.name}"
+                      title="Restart server {w.name}"
+                      disabled={locked(row) || w.status === 'stopped'}
+                      onclick={() => runAction(w.name, () => toolhiveClient.restartWorkload(w.name))}>
+                      <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="M16 7a6.5 6.5 0 1 0 .3 5M16 3v4h-4"></path>
+                      </svg>
+                    </button>
+                    <RowMenu name={w.name} onDelete={() => requestDelete(w.name)} />
                   {/if}
                 </div>
               </td>
             </tr>
+            {#if row.confirming}
+              <tr data-testid="confirm-row">
+                <td colspan="6">
+                  <div role="group" aria-label="Delete {w.name} confirmation" class="confirm-group">
+                    <span class="confirm-text">Remove this MCP server through ToolHive?</span>
+                    <button
+                      type="button"
+                      class="thv-button thv-button-danger"
+                      aria-label="Confirm delete {w.name}"
+                      onclick={() => confirmDelete(w.name)}>Delete server</button>
+                    <button
+                      type="button"
+                      class="thv-button"
+                      aria-label="Cancel delete {w.name}"
+                      onclick={() => patchRow(w.name, { confirming: false })}>Cancel</button>
+                  </div>
+                </td>
+              </tr>
+            {/if}
+            {#if row.error}
+              <tr>
+                <td colspan="6">
+                  <div role="alert" class="thv-error-text row-error" data-testid="row-error">
+                    {row.error}
+                    <button
+                      type="button"
+                      class="row-error-dismiss"
+                      aria-label="Dismiss error for {w.name}"
+                      onclick={() => patchRow(w.name, { error: undefined })}>×</button>
+                  </div>
+                </td>
+              </tr>
+            {/if}
           {/each}
         </tbody>
       </table>
     </div>
+
+    {#if visible.length === 0}
+      <div class="callout" data-testid="filter-empty">
+        {#if query.text}
+          <strong>No matching MCP servers.</strong>
+          <button type="button" class="thv-link" onclick={clearTextFilter}>Clear filter</button>
+        {:else if query.status === 'all'}
+          No MCP servers match the selected filters.
+        {:else}
+          No {STATUS_FILTER_EMPTY_LABELS[query.status]} MCP servers.
+        {/if}
+      </div>
+    {/if}
   {/if}
 </div>

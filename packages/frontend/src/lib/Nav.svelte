@@ -1,3 +1,19 @@
+<style>
+.thv-nav-attribution {
+  margin-left: auto;
+  align-self: center;
+  color: var(--thv-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.thv-nav-attribution:hover {
+  color: var(--thv-accent);
+  text-decoration: underline;
+}
+</style>
+
 <script lang="ts">
 import { router } from 'tinro';
 import { onMount } from 'svelte';
@@ -29,4 +45,7 @@ function isActive(href: string): boolean {
         router.goto(item.href);
       }}>{item.label}</a>
   {/each}
+  <!-- Subtle attribution, right-aligned, exactly as the locked mockup shows it (F1-07). -->
+  <a class="thv-nav-attribution" href="https://github.com/stacklok/toolhive" target="_blank" rel="noopener noreferrer"
+    >Powered by ToolHive</a>
 </nav>

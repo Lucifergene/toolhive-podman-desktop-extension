@@ -193,4 +193,17 @@ async function start(): Promise<void> {
       Takes effect after reloading the extension / restarting Podman Desktop
     </p>
   </div>
+  <!-- F1-07: the community/not-endorsed statement, exactly as the mockup's Diagnostics
+       section shows it. Understated — a plain metadata row, no banner. -->
+  <section data-testid="diagnostics">
+    <h2 class="text-lg font-semibold">Diagnostics</h2>
+    <div class="thv-card p-4">
+      <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3">
+        <dt class="text-[var(--thv-muted)]">About</dt>
+        <dd data-testid="community-statement">
+          Community extension; not affiliated with or endorsed by Stacklok. ToolHive is a trademark of Stacklok.
+        </dd>
+      </dl>
+    </div>
+  </section>
 </div>
