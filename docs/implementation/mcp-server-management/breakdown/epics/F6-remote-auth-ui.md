@@ -44,5 +44,5 @@ re-auth API exists.
 
 ## References
 
-- B3-01 spike findings
+- B3-01 spike findings: [`2026-12-27-thv-edit-groups-remote-auth-spike.md`](../../../../research/2026-12-27-thv-edit-groups-remote-auth-spike.md) — `unauthenticated` ⇒ show `status_context` + Re-authenticate (restart); `auth_retrying` ⇒ transient, no action; registry 503 `registry_auth_required` ⇒ registry login flow
 - Status/search spec: [`../../../../superpowers/specs/2026-12-27-toolhive-server-status-search-design.md`](../../../../superpowers/specs/2026-12-27-toolhive-server-status-search-design.md)

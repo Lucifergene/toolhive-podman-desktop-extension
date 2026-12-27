@@ -19,15 +19,15 @@ with upstream evidence, and unsupported features return a typed
 
 ## Scope
 
-- Probe-then-implement, per B3-01 findings:
-  - **Workload edit** — update/patch endpoints for env vars, secrets,
-    volumes, network access, proxy ports, cmd args (whatever thv v0.80
-    actually exposes).
-  - **Groups** — group CRUD and workload group assignment as supported.
-  - **Remote auth** — remote registry/server authentication endpoints:
-    status probes and re-authentication triggers as supported.
-- Shared-contract methods for each (E0-03), typed capability gates, REST
-  client extensions, and tests against fixtures.
+**B3-01 spike findings (verified)** — [`docs/research/2026-12-27-thv-edit-groups-remote-auth-spike.md`](../../../../research/2026-12-27-thv-edit-groups-remote-auth-spike.md), all at version floor v0.80.0:
+
+- **Workload edit: SUPPORTED** — `POST /workloads/{name}/edit`, full-replace semantics (no PATCH), stop→delete→recreate with downtime, async `200 {name, port}`, port preserved, OIDC secret write-only. Edit round-trip source is `GET /workloads/{name}`. No rename. `network_isolation` omitted ⇒ ON, so every edit request must send it explicitly.
+- **Groups: SUPPORTED (CRUD)** — list/create/get/delete; assignment only via the `group` field on create/edit (group must exist); **no move endpoint and no rename** — moving = edit (recreate); membership derived via `GET /workloads?group=`; `default` is delete-protected (400).
+- **Remote auth: two surfaces, both SUPPORTED** — registry auth (`auth_status none/configured/authenticated`, `PUT /registry/default`, `POST /registry/auth/login|logout`, structured 503 `{code: "registry_auth_required"}`) and workload auth (`url` + `oauth_config` with secret references; states `unauthenticated`/`auth_retrying` in `status` + `status_context`). **No per-workload re-auth endpoint** — re-auth maps to restart; edit is for credential changes.
+
+- Shared-contract methods for each (E0-03), typed capability gates extending
+  `ToolHiveCapabilities` (`workloadEdit`, `groups`, `remoteAuth`, `registryAuth`
+  — all true at ≥ v0.80.0), REST client extensions, and tests against fixtures.
 
 ## Invariants
 

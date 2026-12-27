@@ -46,5 +46,5 @@ the control is absent (not disabled-and-confusing).
 
 ## References
 
-- B3-01 spike findings
+- B3-01 spike findings: [`2026-12-27-thv-edit-groups-remote-auth-spike.md`](../../../../research/2026-12-27-thv-edit-groups-remote-auth-spike.md) — edit = full-replace recreate (downtime); group assignment via edit's `group` field; keep `network_isolation` explicit; no rename
 - Locked mockup `⋮` and detail actions

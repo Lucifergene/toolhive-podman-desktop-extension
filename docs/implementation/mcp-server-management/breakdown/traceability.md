@@ -26,7 +26,7 @@ implementation) and its *Test* column is filled when the test exists.
 |---|---|---|---|
 | [E0-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/22) | Which workload fields does thv v0.80 actually return? | pending | E0-02, E0-03, B1-01 |
 | [B2-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/23) | Does the bulk restart endpoint return per-item outcomes? | [`2026-12-27-thv-bulk-restart-spike.md`](../../../research/2026-12-27-thv-bulk-restart-spike.md) — No; aggregate `202` only. Decision: fan out per-name restarts, compose outcomes in `api-impl` | E0-03, B2-02 |
-| [B3-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/24) | Which edit/groups/remote-auth endpoints exist? | pending | E0-03, B3-02..05, F5, F6 |
+| [B3-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/24) | Which edit/groups/remote-auth endpoints exist? | [`2026-12-27-thv-edit-groups-remote-auth-spike.md`](../../../research/2026-12-27-thv-edit-groups-remote-auth-spike.md) — Edit supported (full-replace recreate); groups CRUD supported, no move/rename; remote auth two surfaces, re-auth = restart | E0-03, B3-02..05, F5, F6 |
 | [F3-01](https://github.com/Lucifergene/toolhive-podman-desktop-extension/issues/25) | Do registry collections exist upstream? | pending | E0-03, F3-05 |
 
 ## Story → acceptance criteria → tests
@@ -35,7 +35,7 @@ implementation) and its *Test* column is filled when the test exists.
 |---|---|---|---|---|
 | E0-01 | E0 | 4 | n/a (spike — findings doc) | not started |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
-| B3-01 | B3 | 5 | n/a (spike) | not started |
+| B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | not started |
 
 *Remaining rows are added as story files are detailed in
