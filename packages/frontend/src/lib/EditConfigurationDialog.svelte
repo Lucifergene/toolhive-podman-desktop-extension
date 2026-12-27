@@ -1,6 +1,7 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
 import { dialogFocus } from './dialogFocus';
+import { formatStatus } from './serverTable';
 import { toolhiveClient } from '../api/client';
 import {
   ToolHiveConnectionError,
@@ -436,7 +437,7 @@ function onDialogKeydown(event: KeyboardEvent): void {
     <header class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-border)] p-5">
       <div>
         <h1 id="edit-configuration-title" class="text-xl font-semibold">Edit MCP server</h1>
-        <p class={subtleText}>Editing {name} · current status: {status === '' ? 'unknown' : status}</p>
+        <p class={subtleText}>Editing {name} · current status: {status === '' ? 'unknown' : formatStatus(status)}</p>
       </div>
       <button type="button" class="rounded px-2 py-1 hover:bg-black/10" aria-label="Close dialog" onclick={close}
         >×</button>

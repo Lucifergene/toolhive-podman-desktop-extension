@@ -55,7 +55,7 @@ describe('DetailOverview', () => {
     test('renders the full context for a local workload', () => {
       mount(local({ status_context: 'Local workload health check failed; restart required.', status: 'unhealthy' }));
       expect(screen.getByText('Endpoint')).toBeInTheDocument();
-      expect(screen.getByText('http://127.0.0.1:18907/mcp')).toBeInTheDocument();
+      expect(screen.getByLabelText('Workload URL')).toHaveValue('http://127.0.0.1:18907/mcp');
       expect(screen.getByText('Local container')).toBeInTheDocument();
       expect(screen.getByText('stdio · proxy streamable-http')).toBeInTheDocument();
       expect(screen.getByText('default')).toBeInTheDocument();
@@ -227,6 +227,47 @@ describe('DetailOverview', () => {
       });
       await fireEvent.click(screen.getByRole('button', { name: 'View proxy logs' }));
       expect(onViewLogs).toHaveBeenCalledWith('proxy');
+    });
+  });
+
+  describe('endpoint copy affordance (research release gate)', () => {
+    test('renders the URL in a selectable readonly input with a Copy button', () => {
+      mount(local());
+      const input = screen.getByLabelText('Workload URL');
+      expect(input).toHaveValue('http://127.0.0.1:18907/mcp');
+      expect(input).toHaveAttribute('readonly');
+      expect(screen.getByRole('button', { name: 'Copy URL' })).toBeInTheDocument();
+    });
+
+    test('Copy uses the async clipboard API and flashes Copied', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      mount(local());
+      await fireEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
+      expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:18907/mcp');
+      expect(await screen.findByText('Copied')).toBeInTheDocument();
+    });
+
+    test('falls back to select-and-copy when the clipboard API is unavailable', async () => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      const exec = vi.fn().mockReturnValue(true);
+      (document as unknown as { execCommand: unknown }).execCommand = exec;
+      mount(local());
+      await fireEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
+      expect(exec).toHaveBeenCalledWith('copy');
+      expect(screen.getByLabelText('Workload URL')).toHaveFocus();
+      expect(await screen.findByText('Copied')).toBeInTheDocument();
+    });
+
+    test('when even the fallback fails, the URL stays selected with a Ctrl/Cmd+C hint', async () => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      const exec = vi.fn().mockReturnValue(false);
+      (document as unknown as { execCommand: unknown }).execCommand = exec;
+      mount(local());
+      await fireEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
+      expect(await screen.findByText('Press Ctrl/Cmd+C to copy the selected URL')).toBeInTheDocument();
+      expect(screen.getByLabelText('Workload URL')).toHaveFocus();
+      expect(screen.queryByText('Copied')).toBeNull();
     });
   });
 });

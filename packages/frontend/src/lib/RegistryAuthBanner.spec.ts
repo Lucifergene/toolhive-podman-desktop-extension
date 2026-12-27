@@ -13,7 +13,6 @@ function mount(state: RegistryAuthBannerState, authStatus?: RegistryAuthStatus) 
     onSignIn: vi.fn(),
     onRetryCatalog: vi.fn(),
     onSignOut: vi.fn(),
-    onConfigureSource: vi.fn(),
   };
   render(RegistryAuthBanner, { props: { state, authStatus, ...handlers } });
   return handlers;
@@ -54,7 +53,7 @@ describe('RegistryAuthBanner', () => {
     expect(screen.queryByTestId('registry-auth-sign-in')).toBeNull();
   });
 
-  test('login-error: the backend message plus a registry configuration pointer and actions', () => {
+  test('login-error: the backend message plus honest configuration copy; no dead-end action', () => {
     const handlers = mount({
       mode: 'login-error',
       message: 'POST /api/v1beta/registry/auth/login failed: 400 oauth is not configured for registry',
@@ -62,10 +61,11 @@ describe('RegistryAuthBanner', () => {
     const banner = screen.getByTestId('registry-auth-banner');
     expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Registry sign-in failed');
     expect(banner).toHaveTextContent(/oauth is not configured for registry/);
-    expect(banner).toHaveTextContent(/review the registry configuration/);
+    expect(banner).toHaveTextContent(/not yet configurable in the extension/);
+    expect(banner).toHaveTextContent(/review it in your ToolHive deployment, then try sign-in again/);
     expect(screen.getByRole('alert')).toBe(banner);
-    fireEvent.click(screen.getByRole('button', { name: 'Configure source' }));
-    expect(handlers.onConfigureSource).toHaveBeenCalledTimes(1);
+    // The extension has no registry-configuration surface: no Configure source dead-end exists.
+    expect(screen.queryByRole('button', { name: 'Configure source' })).toBeNull();
     fireEvent.click(screen.getByTestId('registry-auth-retry-sign-in'));
     expect(handlers.onSignIn).toHaveBeenCalledTimes(1);
   });

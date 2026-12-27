@@ -1,5 +1,5 @@
 import type { Workload } from '/@shared/src/types';
-import { isZeroTimestamp } from '/@shared/src/types';
+import { WARNING_STATUSES, isZeroTimestamp } from '/@shared/src/types';
 
 /**
  * Pure logic of the server detail Overview (F4, locked mockup:
@@ -96,18 +96,10 @@ export function recoveryGuidance(status: string, remote: boolean): RecoveryGuida
 }
 
 /**
- * Status tone of the detail meta line. Mirrors the Servers table (F1): exactly the attention
- * statuses that render in the warning tone; `auth_retrying` (automatic recovery in progress)
- * and ordinary `stopped` deliberately stay muted, and only `running` is green.
+ * Status tone of the detail meta line, on the shared WARNING_STATUSES (the attention set
+ * minus `auth_retrying` — automatic recovery in progress and ordinary `stopped` deliberately
+ * stay muted, and only `running` is green, exactly as the mockup styles it).
  */
-const WARNING_STATUSES: ReadonlySet<string> = new Set([
-  'error',
-  'unhealthy',
-  'unknown',
-  'unauthenticated',
-  'policy_stopped',
-]);
-
 export function statusTone(status: string): 'ok' | 'warning' | '' {
   if (status === 'running') return 'ok';
   if (WARNING_STATUSES.has(status)) return 'warning';

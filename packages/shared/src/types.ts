@@ -416,6 +416,20 @@ export function needsAttentionStatus(status: string): boolean {
   return ATTENTION_STATUSES.has(status);
 }
 
+/**
+ * Warning-TONE statuses for DISPLAY (the locked mockup's attention styling): the attention
+ * set minus `auth_retrying` — automatic recovery in progress stays muted — and minus ordinary
+ * `stopped`; only `running` renders green. The Servers table row status and the detail meta
+ * line share this one set, so the two surfaces cannot drift apart.
+ */
+export const WARNING_STATUSES: ReadonlySet<string> = new Set([
+  'error',
+  'unhealthy',
+  'unknown',
+  'unauthenticated',
+  'policy_stopped',
+]);
+
 /** Ordinary stop: exactly 'stopped'. policy_stopped needs attention and is explicitly excluded. */
 export function isStoppedStatus(status: string): boolean {
   return status === 'stopped';

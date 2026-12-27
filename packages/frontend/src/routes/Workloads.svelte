@@ -326,7 +326,7 @@ import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
 import type { BulkStartResult, ServerInfo, Workload } from '/@shared/src/types';
-import { ToolHiveDeleteTimeoutError } from '/@shared/src/types';
+import { ToolHiveDeleteTimeoutError, WARNING_STATUSES } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 import AddServerDialog from '../lib/AddServerDialog.svelte';
 import BulkStartDialog from '../lib/BulkStartDialog.svelte';
@@ -702,9 +702,8 @@ const allVisibleSelected = $derived(visible.length > 0 && selectedVisibleCount =
 const someVisibleSelected = $derived(selectedVisibleCount > 0 && selectedVisibleCount < visible.length);
 const eligibleSelection = $derived(bulkStartEligible(workloads, selected));
 
-// Mockup fidelity: only these attention statuses render in the warning tone; auth_retrying is
+// Mockup fidelity: only the shared WARNING_STATUSES render in the warning tone; auth_retrying is
 // automatic recovery in progress and deliberately stays muted, exactly as the mockup styles it.
-const WARNING_STATUSES = new Set(['error', 'unhealthy', 'unknown', 'unauthenticated', 'policy_stopped']);
 const isWarningStatus = (status: string): boolean => WARNING_STATUSES.has(status);
 
 const sortableColumns: Array<{ key: SortKey; label: string; className: string }> = [

@@ -89,7 +89,8 @@ describe('WorkloadDetail · Overview (F4-01)', () => {
     expect(screen.getByTestId('detail-meta-line')).toHaveTextContent('Local container');
     expect(screen.getByTestId('detail-status')).toHaveTextContent('running');
     expect(screen.getByTestId('detail-meta-line')).toHaveTextContent('Group: default');
-    expect(screen.getByText('http://127.0.0.1:61863/mcp')).toBeInTheDocument();
+    expect(screen.getByLabelText('Workload URL')).toHaveValue('http://127.0.0.1:61863/mcp');
+    expect(screen.getByRole('button', { name: 'Copy URL' })).toBeInTheDocument();
     expect(screen.getByText('stdio · proxy streamable-http')).toBeInTheDocument();
     expect(screen.getByTestId('overview-status')).toHaveTextContent('running');
     expect(screen.getByTestId('overview-reason')).toHaveTextContent('No additional status context available.');

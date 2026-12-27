@@ -135,6 +135,11 @@ describe('EditConfigurationDialog (F5-01)', () => {
     expect(screen.getByTestId('edit-submit')).toBeEnabled();
   });
 
+  test('the current-status line formats underscores like every other surface', async () => {
+    await mountDialog({ status: 'policy_stopped' });
+    expect(screen.getByText(/current status: policy stopped/)).toBeInTheDocument();
+  });
+
   test('submits the FULL config: pass-through fields ride along and the name never does', async () => {
     await mountDialog();
     const [, request] = await submit();

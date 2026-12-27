@@ -287,11 +287,11 @@ describe('Registry', () => {
     expect(onAddServer).toHaveBeenCalledExactlyOnceWith();
   });
 
-  test('Configure source navigates to Settings', async () => {
+  test('the header offers no Configure source dead-end (no registry-configuration surface exists)', async () => {
     render(Registry);
     await tick(0);
-    await fireEvent.click(screen.getByRole('button', { name: 'Configure source' }));
-    expect(router.goto).toHaveBeenCalledWith('/settings');
+    expect(screen.getByRole('button', { name: 'Add custom server' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Configure source' })).toBeNull();
   });
 
   test('card Configure opens the configure flow prefilled from the entry', async () => {
@@ -440,7 +440,7 @@ describe('Registry · registry auth (F6)', () => {
     expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Signed in to the registry');
   });
 
-  test('the typed 400 (OAuth not configured) surfaces its message plus the configuration pointer', async () => {
+  test('the typed 400 (OAuth not configured) surfaces its message plus the honest configuration pointer', async () => {
     const banner = await mountAuthRequired();
     api.registryLogin.mockRejectedValueOnce(
       new ToolHiveApiError(400, 'oauth is not configured for registry', 'POST', '/api/v1beta/registry/auth/login'),
@@ -449,8 +449,8 @@ describe('Registry · registry auth (F6)', () => {
     await tick(0);
     expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Registry sign-in failed');
     expect(banner).toHaveTextContent(/oauth is not configured for registry/);
-    expect(banner).toHaveTextContent(/review the registry configuration/);
-    expect(within(banner).getByRole('button', { name: 'Configure source' })).toBeInTheDocument();
+    expect(banner).toHaveTextContent(/not yet configurable in the extension/);
+    expect(screen.queryByRole('button', { name: 'Configure source' })).toBeNull();
     expect(screen.getByTestId('registry-auth-retry-sign-in')).toBeInTheDocument();
     // The failure is terminal for this attempt: no poll was started.
     expect(api.getRegistryAuthStatus).toHaveBeenCalledTimes(1);
