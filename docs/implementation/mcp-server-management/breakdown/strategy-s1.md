@@ -89,6 +89,12 @@ re-litigated during implementation:
   `installable` switch is the single flip point). Upstream create DOES
   accept `url` + `oauth_config` for remotes (B3-01 findings §3.2); re-open
   by extending the create contract and the backend create path.
+- **Native container links in `⋮`** — the locked mockup renders these as
+  preview-only notices; a real implementation needs
+  `navigation.navigateToContainer*` (present in `@podman-desktop/api`
+  1.31.0 typings, **unverified against the v1.12.0 floor** — H1-C checks)
+  plus a container-id resolution path (the thv list payload carries no
+  container id). Requires a small backend story when picked up.
 
 ## Success criteria
 
