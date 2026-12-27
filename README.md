@@ -37,7 +37,7 @@ release is published.
 
 ## What you should see
 
-Open **ToolHive** in Podman Desktop. The first screen is either the workloads panel (your MCP servers and their status) or, if no server is running yet, an empty state with a **Start server** button and, if `thv` is missing, a link to **Settings**, where the built-in downloader installs it.
+Open **MCP Servers** in Podman Desktop. The first screen is either the workloads panel (your MCP servers and their status) or, if no server is running yet, an empty state with a **Start server** button and, if `thv` is missing, a link to **Settings**, where the built-in downloader installs it.
 
 The extension first looks for an already-running ToolHive server (for example from ToolHive.app) and adopts it. If none is found it spawns `thv serve` itself and stops it when the extension deactivates. A spawned server listens on `/tmp/toolhive-ext-<uid>.sock` (kept short for the macOS socket-path limit).
 
@@ -88,6 +88,13 @@ backend and manifest), `packages/frontend` (Svelte 5 webview UI), and
 `packages/shared` (the typed RPC contract both sides speak). The
 architectural decisions and their rationale are recorded in
 [`docs/adr/`](docs/adr/README.md).
+
+## Attribution
+
+Powered by [ToolHive](https://github.com/stacklok/toolhive).
+
+This extension is an independent, community-run project. It is not endorsed
+by the ToolHive project.
 
 ## Contributing
 

@@ -36,7 +36,7 @@ function check(label, ok, detail = '') {
   if (!ok) failures++;
 }
 
-await openPanel('ToolHive');
+await openPanel('MCP Servers');
 const s = await Session.open((await findWebview()).webSocketDebuggerUrl);
 const existingDialog = await s.eval(`document.querySelector('[role="dialog"]') !== null`);
 if (existingDialog) {

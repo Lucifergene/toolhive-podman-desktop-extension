@@ -10,7 +10,7 @@ let manager: ServerManager | undefined;
 
 async function createDashboard(ctx: ExtensionContext, mgr: ServerManager): Promise<WebviewPanel> {
   const extensionContext = ctx;
-  const panel = extensionApi.window.createWebviewPanel('toolhive', 'ToolHive', {
+  const panel = extensionApi.window.createWebviewPanel('toolhive', 'MCP Servers', {
     localResourceRoots: [extensionApi.Uri.joinPath(extensionContext.extensionUri, 'media')],
   });
   extensionContext.subscriptions.push(panel);

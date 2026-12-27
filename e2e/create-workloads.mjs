@@ -447,7 +447,7 @@ try {
   }
   report('ToolHive is installed from OCI, not dev mode', true, extensionCard);
 
-  await openPanel('ToolHive');
+  await openPanel('MCP Servers');
   const target = await findWebview();
   session = await Session.open(target.webSocketDebuggerUrl);
   await assertNoOpenRunDialog(session, 'at E2E startup');

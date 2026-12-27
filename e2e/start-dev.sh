@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Restart Podman Desktop with this extension loaded straight from source and
-# the DevTools protocol open, then leave it on the ToolHive panel.
+# the DevTools protocol open, then leave it on the MCP Servers panel.
 #
 #   --extension-folder     loads packages/backend directly; no OCI image, no
 #                          registry, and none of the auth errors that come from

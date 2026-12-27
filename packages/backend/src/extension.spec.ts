@@ -65,7 +65,7 @@ beforeEach(() => {
 describe('extension', () => {
   test('activate creates panel and registers rpc instance', async () => {
     await activate(ctx as never);
-    expect(hoisted.createWebviewPanel).toHaveBeenCalledWith('toolhive', 'ToolHive', expect.anything());
+    expect(hoisted.createWebviewPanel).toHaveBeenCalledWith('toolhive', 'MCP Servers', expect.anything());
     expect(hoisted.panel.webview.html).toContain('<script');
     expect(hoisted.registerInstance).toHaveBeenCalledTimes(1);
     expect(hoisted.managerOpts[0]).toMatchObject({ storageDir: '/store', connectOnly: true });
