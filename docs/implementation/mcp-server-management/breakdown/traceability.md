@@ -42,6 +42,10 @@ implementation) and its *Test* column is filled when the test exists.
 | P1-02 | P1 | README attribution + not-endorsed statement | n/a (docs) | **done** — merged in `5f45783` |
 | P1-03 | P1 | icon regeneration | verified by coordinator (1024×1024 RGBA, alpha-0 corners, SHA-256 `3e3c97…c364`) | **done** — merged in `5f45783` |
 | P1-04 | P1 | tests/e2e naming updates | `extension.spec.ts` + e2e specs (27) | **done** — merged in `5f45783` |
+| B3-02 | B3 | interface adoption + capability gates | `api-impl.spec.ts` + `create-workload.ts` (four flags at ≥ v0.80.0) | **done** — merged in `82995e0` |
+| B3-03 | B3 | edit surface (update/getConfig/export) | `toolhive-rest-client.spec.ts` (full-replace, long timeout, 400/404) | **done** — merged in `82995e0` |
+| B3-04 | B3 | groups CRUD | `api-impl.spec.ts` (201/409/204, default-400 typed) | **done** — merged in `82995e0` |
+| B3-05 | B3 | registry auth + typed 503 hydration | `toolhive-rest-client.spec.ts` (structured error, login fast-window) | **done** — merged in `82995e0` |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
