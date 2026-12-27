@@ -95,6 +95,12 @@ re-litigated during implementation:
   1.31.0 typings, **unverified against the v1.12.0 floor** — H1-C checks)
   plus a container-id resolution path (the thv list payload carries no
   container id). Requires a small backend story when picked up.
+- **Async edit status (H1-A SHOULD-FIX)** — `updateWorkload` awaits the
+  long-running edit route (image pulls can take minutes) on the 10s RPC
+  path; a slow edit surfaces as an RPC timeout while the edit proceeds.
+  The F5 dialog handles this honestly ("edit continues; refresh to
+  observe"). Follow-up: adopt the `createWorkload` background-status
+  pattern (creates[] in getServerInfo) for edits.
 
 ## Success criteria
 
