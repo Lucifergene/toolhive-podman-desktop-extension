@@ -90,11 +90,12 @@ re-litigated during implementation:
   accept `url` + `oauth_config` for remotes (B3-01 findings §3.2); re-open
   by extending the create contract and the backend create path.
 - **Native container links in `⋮`** — the locked mockup renders these as
-  preview-only notices; a real implementation needs
-  `navigation.navigateToContainer*` (present in `@podman-desktop/api`
-  1.31.0 typings, **unverified against the v1.12.0 floor** — H1-C checks)
-  plus a container-id resolution path (the thv list payload carries no
-  container id). Requires a small backend story when picked up.
+  preview-only notices. **H1-C verified `navigation.navigateToContainer*`
+  (container/logs/inspect/terminal) all exist in the Podman Desktop
+  v1.12.0 declarations**, so only the container-id resolution path is
+  missing (the thv list payload carries no container id; a small backend
+  story using `containerEngine.listContainers()` name→id resolution plus
+  an RPC completes this). Requires a small backend story when picked up.
 - **Async edit status (H1-A SHOULD-FIX)** — `updateWorkload` awaits the
   long-running edit route (image pulls can take minutes) on the 10s RPC
   path; a slow edit surfaces as an RPC timeout while the edit proceeds.
@@ -106,6 +107,19 @@ re-litigated during implementation:
   (upstream `tools` is a filter, not a discovered inventory — B3-01/E0)
   and "Copy to group…" (no upstream copy/move endpoint — B3-01). Each is
   spike-justified; recorded here so success criterion 1 stays satisfied.
+- **Mockup Settings tabs "Registry" and "ToolHive Secrets"** — not
+  implemented: registry-source OAuth configuration has no backend surface
+  in v1 (B3 deliberately scoped to status/login/logout; the configure
+  endpoint `PUT /registry/default` exists upstream — H1-A known
+  limitation), and Secrets management already ships via the existing
+  create/edit secret-reference flows. Re-open with the registry-configure
+  backend story.
+- **Mockup detail "Tools" tab** — impossible at thv v0.80.0 (`tools` is a
+  filter, never a discovered inventory — payload spike §5; the mockup's
+  own Tools callout says so). Same bound as "Customize tools…".
+- **Mockup Settings "Diagnostics" extras** (beyond the shipped community
+  statement) — the mockup's additional diagnostics rows were illustrative;
+  only the community statement carried real meaning for v1.
 
 ## Success criteria
 
