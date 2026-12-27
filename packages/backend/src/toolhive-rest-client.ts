@@ -102,9 +102,27 @@ export class ToolHiveRestClient {
     return this.json(await this.request('GET', `${BASE}/version`, undefined, timeoutMs));
   }
 
+  /**
+   * Full-field workload list projection (B1-01).
+   *
+   * The v0.80.0 list item is a 1:1 shape of the shared `Workload` contract
+   * (payload spike §2–3), so the raw parsed rows are returned untouched —
+   * never narrowed, never enriched: `remote`, `status_context`,
+   * `transport_type`, `proxy_mode`, `labels`, `tools`, `started_at`,
+   * `created_at`, `name`, `package`, `status`, `url`, `port` and `group` all
+   * cross exactly as ToolHive reports them. Auth/health are NEVER inferred
+   * here, and `started_at` arrives as the zero-time sentinel on this runtime
+   * (CONTRACTS.zeroTimestampSentinel) — it must survive as-is so the UI can
+   * treat it as null.
+   *
+   * `?all=true` must stay: the default list hides non-running containers
+   * (remotes surface only when running/unhealthy/auth_retrying), so stopped
+   * workloads would be invisible and never restartable from the UI (spike §6).
+   * This is the ONE request made here: per-workload `/status` is a separate
+   * single-workload endpoint, never fanned out for list rendering. Envelope:
+   * `{"workloads": [...]}`; a missing key means an empty list.
+   */
   async listWorkloads(): Promise<Workload[]> {
-    // all=true, otherwise thv returns only running workloads and stopped ones
-    // are invisible in the UI (and can never be restarted from it).
     const data = this.json<{ workloads?: Workload[] }>(await this.request('GET', `${BASE}/workloads?all=true`));
     return data.workloads ?? [];
   }

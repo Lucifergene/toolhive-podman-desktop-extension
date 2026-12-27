@@ -7,7 +7,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { RPC_TIMEOUT_MS } from '/@shared/src/messages/MessageProxy';
-import { ToolHiveApiError, ToolHiveConnectionError, type CreateWorkloadRequest } from '/@shared/src/types';
+import {
+  CONTRACTS,
+  ToolHiveApiError,
+  ToolHiveConnectionError,
+  type CreateWorkloadRequest,
+  type Workload,
+} from '/@shared/src/types';
 
 import {
   CREATE_TIMEOUT_MS,
@@ -334,6 +340,362 @@ describe('ToolHiveRestClient', () => {
         repository: 'https://github.com/example/remote',
       },
     ]);
+  });
+});
+
+/**
+ * Verbatim capture of `GET /api/v1beta/workloads?all=true` on thv v0.80.0
+ * (2026-12-27, payload spike §2): 9 workloads with every field value and the
+ * key order exactly as the server emitted them. Running: slack, atlassian,
+ * google-workspace, github, exa; stopped: playwright, context7; unhealthy:
+ * plotting; error: kubernetes-server. Every `started_at` is the Go zero-time
+ * sentinel (spike §4), every `created_at` carries the server's local offset
+ * (+05:30), and the remote rows carry `package: 'remote'` plus raw `toolhive*`
+ * bookkeeping labels (spike §2/§6). No secret values appear in this payload.
+ */
+const LIVE_LIST_PAYLOAD: { workloads: Workload[] } = {
+  workloads: [
+    {
+      name: 'plotting',
+      package: 'ghcr.io/stackloklabs/plotting-mcp:v0.0.2',
+      url: 'http://127.0.0.1:47730/mcp',
+      port: 47730,
+      transport_type: 'stdio',
+      proxy_mode: 'streamable-http',
+      status: 'unhealthy',
+      status_context: 'workload status mismatch: file indicates running, but runtime shows stopped',
+      created_at: '2026-12-23T00:59:12.361299+05:30',
+      labels: {
+        'org.opencontainers.image.created': '2025-08-04T15:12:46.469Z',
+        'org.opencontainers.image.description': 'MCP for creating plots from CSV data and returning them as images',
+        'org.opencontainers.image.licenses': 'Apache-2.0',
+        'org.opencontainers.image.revision': 'f7f68905d53ff28956508a18d129ac7e5a37899a',
+        'org.opencontainers.image.source': 'https://github.com/StacklokLabs/plotting-mcp',
+        'org.opencontainers.image.title': 'plotting-mcp',
+        'org.opencontainers.image.url': 'https://github.com/StacklokLabs/plotting-mcp',
+        'org.opencontainers.image.version': 'v0.0.2',
+      },
+      group: 'default',
+      started_at: '0001-01-01T00:00:00Z',
+    },
+    {
+      name: 'slack',
+      package: 'quay.io/redhat-ai-tools/slack-mcp:latest',
+      url: 'http://127.0.0.1:61863/mcp',
+      port: 61863,
+      transport_type: 'stdio',
+      proxy_mode: 'streamable-http',
+      status: 'running',
+      created_at: '2026-12-01T14:37:41.399785+05:30',
+      labels: {
+        architecture: 'x86_64',
+        'build-date': '2026-11-13T18:28:57',
+        'com.redhat.component': 'python-311-container',
+        'com.redhat.license_terms': 'https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI',
+        cpe: 'cpe:/a:redhat:enterprise_linux:9::appstream',
+        description: `Python 3.11 available as container is a base platform for building and running various Python 3.11 applications and frameworks. Python 3.11 is an easy to learn, powerful programming language. It has efficient high-level data structures and a simple but effective approach to object-oriented programming. Python's elegant syntax and dynamic typing, together with its interpreted nature, make it an ideal language for rapid application development and integration in many areas on most platforms.`,
+        'distribution-scope': 'public',
+        'io.buildah.version': '1.39.0-dev',
+        'io.buildpacks.stack.id': 'com.redhat.stacks.ubi9-python-311',
+        'io.k8s.description': `Python 3.11 available as container is a base platform for building and running various Python 3.11 applications and frameworks. Python 3.11 is an easy to learn, powerful programming language. It has efficient high-level data structures and a simple but effective approach to object-oriented programming. Python's elegant syntax and dynamic typing, together with its interpreted nature, make it an ideal language for rapid application development and integration in many areas on most platforms.`,
+        'io.k8s.display-name': 'Python 3.11',
+        'io.openshift.expose-services': '8080:http',
+        'io.openshift.s2i.scripts-url': 'image:///usr/libexec/s2i',
+        'io.openshift.tags': 'builder,python,python311,python-311,rh-python311',
+        'io.s2i.scripts-url': 'image:///usr/libexec/s2i',
+        maintainer: 'SoftwareCollections.org <sclorg@redhat.com>',
+        name: 'ubi9/python-311',
+        'org.opencontainers.image.created': '2026-05-13T08:46:44Z',
+        'org.opencontainers.image.revision': '0ebcd3987eb51d7dc6a87c90c31d10ada5fe8e4f',
+        release: '1778661941',
+        summary: 'Platform for building and running Python 3.11 applications',
+        url: 'https://catalog.redhat.com/en/search?searchType=containers',
+        usage:
+          's2i build https://github.com/sclorg/s2i-python-container.git --context-dir=3.11/test/setup-test-app/ ubi9/python-311 python-sample-app',
+        'vcs-ref': '7d0d26357ba973b131914922f7cf1defb5e39a9f',
+        'vcs-type': 'git',
+        vendor: 'Red Hat, Inc.',
+        version: '1',
+      },
+      group: 'default',
+      started_at: '0001-01-01T00:00:00Z',
+    },
+    {
+      name: 'atlassian',
+      package: 'ghcr.io/sooperset/mcp-atlassian:0.24.8',
+      url: 'http://127.0.0.1:18907/mcp',
+      port: 18907,
+      transport_type: 'stdio',
+      proxy_mode: 'streamable-http',
+      status: 'running',
+      created_at: '2026-12-01T13:47:12.645811+05:30',
+      labels: {
+        'org.opencontainers.image.created': '2026-11-23T01:41:30.445Z',
+        'org.opencontainers.image.description': 'MCP server for Atlassian tools (Confluence, Jira)',
+        'org.opencontainers.image.licenses': 'MIT',
+        'org.opencontainers.image.revision': '29518e3a438c1f92ad71bd78e7f02bdd0d3ee06c',
+        'org.opencontainers.image.source': 'https://github.com/sooperset/mcp-atlassian',
+        'org.opencontainers.image.title': 'mcp-atlassian',
+        'org.opencontainers.image.url': 'https://github.com/sooperset/mcp-atlassian',
+        'org.opencontainers.image.version': '0.24.8',
+      },
+      group: 'default',
+      started_at: '0001-01-01T00:00:00Z',
+    },
+    {
+      name: 'google-workspace',
+      package: 'localhost/toolhive-google-workspace:4c7c87df0f1b',
+      url: 'http://127.0.0.1:25494/mcp',
+      port: 25494,
+      transport_type: 'stdio',
+      proxy_mode: 'streamable-http',
+      status: 'running',
+      created_at: '2026-12-01T16:48:20.037966+05:30',
+      labels: {
+        'io.buildah.version': '1.44.0',
+        'org.opencontainers.image.revision': '4c7c87df0f1b733b6b10e09b3c7286cef59d88f9',
+        'org.opencontainers.image.source': 'https://github.com/conorbronsdon/gws-mcp-server',
+      },
+      group: 'default',
+      started_at: '0001-01-01T00:00:00Z',
+    },
+    {
+      name: 'github',
+      package: 'ghcr.io/github/github-mcp-server:v2.2.0',
+      url: 'http://127.0.0.1:13700/mcp',
+      port: 13700,
+      transport_type: 'stdio',
+      proxy_mode: 'streamable-http',
+      status: 'running',
+      created_at: '2026-12-27T22:20:12.52202+05:30',
+      labels: {
+        'io.modelcontextprotocol.server.name': 'io.github.github/github-mcp-server',
+        'org.opencontainers.image.created': '2026-11-16T23:14:17.343Z',
+        'org.opencontainers.image.description': `GitHub's official MCP Server`,
+        'org.opencontainers.image.licenses': 'MIT',
+        'org.opencontainers.image.revision': '67d4dc489700ec955ad255d098396dd86c729523',
+        'org.opencontainers.image.source': 'https://github.com/github/github-mcp-server',
+        'org.opencontainers.image.title': 'github-mcp-server',
+        'org.opencontainers.image.url': 'https://github.com/github/github-mcp-server',
+        'org.opencontainers.image.version': '2.2.0',
+      },
+      group: 'default',
+      started_at: '0001-01-01T00:00:00Z',
+    },
+    {
+      name: 'playwright',
+      package: 'mcr.microsoft.com/playwright/mcp:latest',
+      url: 'http://127.0.0.1:60045/mcp',
+      port: 60045,
+      transport_type: 'stdio',
+      proxy_mode: 'streamable-http',
+      status: 'stopped',
+      created_at: '2026-12-01T14:48:56.230607+05:30',
+      labels: {
+        'org.opencontainers.image.version': '24.04',
+      },
+      group: 'default',
+      started_at: '0001-01-01T00:00:00Z',
+    },
+    {
+      name: 'kubernetes-server',
+      package: 'ghcr.io/containers/kubernetes-mcp-server:latest',
+      url: 'http://127.0.0.1:64397/mcp',
+      port: 64397,
+      transport_type: 'streamable-http',
+      proxy_mode: 'streamable-http',
+      status: 'error',
+      status_context:
+        'failed to set up workload: failed to create container: failed to create external networks: failed to list networks: Cannot connect to the Docker daemon at unix:///Users/akundu/.local/share/containers/podman/machine/podman.sock. Is the docker daemon running?',
+      created_at: '2026-12-01T16:47:49.260058+05:30',
+      labels: {
+        architecture: 'aarch64',
+        'build-date': '2026-11-20T18:12:15Z',
+        'com.redhat.component': 'ubi9-minimal-container',
+        'com.redhat.license_terms': 'https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI',
+        cpe: 'cpe:/a:redhat:enterprise_linux:9::appstream',
+        description:
+          'The Universal Base Image Minimal is a stripped down image that uses microdnf as a package manager. This base image is freely redistributable, but Red Hat only supports Red Hat technologies through subscriptions for Red Hat products. This image is maintained by Red Hat and updated regularly.',
+        'distribution-scope': 'public',
+        'io.buildah.version': '1.33.7',
+        'io.k8s.description':
+          'The Universal Base Image Minimal is a stripped down image that uses microdnf as a package manager. This base image is freely redistributable, but Red Hat only supports Red Hat technologies through subscriptions for Red Hat products. This image is maintained by Red Hat and updated regularly.',
+        'io.k8s.display-name': 'Red Hat Universal Base Image 9 Minimal',
+        'io.modelcontextprotocol.server.name': 'io.github.containers/kubernetes-mcp-server',
+        'io.openshift.expose-services': '',
+        'io.openshift.tags': 'minimal rhel9',
+        maintainer: 'Red Hat, Inc.',
+        name: 'ubi9/ubi-minimal',
+        'org.opencontainers.image.created': '2026-11-20T18:12:15Z',
+        'org.opencontainers.image.revision': '8a43e4168bacb15fdb64420d59822ce86c32934d',
+        release: '1795198179',
+        summary: 'Provides the latest release of the minimal Universal Base Image 9.',
+        url: 'https://catalog.redhat.com/en/search?searchType=containers',
+        'vcs-ref': '8a43e4168bacb15fdb64420d59822ce86c32934d',
+        'vcs-type': 'git',
+        vendor: 'Red Hat, Inc.',
+        version: '9.9',
+      },
+      group: 'default',
+      started_at: '0001-01-01T00:00:00Z',
+    },
+    {
+      name: 'context7',
+      package: 'remote',
+      url: 'http://127.0.0.1:46460/mcp',
+      port: 46460,
+      transport_type: 'streamable-http',
+      proxy_mode: 'streamable-http',
+      status: 'stopped',
+      created_at: '2026-12-01T14:54:23.636479+05:30',
+      labels: {
+        toolhive: 'true',
+        'toolhive-basename': 'context7',
+        'toolhive-name': 'context7',
+        'toolhive-port': '46460',
+        'toolhive-transport': 'streamable-http',
+      },
+      group: 'default',
+      remote: true,
+      started_at: '0001-01-01T00:00:00Z',
+    },
+    {
+      name: 'exa',
+      package: 'remote',
+      url: 'http://127.0.0.1:12544/mcp',
+      port: 12544,
+      transport_type: 'streamable-http',
+      proxy_mode: 'streamable-http',
+      status: 'running',
+      created_at: '2026-12-16T21:53:02.539647+05:30',
+      labels: {
+        toolhive: 'true',
+        'toolhive-basename': 'exa',
+        'toolhive-name': 'exa',
+        'toolhive-port': '12544',
+        'toolhive-transport': 'streamable-http',
+      },
+      group: 'default',
+      remote: true,
+      started_at: '0001-01-01T00:00:00Z',
+    },
+  ],
+};
+
+describe('listWorkloads full workload metadata projection (B1-01, B1-02)', () => {
+  test('projects the live-captured v0.80.0 list payload field-for-field (spike §2)', async () => {
+    reply(200, JSON.stringify(LIVE_LIST_PAYLOAD));
+    const result = await new ToolHiveRestClient(sock).listWorkloads();
+    expect(result).toEqual(LIVE_LIST_PAYLOAD.workloads);
+    expect(result).toHaveLength(9);
+  });
+
+  test('issues only the ?all=true list request, never per-workload /status fetches', async () => {
+    reply(200, JSON.stringify(LIVE_LIST_PAYLOAD));
+    await new ToolHiveRestClient(sock).listWorkloads();
+    expect(recorded).toEqual([{ method: 'GET', url: '/api/v1beta/workloads?all=true', body: '' }]);
+  });
+
+  test('passes all 11 WorkloadStatus values through unchanged (spike §2/§9)', async () => {
+    // running/stopped/error/unhealthy were captured live (spike §2); starting, stopping,
+    // removing, unknown, unauthenticated, auth_retrying and policy_stopped are source-confirmed
+    // enum values with no live instance (spike §9) — synthesized from the contract enum.
+    const synthesized: Workload[] = CONTRACTS.workloadStatuses.map(status => ({
+      name: `synth-${status}`,
+      package: 'ghcr.io/example/server:latest',
+      status,
+      url: 'http://127.0.0.1:41234/mcp',
+      port: 41234,
+      transport_type: 'stdio',
+      proxy_mode: 'streamable-http',
+      created_at: '2026-12-27T08:00:00.000000+05:30',
+      group: 'default',
+      started_at: CONTRACTS.zeroTimestampSentinel,
+    }));
+    reply(200, JSON.stringify({ workloads: synthesized }));
+    const result = await new ToolHiveRestClient(sock).listWorkloads();
+    expect(result).toHaveLength(11);
+    expect(result.map(w => w.status)).toEqual([...CONTRACTS.workloadStatuses]);
+    expect(result).toEqual(synthesized);
+  });
+
+  test('projects remote rows exactly as upstream emits them (spike §2 context7/exa)', async () => {
+    const remoteRows = LIVE_LIST_PAYLOAD.workloads.filter(w => w.remote === true);
+    expect(remoteRows.map(w => w.name)).toEqual(['context7', 'exa']);
+    reply(200, JSON.stringify({ workloads: remoteRows }));
+    const result = await new ToolHiveRestClient(sock).listWorkloads();
+    const exa = result.find(w => w.name === 'exa');
+    const context7 = result.find(w => w.name === 'context7');
+    expect(exa?.remote).toBe(true);
+    expect(exa?.package).toBe('remote'); // lossy marker: the upstream URL is NOT in the list payload (spike §6)
+    expect(exa?.url).toBe('http://127.0.0.1:12544/mcp'); // LOCAL proxy URL even for remote workloads
+    expect(exa?.labels).toEqual({
+      toolhive: 'true',
+      'toolhive-basename': 'exa',
+      'toolhive-name': 'exa',
+      'toolhive-port': '12544',
+      'toolhive-transport': 'streamable-http',
+    }); // RAW toolhive* bookkeeping keys survive unfiltered (spike §6)
+    expect(exa?.transport_type).toBe('streamable-http');
+    expect(exa?.proxy_mode).toBe('streamable-http');
+    expect(context7?.remote).toBe(true);
+    expect(context7?.status).toBe('stopped');
+    expect(context7?.labels?.['toolhive-basename']).toBe('context7');
+  });
+
+  test('carries status_context on attention rows verbatim (spike §2)', async () => {
+    const attentionRows = LIVE_LIST_PAYLOAD.workloads.filter(w => w.status_context !== undefined);
+    expect(attentionRows.map(w => w.name)).toEqual(['plotting', 'kubernetes-server']);
+    reply(200, JSON.stringify({ workloads: attentionRows }));
+    const result = await new ToolHiveRestClient(sock).listWorkloads();
+    expect(result.find(w => w.name === 'plotting')?.status).toBe('unhealthy');
+    expect(result.find(w => w.name === 'plotting')?.status_context).toBe(
+      'workload status mismatch: file indicates running, but runtime shows stopped',
+    );
+    expect(result.find(w => w.name === 'kubernetes-server')?.status).toBe('error');
+    expect(result.find(w => w.name === 'kubernetes-server')?.status_context).toBe(
+      'failed to set up workload: failed to create container: failed to create external networks: failed to list networks: Cannot connect to the Docker daemon at unix:///Users/akundu/.local/share/containers/podman/machine/podman.sock. Is the docker daemon running?',
+    );
+  });
+
+  test('carries the started_at zero-time sentinel and offset-bearing created_at untouched (spike §4)', async () => {
+    reply(200, JSON.stringify(LIVE_LIST_PAYLOAD));
+    const result = await new ToolHiveRestClient(sock).listWorkloads();
+    // started_at is present-but-empty on every row: the sentinel means "unknown", never "epoch".
+    for (const w of result) expect(w.started_at).toBe('0001-01-01T00:00:00Z');
+    // created_at is RFC 3339 WITH a local timezone offset — never assume UTC; github's capture
+    // even has a 5-digit fractional-seconds part.
+    expect(result.find(w => w.name === 'plotting')?.created_at).toBe('2026-12-23T00:59:12.361299+05:30');
+    expect(result.find(w => w.name === 'github')?.created_at).toBe('2026-12-27T22:20:12.52202+05:30');
+    expect(result.find(w => w.name === 'exa')?.created_at).toBe('2026-12-16T21:53:02.539647+05:30');
+  });
+
+  test('passes the optional tools filter through when present (shape from spike §3, absent on all live rows)', async () => {
+    // `tools` is the configured ToolsFilter, never a discovered inventory; no live v0.80.0 row
+    // carried it (spike §9), so this row is synthesized from the §3 field contract.
+    const filtered: Workload = {
+      name: 'filtered',
+      package: 'ghcr.io/example/server:v1',
+      status: 'running',
+      url: 'http://127.0.0.1:41234/mcp',
+      port: 41234,
+      transport_type: 'stdio',
+      proxy_mode: 'streamable-http',
+      created_at: '2026-12-27T09:15:00.000000+05:30',
+      labels: { 'org.opencontainers.image.title': 'example-server' },
+      group: 'engineering', // groups are real upstream data (spike D6)
+      tools: ['search', 'crawl'],
+      started_at: '0001-01-01T00:00:00Z',
+    };
+    reply(200, JSON.stringify({ workloads: [filtered] }));
+    const result = await new ToolHiveRestClient(sock).listWorkloads();
+    expect(result).toEqual([filtered]);
+    expect(result[0]?.tools).toEqual(['search', 'crawl']);
+  });
+
+  test('treats a missing workloads key in the envelope as an empty list', async () => {
+    reply(200, '{}');
+    await expect(new ToolHiveRestClient(sock).listWorkloads()).resolves.toEqual([]);
   });
 });
 
