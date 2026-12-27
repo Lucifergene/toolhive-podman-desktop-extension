@@ -97,11 +97,12 @@
 import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
-import type { Workload } from '/@shared/src/types';
+import type { ServerInfo, Workload } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 import { formatStatus, workloadType } from '../lib/serverTable';
 import { statusTone } from '../lib/detailRecovery';
 import DetailOverview from '../lib/DetailOverview.svelte';
+import EditConfigurationDialog from '../lib/EditConfigurationDialog.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import LogViewer from '../lib/LogViewer.svelte';
 
@@ -113,6 +114,11 @@ import LogViewer from '../lib/LogViewer.svelte';
  * Configuration is F5's edit surface; F4 implements neither and leaves seams instead.
  * `started_at` is never displayed (always the Go zero-time sentinel in list responses —
  * payload spike §4); `created_at` is parsed as RFC 3339 with its captured offset.
+ *
+ * F5 wires the edit flow here (never in App.svelte): when the `workloadEdit` capability
+ * is on, the header's "Edit configuration" button and the policy-stopped recovery
+ * action open the edit dialog in place; the F4 `onEditConfiguration` seam stays as a
+ * test override for that handler, but the capability gate always decides rendering.
  */
 /** Detail sections (mockup tabs: Overview and Logs; Tools/Configuration stay with F5/I1). */
 type Section = 'overview' | 'logs';
@@ -126,8 +132,9 @@ let {
 }: {
   name: string;
   /**
-   * F5 seam: opens the edit workflow. While absent (F4 scope) the header's
-   * "Edit configuration" button is not rendered — F4 never implements edit.
+   * F5 seam override: replaces the built-in edit-dialog handler for the header action
+   * when the workloadEdit capability is on. The capability gate alone controls whether
+   * the edit entries render.
    */
   onEditConfiguration?: () => void;
 } = $props();
@@ -136,6 +143,8 @@ let section = $state<Section>('overview');
 let logKind = $state<LogKind>('logs');
 let workload = $state<Workload | undefined>();
 let status = $state<string | undefined>();
+let serverInfo = $state<ServerInfo | undefined>();
+let editing = $state(false);
 let upstream = $state<UpstreamState>({ state: 'pending' });
 let logs = $state('');
 let loading = $state(true);
@@ -151,6 +160,33 @@ const asBanner = (e: unknown): { name?: string; message: string } =>
   e && typeof e === 'object' && 'message' in e ? (e as Error) : { message: errMsg(e) };
 
 const displayStatus = $derived(status ?? workload?.status ?? '');
+/** B3 capability gate: the edit surface is absent unless the server advertises it. */
+const canEdit = $derived(serverInfo?.capabilities?.workloadEdit === true);
+/** The wired edit entry: the F4 seam override wins over the built-in dialog; the gate always applies. */
+const editAction = $derived(canEdit ? (onEditConfiguration ?? openEdit) : undefined);
+
+function openEdit(): void {
+  editing = true;
+}
+function closeEdit(): void {
+  editing = false;
+}
+/** ACCEPTED only: close and return to the table, whose poll shows starting → running. */
+function editSubmitted(): void {
+  editing = false;
+  router.goto('/');
+}
+
+/** Capability probe; a failure just keeps the edit entries absent. */
+async function loadCapabilities(): Promise<void> {
+  try {
+    const info = await toolhiveClient.getServerInfo();
+    if (destroyed) return;
+    serverInfo = info;
+  } catch {
+    serverInfo = undefined;
+  }
+}
 
 async function loadOverview(): Promise<void> {
   const mine = ++seq;
@@ -237,7 +273,10 @@ function refresh(): void {
   if (section === 'logs') void loadLogs(logKind);
 }
 
-onMount(() => void loadOverview());
+onMount(() => {
+  void loadOverview();
+  void loadCapabilities();
+});
 onDestroy(() => {
   destroyed = true;
 });
@@ -255,8 +294,8 @@ onDestroy(() => {
   <div class="header">
     <h1 class="text-2xl font-semibold outline-none" use:focusHeading>{name}</h1>
     <div class="actions">
-      {#if onEditConfiguration}
-        <button type="button" class="thv-button" data-testid="edit-configuration" onclick={onEditConfiguration}
+      {#if editAction}
+        <button type="button" class="thv-button" data-testid="edit-configuration" onclick={editAction}
           >Edit configuration</button>
       {/if}
       <button type="button" class="thv-button" aria-label="Refresh" disabled={loading} onclick={refresh}
@@ -295,7 +334,12 @@ onDestroy(() => {
     {:else if loading && !workload}
       <div role="status">Loading MCP server…</div>
     {:else if workload}
-      <DetailOverview workload={workload} status={displayStatus} upstream={upstream} onViewLogs={viewLogs} />
+      <DetailOverview
+        workload={workload}
+        status={displayStatus}
+        upstream={upstream}
+        onViewLogs={viewLogs}
+        onReviewConfiguration={editAction} />
     {:else}
       <div class="callout" role="status">{name} is not reported by ToolHive.</div>
     {/if}
@@ -321,5 +365,9 @@ onDestroy(() => {
     {:else}
       <LogViewer logs={logs} />
     {/if}
+  {/if}
+
+  {#if editing}
+    <EditConfigurationDialog name={name} status={displayStatus} onClose={closeEdit} onSubmitted={editSubmitted} />
   {/if}
 </div>

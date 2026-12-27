@@ -29,6 +29,29 @@ describe('RowMenu', () => {
     expect(screen.getByRole('button', { name: 'More actions for atlassian' })).toHaveAttribute('aria-expanded', 'true');
   });
 
+  test('with onEdit wired, Edit configuration… is the FIRST item (locked mockup order)', async () => {
+    render(RowMenu, { name: 'atlassian', onDelete: vi.fn(), onEdit: vi.fn() });
+    await openMenu();
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map(i => i.textContent)).toEqual(['Edit configuration…', 'View logs', 'Delete server…']);
+  });
+
+  test('without onEdit the Edit configuration entry is absent (F5 capability gate)', async () => {
+    render(RowMenu, { name: 'atlassian', onDelete: vi.fn() });
+    await openMenu();
+    expect(screen.queryByRole('menuitem', { name: 'Edit configuration…' })).toBeNull();
+    expect(screen.getAllByRole('menuitem').map(i => i.textContent)).toEqual(['View logs', 'Delete server…']);
+  });
+
+  test('Edit configuration closes the menu and notifies the parent', async () => {
+    const onEdit = vi.fn();
+    render(RowMenu, { name: 'atlassian', onDelete: vi.fn(), onEdit });
+    await openMenu();
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Edit configuration…' }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   test('delete request closes the menu and notifies the parent', async () => {
     const onDelete = vi.fn();
     render(RowMenu, { name: 'atlassian', onDelete });

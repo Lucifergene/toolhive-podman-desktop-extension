@@ -330,6 +330,8 @@ import { ToolHiveDeleteTimeoutError } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 import BulkStartDialog from '../lib/BulkStartDialog.svelte';
 import BulkStartFeedback from '../lib/BulkStartFeedback.svelte';
+import EditConfigurationDialog from '../lib/EditConfigurationDialog.svelte';
+import GroupsDialog from '../lib/GroupsDialog.svelte';
 import StatusBadge from '../lib/StatusBadge.svelte';
 import StatusInfo from '../lib/StatusInfo.svelte';
 import RowMenu from '../lib/RowMenu.svelte';
@@ -411,6 +413,32 @@ let sortBy = $state<SortKey>('name');
 let sortDir = $state<'asc' | 'desc'>('asc');
 // Selected workload names: survives polls, cleared when a filter dimension changes or the row vanishes.
 let selected = $state(new Set<string>());
+
+// --- Edit & groups (F5) ---------------------------------------------------------------------
+/** Edit dialog target: the workload name plus the exact status snapshot at open time. */
+interface EditTarget {
+  name: string;
+  status: string;
+}
+let editTarget = $state<EditTarget | undefined>();
+let groupsOpen = $state(false);
+
+/** B3 capability gates: an unsupported surface is absent, never disabled-and-confusing. */
+const canEditWorkload = $derived(serverInfo?.capabilities?.workloadEdit === true);
+const canManageGroups = $derived(serverInfo?.capabilities?.groups === true);
+
+function openEdit(w: Workload): void {
+  editTarget = { name: w.name, status: w.status };
+}
+function closeEdit(): void {
+  editTarget = undefined;
+}
+/** ACCEPTED only: close, refresh and return to the table whose poll shows starting → running. */
+function editSubmitted(): void {
+  editTarget = undefined;
+  void refresh();
+  router.goto('/');
+}
 
 const errName = (e: unknown): string | undefined =>
   e && typeof e === 'object' ? (e as { name?: string }).name : undefined;
@@ -962,6 +990,10 @@ $effect(() => {
             {/each}
           </select>
         </label>
+        {#if canManageGroups}
+          <button type="button" class="thv-link" data-testid="manage-groups" onclick={() => (groupsOpen = true)}
+            >Manage groups</button>
+        {/if}
       </div>
       <span class="small muted" data-testid="selection-count" aria-live="polite" hidden={selected.size === 0}
         >{selected.size} selected</span>
@@ -1077,7 +1109,10 @@ $effect(() => {
                         <path d="M16 7a6.5 6.5 0 1 0 .3 5M16 3v4h-4"></path>
                       </svg>
                     </button>
-                    <RowMenu name={w.name} onDelete={() => requestDelete(w.name)} />
+                    <RowMenu
+                      name={w.name}
+                      onDelete={() => requestDelete(w.name)}
+                      onEdit={canEditWorkload ? () => openEdit(w) : undefined} />
                   {/if}
                 </div>
               </td>
@@ -1140,5 +1175,17 @@ $effect(() => {
       skipped={bulkPreview.skipped}
       onConfirm={confirmBulkStart}
       onCancel={cancelBulkStart} />
+  {/if}
+
+  {#if editTarget}
+    <EditConfigurationDialog
+      name={editTarget.name}
+      status={editTarget.status}
+      onClose={closeEdit}
+      onSubmitted={editSubmitted} />
+  {/if}
+
+  {#if groupsOpen}
+    <GroupsDialog workloads={workloads} onClose={() => (groupsOpen = false)} onChanged={() => void refresh()} />
   {/if}
 </div>

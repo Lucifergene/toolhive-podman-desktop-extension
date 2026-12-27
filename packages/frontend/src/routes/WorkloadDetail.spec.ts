@@ -12,6 +12,10 @@ const api = vi.hoisted(() => ({
   getWorkloadConfig: vi.fn(),
   getLogs: vi.fn(),
   getProxyLogs: vi.fn(),
+  getServerInfo: vi.fn(),
+  updateWorkload: vi.fn(),
+  listGroups: vi.fn(),
+  listSecretKeys: vi.fn(),
 }));
 vi.mock('../api/client', () => ({
   toolhiveClient: api,
@@ -52,6 +56,11 @@ beforeEach(() => {
   api.getWorkloadConfig.mockResolvedValue({ name: 'github', url: 'https://mcp.example.test/github' });
   api.getLogs.mockResolvedValue({ name: 'slack', logs: 'hello workload log' });
   api.getProxyLogs.mockResolvedValue({ name: 'slack', logs: 'hello proxy log' });
+  // No capabilities advertised by default: the F5 edit surface is absent unless a test opts in.
+  api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+  api.updateWorkload.mockResolvedValue({ name: 'slack', port: 61863 });
+  api.listGroups.mockResolvedValue([{ name: 'default', registered_clients: [] }]);
+  api.listSecretKeys.mockResolvedValue([]);
 });
 afterEach(() => {
   cleanup();
@@ -197,17 +206,107 @@ describe('WorkloadDetail · Overview (F4-01)', () => {
   });
 });
 
-describe('WorkloadDetail · edit seam (F5)', () => {
-  test('renders no Edit configuration button until the callback is wired', async () => {
+describe('WorkloadDetail · edit configuration (F5)', () => {
+  /** ServerInfo with every capability on, optionally overridden. */
+  const capInfo = (workloadEdit: boolean) => ({
+    mode: 'discovered' as const,
+    capabilities: {
+      packages: true,
+      secrets: true,
+      volumes: true,
+      networkProfiles: true,
+      podmanHostAccess: true,
+      workloadEdit,
+      groups: true,
+      remoteAuth: true,
+      registryAuth: true,
+    },
+  });
+
+  const editConfig = () => ({
+    name: 'slack',
+    image: 'img/slack',
+    transport: 'stdio' as const,
+    proxy_mode: 'streamable-http' as const,
+    proxy_port: 61863,
+    env_vars: {},
+    secrets: [],
+    volumes: [],
+    cmd_arguments: [],
+    network_isolation: false,
+    group: 'default',
+  });
+
+  test('renders no Edit configuration button when the workloadEdit capability is off', async () => {
+    api.getServerInfo.mockResolvedValue(capInfo(false));
+    await mountOverview();
+    expect(screen.queryByTestId('edit-configuration')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit configuration' })).toBeNull();
+  });
+
+  test('renders no Edit configuration button when no capabilities are advertised', async () => {
     await mountOverview();
     expect(screen.queryByRole('button', { name: 'Edit configuration' })).toBeNull();
   });
 
-  test('fires onEditConfiguration from the header action', async () => {
+  test('the seam prop cannot bypass the capability gate', async () => {
+    api.getServerInfo.mockResolvedValue(capInfo(false));
+    await mountOverview({ onEditConfiguration: vi.fn() });
+    expect(screen.queryByRole('button', { name: 'Edit configuration' })).toBeNull();
+  });
+
+  test('fires the onEditConfiguration seam override from the header action', async () => {
+    api.getServerInfo.mockResolvedValue(capInfo(true));
     const onEditConfiguration = vi.fn();
     await mountOverview({ onEditConfiguration });
-    await fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
+    await fireEvent.click(screen.getByTestId('edit-configuration'));
     expect(onEditConfiguration).toHaveBeenCalledTimes(1);
+    // The override intercepts the action: the built-in dialog never opens.
+    expect(screen.queryByTestId('edit-configuration-dialog')).toBeNull();
+  });
+
+  test('opens the edit dialog in place when the capability is on and no override is passed', async () => {
+    api.getServerInfo.mockResolvedValue(capInfo(true));
+    api.getWorkloadConfig.mockResolvedValue(editConfig());
+    await mountOverview();
+    await fireEvent.click(screen.getByTestId('edit-configuration'));
+    expect(await screen.findByTestId('edit-configuration-dialog')).toBeInTheDocument();
+    expect(api.getWorkloadConfig).toHaveBeenCalledWith('slack');
+  });
+
+  test('an accepted edit closes the dialog and returns to the table (the poll shows starting → running)', async () => {
+    api.getServerInfo.mockResolvedValue(capInfo(true));
+    api.getWorkloadConfig.mockResolvedValue(editConfig());
+    const goto = vi.spyOn(router, 'goto').mockImplementation(() => {});
+    await mountOverview();
+    await fireEvent.click(screen.getByTestId('edit-configuration'));
+    await screen.findByTestId('edit-configuration-dialog');
+    // slack is running: the downtime acknowledgement is required before the submit.
+    await fireEvent.click(screen.getByTestId('edit-acknowledgement').querySelector('input') as HTMLInputElement);
+    await fireEvent.click(screen.getByTestId('edit-submit'));
+    await waitFor(() => expect(api.updateWorkload).toHaveBeenCalled());
+    expect(api.updateWorkload).toHaveBeenCalledWith('slack', expect.objectContaining({ network_isolation: false }));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/'));
+    expect(screen.queryByTestId('edit-configuration-dialog')).toBeNull();
+  });
+
+  test('the policy-stopped recovery action opens the edit dialog when supported', async () => {
+    api.getServerInfo.mockResolvedValue(capInfo(true));
+    api.getWorkloads.mockResolvedValue([localWorkload({ status: 'policy_stopped' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'policy_stopped' });
+    api.getWorkloadConfig.mockResolvedValue(editConfig());
+    render(WorkloadDetail, { name: 'slack' });
+    await screen.findByTestId('recovery-callout');
+    await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
+    expect(await screen.findByTestId('edit-configuration-dialog')).toBeInTheDocument();
+  });
+
+  test('the policy-stopped recovery action is absent when the workloadEdit capability is off', async () => {
+    api.getWorkloads.mockResolvedValue([localWorkload({ status: 'policy_stopped' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'policy_stopped' });
+    await mountOverview();
+    expect(screen.getByTestId('recovery-callout')).toHaveTextContent(/Policy enforcement stopped this server/);
+    expect(screen.queryByRole('button', { name: 'Review configuration' })).toBeNull();
   });
 });
 

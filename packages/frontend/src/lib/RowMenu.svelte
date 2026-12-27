@@ -76,17 +76,25 @@ import { router } from 'tinro';
  * action, which is last and separated by a divider (locked mockup). The delete trigger
  * just requests confirmation; the caller owns the confirm/execute flow.
  *
+ * F5 adds the mockup's "Edit configuration…" entry as the FIRST item; it renders only
+ * when the caller passes `onEdit` — the Workloads route passes it exactly when the
+ * `workloadEdit` capability is on, so an unsupported edit surface is absent, never
+ * disabled-and-confusing.
+ *
  * The mockup's native "Open container" / "Container logs" entries need a backend-resolved
  * container id (Podman Desktop navigation API) and are deferred to the integration wave.
  */
 let {
   name,
   onDelete,
+  onEdit = undefined,
   onLogs = undefined,
 }: {
   name: string;
   /** Ask the parent to open its delete confirmation for this row. */
   onDelete: () => void;
+  /** Open the edit-configuration flow for this row (F5); absent ⇒ the menuitem is not rendered. */
+  onEdit?: () => void;
   /** Override the View logs navigation (tests); defaults to the detail page. */
   onLogs?: () => void;
 } = $props();
@@ -109,6 +117,11 @@ function viewLogs() {
   close();
   if (onLogs) onLogs();
   else router.goto(`/workloads/${name}`);
+}
+
+function editConfiguration() {
+  close();
+  onEdit?.();
 }
 
 function requestDelete() {
@@ -204,6 +217,9 @@ $effect(() => {
     tabindex="-1"
     bind:this={menuEl}
     onkeydown={onMenuKeydown}>
+    {#if onEdit}
+      <button type="button" role="menuitem" onclick={editConfiguration}>Edit configuration…</button>
+    {/if}
     <button type="button" role="menuitem" onclick={viewLogs}>View logs</button>
     <hr />
     <button type="button" role="menuitem" class="danger" aria-label="Delete {name}" onclick={requestDelete}

@@ -12,6 +12,8 @@ import {
   ToolHiveNoServerError,
   type BulkStartResult,
   type ServerInfo,
+  type ToolHiveCapabilities,
+  type UpdateWorkloadRequest,
   type Workload,
 } from '/@shared/src/types';
 
@@ -28,6 +30,12 @@ const api = vi.hoisted(() => ({
   startServer: vi.fn(),
   getConfiguration: vi.fn(),
   dismissCreate: vi.fn(),
+  getWorkloadConfig: vi.fn(),
+  updateWorkload: vi.fn(),
+  listGroups: vi.fn(),
+  createGroup: vi.fn(),
+  deleteGroup: vi.fn(),
+  listSecretKeys: vi.fn(),
 }));
 vi.mock('../api/client', () => ({
   toolhiveClient: api,
@@ -91,6 +99,14 @@ function useMockClient(scenario: MockScenario = {}) {
   api.getWorkloadStatus.mockImplementation((name: string) => client.getWorkloadStatus(name));
   api.getServerInfo.mockImplementation(() => client.getServerInfo());
   api.bulkStartWorkloads.mockImplementation((names: string[]) => client.bulkStartWorkloads(names));
+  api.getWorkloadConfig.mockImplementation((name: string) => client.getWorkloadConfig(name));
+  api.updateWorkload.mockImplementation((name: string, request: UpdateWorkloadRequest) =>
+    client.updateWorkload(name, request),
+  );
+  api.listGroups.mockImplementation(() => client.listGroups());
+  api.createGroup.mockImplementation((name: string) => client.createGroup(name));
+  api.deleteGroup.mockImplementation((name: string, withWorkloads: boolean) => client.deleteGroup(name, withWorkloads));
+  api.listSecretKeys.mockImplementation(() => client.listSecretKeys());
   return client;
 }
 
@@ -126,6 +142,12 @@ beforeEach(() => {
   api.startServer.mockResolvedValue({ starting: true });
   api.getConfiguration.mockResolvedValue({ connectOnly: false });
   api.dismissCreate.mockResolvedValue(undefined);
+  api.getWorkloadConfig.mockResolvedValue({ name: 'alpha', image: 'img/alpha', group: 'default' });
+  api.updateWorkload.mockResolvedValue({ name: 'alpha', port: 61863 });
+  api.listGroups.mockResolvedValue([{ name: 'default', registered_clients: [] }]);
+  api.createGroup.mockResolvedValue({ name: 'qa' });
+  api.deleteGroup.mockResolvedValue(undefined);
+  api.listSecretKeys.mockResolvedValue([]);
 });
 afterEach(() => {
   cleanup();
@@ -1257,5 +1279,208 @@ describe('Bulk start flow (F2)', () => {
     await tick(0);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.bulkStartWorkloads).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workload edit & groups entry points (F5)', () => {
+  /** ServerInfo advertising every capability, optionally overridden. */
+  const caps = (over: Partial<ToolHiveCapabilities> = {}): ServerInfo => ({
+    mode: 'discovered',
+    capabilities: {
+      packages: true,
+      secrets: true,
+      volumes: true,
+      networkProfiles: true,
+      podmanHostAccess: true,
+      workloadEdit: true,
+      groups: true,
+      remoteAuth: true,
+      registryAuth: true,
+      ...over,
+    },
+  });
+
+  async function openEditDialog(name: string) {
+    await fireEvent.click(screen.getByRole('button', { name: `More actions for ${name}` }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Edit configuration…' }));
+    await tick(0);
+    await tick(0);
+    return screen.getByTestId('edit-configuration-dialog');
+  }
+
+  test('⋮ menu shows Edit configuration… first when the workloadEdit capability is on', async () => {
+    api.getServerInfo.mockResolvedValue(caps());
+    await mountWith([w('alpha')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(items.map(i => i.textContent)).toEqual(['Edit configuration…', 'View logs', 'Delete server…']);
+  });
+
+  test('⋮ menu hides the edit entry when the workloadEdit capability is off', async () => {
+    api.getServerInfo.mockResolvedValue(caps({ workloadEdit: false }));
+    await mountWith([w('alpha')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    expect(screen.queryByRole('menuitem', { name: 'Edit configuration…' })).toBeNull();
+    expect(screen.getAllByRole('menuitem').map(i => i.textContent)).toEqual(['View logs', 'Delete server…']);
+  });
+
+  test('⋮ menu hides the edit entry when no capabilities are advertised', async () => {
+    await mountWith([w('alpha')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    expect(screen.queryByRole('menuitem', { name: 'Edit configuration…' })).toBeNull();
+  });
+
+  test('Manage groups appears in the toolbar only when the groups capability is on', async () => {
+    api.getServerInfo.mockResolvedValue(caps());
+    await mountWith();
+    expect(screen.getByTestId('manage-groups')).toHaveTextContent('Manage groups');
+  });
+
+  test('Manage groups is absent when the groups capability is off', async () => {
+    api.getServerInfo.mockResolvedValue(caps({ groups: false }));
+    await mountWith();
+    expect(screen.queryByTestId('manage-groups')).toBeNull();
+  });
+
+  test('Manage groups is absent when no capabilities are advertised', async () => {
+    await mountWith();
+    expect(screen.queryByTestId('manage-groups')).toBeNull();
+  });
+
+  test('Edit configuration… opens the edit dialog for that row', async () => {
+    useMockClient();
+    render(Workloads);
+    await tick(0);
+
+    const dialog = await openEditDialog('github');
+
+    expect(dialog).toBeInTheDocument();
+    expect(api.getWorkloadConfig).toHaveBeenCalledWith('github');
+  });
+
+  test('a running workload edit requires the downtime acknowledgement; acceptance closes the dialog and the poll shows starting → running', async () => {
+    useMockClient();
+    render(Workloads);
+    await tick(0);
+
+    await openEditDialog('kubernetes-server');
+    const submitButton = screen.getByTestId('edit-submit');
+    expect(submitButton).toBeDisabled();
+    expect(screen.getByTestId('edit-acknowledgement')).toHaveTextContent(/kubernetes-server is running/i);
+
+    await fireEvent.click(screen.getByTestId('edit-acknowledgement').querySelector('input') as HTMLInputElement);
+    expect(submitButton).toBeEnabled();
+    // Group assignment rides on the edit (picker backed by listGroups, never free text).
+    const groupSelect = within(screen.getByTestId('edit-configuration-dialog')).getByLabelText('Group');
+    expect((groupSelect as HTMLSelectElement).value).toBe('engineering');
+    await fireEvent.change(groupSelect, { target: { value: 'default' } });
+    await fireEvent.click(submitButton);
+    await tick(0);
+
+    expect(api.updateWorkload).toHaveBeenCalledTimes(1);
+    const request = (api.updateWorkload.mock.calls[0] as [string, UpdateWorkloadRequest])[1];
+    expect('name' in request).toBe(false);
+    expect(request.group).toBe('default');
+    expect(request.network_isolation).toBe(true); // ALWAYS explicit
+    expect(screen.queryByTestId('edit-configuration-dialog')).toBeNull();
+    // ACCEPTED ≠ RUNNING: the table poll observes starting → running with the new group.
+    await tick(2000);
+    expect(within(rowOf('kubernetes-server')).getByTestId('row-status')).toHaveTextContent('running');
+    expect(rowOf('kubernetes-server')).not.toHaveTextContent('engineering');
+  });
+
+  test('a stopped workload edit needs no downtime acknowledgement', async () => {
+    useMockClient();
+    render(Workloads);
+    await tick(0);
+
+    await openEditDialog('playwright');
+
+    expect(screen.queryByTestId('edit-acknowledgement')).toBeNull();
+    expect(screen.getByTestId('edit-submit')).toBeEnabled();
+  });
+
+  test('an RPC timeout during the edit shows honest still-in-progress copy, never an error', async () => {
+    useMockClient();
+    render(Workloads);
+    await tick(0);
+
+    await openEditDialog('playwright');
+    api.updateWorkload.mockRejectedValueOnce(new Error('Timeout'));
+    await fireEvent.click(screen.getByTestId('edit-submit'));
+    await tick(0);
+
+    expect(screen.getByTestId('edit-timeout-note')).toHaveTextContent(/still in progress/i);
+    expect(screen.queryByTestId('edit-error')).toBeNull();
+    expect(screen.getByTestId('edit-configuration-dialog')).toBeInTheDocument();
+  });
+
+  test('Manage groups opens the modal: member counts derive from the live list, create and delete flow through', async () => {
+    useMockClient();
+    render(Workloads);
+    await tick(0);
+
+    await fireEvent.click(screen.getByTestId('manage-groups'));
+    await tick(0);
+
+    const dialog = screen.getByTestId('groups-dialog');
+    expect(api.listGroups).toHaveBeenCalled();
+    expect(
+      within(dialog)
+        .getAllByTestId('group-row')
+        .map(r => r.getAttribute('data-name')),
+    ).toEqual(['default', 'engineering']);
+    // Member counts are derived from the live list, not the group object (spike §2.1).
+    expect(within(dialog).getAllByTestId('group-member-count')[0]).toHaveTextContent('7 MCP servers');
+    expect(within(dialog).getAllByTestId('group-member-count')[1]).toHaveTextContent('5 MCP servers');
+
+    // Create: the new group appears immediately.
+    await fireEvent.input(within(dialog).getByLabelText('Group name'), { target: { value: 'qa' } });
+    await fireEvent.click(within(dialog).getByTestId('create-group'));
+    await tick(0);
+    expect(
+      within(dialog)
+        .getAllByTestId('group-row')
+        .map(r => r.getAttribute('data-name')),
+    ).toContain('qa');
+
+    // Delete (keep-servers path): the confirm makes the with-workloads choice explicit.
+    const engineering = within(dialog)
+      .getAllByTestId('group-row')
+      .find(r => r.getAttribute('data-name') === 'engineering') as HTMLElement;
+    await fireEvent.click(within(engineering).getByTestId('delete-group'));
+    expect(screen.getByTestId('group-delete-confirm')).toHaveTextContent(/move 5 member MCP servers/i);
+    await fireEvent.click(screen.getByTestId('confirm-delete-group'));
+    await tick(0);
+    expect(api.deleteGroup).toHaveBeenCalledWith('engineering', false);
+    expect(
+      within(dialog)
+        .getAllByTestId('group-row')
+        .map(r => r.getAttribute('data-name')),
+    ).not.toContain('engineering');
+  });
+
+  test('deleting the default group through the modal surfaces the typed 400', async () => {
+    useMockClient();
+    render(Workloads);
+    await tick(0);
+
+    await fireEvent.click(screen.getByTestId('manage-groups'));
+    await tick(0);
+
+    const dialog = screen.getByTestId('groups-dialog');
+    const defaultRow = within(dialog)
+      .getAllByTestId('group-row')
+      .find(r => r.getAttribute('data-name') === 'default') as HTMLElement;
+    await fireEvent.click(within(defaultRow).getByTestId('delete-group'));
+    await fireEvent.click(screen.getByTestId('confirm-delete-group'));
+    await tick(0);
+
+    expect(within(dialog).getByTestId('group-delete-error')).toHaveTextContent('cannot delete group default');
+    // The rejection keeps the confirmation open: nothing was deleted.
+    expect(screen.getByTestId('group-delete-confirm')).toBeInTheDocument();
   });
 });
