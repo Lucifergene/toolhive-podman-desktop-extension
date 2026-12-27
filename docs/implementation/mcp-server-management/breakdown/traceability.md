@@ -34,6 +34,8 @@ implementation) and its *Test* column is filled when the test exists.
 | Story | Epic | ACs | Tests | Status |
 |---|---|---|---|---|
 | E0-01 | E0 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
+| B2-02 | B2 | fan-out composition | `api-impl.spec.ts` (mixed 404/400, all-success) | **done** — merged in `b1f78e8`, checks re-run by coordinator |
+| B2-03 | B2 | partial failure + transport loss | `api-impl.spec.ts` (ECONNREFUSED/ETIMEDOUT per item, input order, empty batch, no-server) | **done** — merged in `b1f78e8` |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
