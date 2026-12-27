@@ -57,6 +57,9 @@ implementation) and its *Test* column is filled when the test exists.
 | F2-01 | F2 | preview dialog with eligibility split | `BulkStartDialog.spec.ts` | **done** — merged in `1654da8` |
 | F2-02 | F2 | execute + per-item results (issued—starting honesty) | `BulkStartFeedback.spec.ts` | **done** — merged in `1654da8`, live-browser verified |
 | F2-03 | F2 | e2e partial failure / 404 / no-server / dismissal | `Workloads.spec.ts` (24 new) | **done** — merged in `1654da8` |
+| F4-01 | F4 | Overview with exact status + full context | `DetailOverview.spec.ts` (24) | **done** — merged in `b8a78e9`, browser-smoked |
+| F4-02 | F4 | per-class recovery guidance | `detailRecovery.spec.ts` + route tests | **done** — merged in `b8a78e9` |
+| F4-03 | F4 | logs preserved + detail tests | `WorkloadDetail.spec.ts` (77 new) | **done** — merged in `b8a78e9`; log-search/copy controls bounded out (restyle only) |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
