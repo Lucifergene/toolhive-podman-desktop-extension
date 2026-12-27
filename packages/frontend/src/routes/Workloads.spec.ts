@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { router } from 'tinro';
 import Workloads from './Workloads.svelte';
 import { resetSessionState } from '../lib/session';
+import { MOCKUP_WORKLOADS } from '../api/mock/fixtures';
 import {
   ToolHiveApiError,
   ToolHiveConnectionError,
@@ -17,6 +18,7 @@ const api = vi.hoisted(() => ({
   getWorkloadStatus: vi.fn(),
   stopWorkload: vi.fn(),
   startWorkload: vi.fn(),
+  restartWorkload: vi.fn(),
   deleteWorkload: vi.fn(),
   finalizeDelete: vi.fn(),
   getServerInfo: vi.fn(),
@@ -30,13 +32,16 @@ vi.mock('../api/client', () => ({
   getRouterState: () => ({ url: '/' }),
 }));
 
-const w = (name: string, status = 'running'): Workload => ({
+const w = (name: string, status = 'running', extra: Partial<Workload> = {}): Workload => ({
   name,
   package: `img/${name}`,
   status,
   url: `http://x/${name}`,
   group: 'default',
+  ...extra,
 });
+const remote = (name: string, status = 'running', extra: Partial<Workload> = {}): Workload =>
+  w(name, status, { remote: true, package: 'remote', url: `http://127.0.0.1:9/${name}`, ...extra });
 const healthy: ServerInfo = { mode: 'discovered' };
 const conn = () => new ToolHiveConnectionError('/s.sock', 'GET', '/workloads', 'ECONNREFUSED');
 
@@ -50,6 +55,25 @@ async function mountWith(list: Workload[] = [w('alpha'), w('beta', 'stopped')]) 
   return r;
 }
 
+/** The locked mockup's 12 lifecycle/attention example rows (fixture-backed). */
+async function mountMockup() {
+  return mountWith(MOCKUP_WORKLOADS);
+}
+
+/** Open a row's ⋮ menu and pick Delete — the mockup's delete entry point. */
+async function requestDelete(name: string) {
+  await fireEvent.click(screen.getByRole('button', { name: `More actions for ${name}` }));
+  await fireEvent.click(screen.getByRole('menuitem', { name: `Delete ${name}` }));
+  await tick(0);
+  expect(screen.getByRole('button', { name: `Confirm delete ${name}` })).toBeInTheDocument();
+}
+
+const searchBox = () => screen.getByRole('searchbox', { name: 'Search MCP servers' });
+const typeSelect = () => screen.getByRole('combobox', { name: 'Type' });
+const groupSelect = () => screen.getByRole('combobox', { name: 'Group' });
+const selectAllBox = () => screen.getByRole('checkbox', { name: 'Select all visible MCP servers' }) as HTMLInputElement;
+const rowNames = () => screen.getAllByTestId('workload-row').map(row => row.getAttribute('data-name'));
+
 beforeEach(() => {
   vi.useFakeTimers();
   resetSessionState();
@@ -57,6 +81,7 @@ beforeEach(() => {
   api.getServerInfo.mockResolvedValue(healthy);
   api.stopWorkload.mockResolvedValue(undefined);
   api.startWorkload.mockResolvedValue(undefined);
+  api.restartWorkload.mockResolvedValue(undefined);
   api.startServer.mockResolvedValue({ starting: true });
   api.getConfiguration.mockResolvedValue({ connectOnly: false });
   api.dismissCreate.mockResolvedValue(undefined);
@@ -67,13 +92,20 @@ afterEach(() => {
 });
 
 describe('Workloads', () => {
-  test('presents the route as MCP Servers with MCP-oriented table headings', async () => {
+  test('presents the route with the mockup table columns', async () => {
     await mountWith();
 
     expect(screen.getByRole('heading', { name: 'MCP Servers', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'MCP Server' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Image' })).toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'Package' })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: /^Name$/ })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /^Type$/ })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /^Group$/ })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Image / upstream' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+    // Sort buttons announce the column, the direction, and the unsorted state.
+    expect(screen.getByRole('button', { name: 'Sort by name; currently asc' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort by source; currently unsorted' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort by group; currently unsorted' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort by image; currently unsorted' })).toBeInTheDocument();
   });
 
   test('renders workloads from api', async () => {
@@ -83,6 +115,34 @@ describe('Workloads', () => {
     expect(screen.getByText('img/alpha')).toBeInTheDocument();
   });
 
+  test('renders every mockup lifecycle/attention example with its exact backend status', async () => {
+    await mountMockup();
+
+    expect(rowNames()).toHaveLength(12);
+    for (const name of MOCKUP_WORKLOADS.map(x => x.name)) {
+      expect(screen.getByRole('link', { name })).toBeInTheDocument();
+    }
+    // Exact backend statuses only — never inferred auth/health.
+    const statuses = MOCKUP_WORKLOADS.map(x => x.status.replaceAll('_', ' '));
+    const rendered = screen.getAllByTestId('row-status').map(el => el.textContent);
+    for (const status of statuses) expect(rendered).toContain(status);
+    // The zero-time started_at sentinel is never displayed.
+    expect(screen.queryByText(/0001-01-01/)).toBeNull();
+  });
+
+  test('renders remote vs local treatment: proxy url for remotes, package for containers', async () => {
+    await mountWith([w('kubernetes-server'), remote('github', 'running', { url: 'http://127.0.0.1:13700/mcp' })]);
+
+    const rows = screen.getAllByTestId('workload-row');
+    const kube = rows.find(r => r.getAttribute('data-name') === 'kubernetes-server') as HTMLElement;
+    const gh = rows.find(r => r.getAttribute('data-name') === 'github') as HTMLElement;
+
+    expect(within(kube).getByText('Local container')).toBeInTheDocument();
+    expect(within(kube).getByTitle('img/kubernetes-server')).toHaveTextContent('img/kubernetes-server');
+    expect(within(gh).getByText('Remote')).toBeInTheDocument();
+    expect(within(gh).getByTitle('http://127.0.0.1:13700/mcp')).toHaveTextContent('http://127.0.0.1:13700/mcp');
+  });
+
   test('keeps workload rows alphabetically ordered across refreshes', async () => {
     api.getWorkloads
       .mockResolvedValueOnce([w('zeta'), w('alpha')])
@@ -90,7 +150,6 @@ describe('Workloads', () => {
     render(Workloads);
     await tick(0);
 
-    const rowNames = () => screen.getAllByTestId('workload-row').map(row => row.getAttribute('data-name'));
     expect(rowNames()).toEqual(['alpha', 'zeta']);
 
     await tick(2000);
@@ -106,16 +165,29 @@ describe('Workloads', () => {
     expect(screen.queryByText('No MCP servers running yet')).toBeNull();
   });
 
-  test('renders starting status as pending badge (Review Focus 3)', async () => {
-    await mountWith([w('a', 'starting')]);
-    expect(screen.getByTestId('status-badge')).toHaveClass('status-pending');
+  test('renders the exact backend status text on each row', async () => {
+    await mountWith([w('a', 'starting'), w('b', 'error'), w('c', 'auth_retrying')]);
+
+    const statuses = screen.getAllByTestId('row-status').map(el => el.textContent);
+    expect(statuses).toEqual(expect.arrayContaining(['starting', 'error', 'auth retrying']));
   });
 
-  test('renders unknown status as grey badge with raw text', async () => {
-    await mountWith([w('a', 'error')]);
-    const b = screen.getByTestId('status-badge');
-    expect(b).toHaveClass('status-grey');
-    expect(b).toHaveTextContent('error');
+  test('styles attention statuses in the warning tone; auth retrying stays muted (mockup fidelity)', async () => {
+    await mountWith([
+      w('err', 'error'),
+      w('unhealthy', 'unhealthy'),
+      w('unknown', 'unknown'),
+      w('unauth', 'unauthenticated'),
+      w('policy', 'policy_stopped'),
+      w('retry', 'auth_retrying'),
+    ]);
+    const rowOf = (name: string) =>
+      screen.getAllByTestId('workload-row').find(r => r.getAttribute('data-name') === name) as HTMLElement;
+
+    for (const name of ['err', 'unhealthy', 'unknown', 'unauth', 'policy']) {
+      expect(within(rowOf(name)).getByTestId('row-status')).toHaveClass('warning');
+    }
+    expect(within(rowOf('retry')).getByTestId('row-status')).not.toHaveClass('warning');
   });
 
   test('stop button calls stopWorkload', async () => {
@@ -130,9 +202,16 @@ describe('Workloads', () => {
     expect(api.startWorkload).toHaveBeenCalledWith('beta');
   });
 
-  test('delete asks for confirmation', async () => {
+  test('restart button calls restartWorkload and is disabled for stopped rows', async () => {
     await mountWith();
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Restart server alpha' }));
+    expect(api.restartWorkload).toHaveBeenCalledWith('alpha');
+    expect(screen.getByRole('button', { name: 'Restart server beta' })).toBeDisabled();
+  });
+
+  test('delete asks for confirmation from the ⋮ menu', async () => {
+    await mountWith();
+    await requestDelete('alpha');
     expect(api.deleteWorkload).not.toHaveBeenCalled();
     api.deleteWorkload.mockResolvedValue({ stopIssued: true });
     api.getWorkloadStatus.mockResolvedValue({ status: 'running' });
@@ -142,9 +221,11 @@ describe('Workloads', () => {
 
   test('cancel restores the row', async () => {
     await mountWith();
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await requestDelete('alpha');
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel delete alpha' }));
-    expect(screen.getByRole('button', { name: 'Delete alpha' })).toBeInTheDocument();
+    await tick(0);
+    expect(screen.getByRole('button', { name: 'Stop alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm delete alpha' })).toBeNull();
   });
 
   test('shows empty state with start button when no server (Review Focus 5)', async () => {
@@ -203,32 +284,33 @@ describe('Workloads', () => {
 
   test('confirmation survives poll re-render', async () => {
     await mountWith();
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await requestDelete('alpha');
     api.getWorkloads.mockResolvedValue([{ ...w('alpha'), status: 'starting' }, w('beta', 'stopped')]);
     await tick(2000);
     expect(screen.getByRole('button', { name: 'Confirm delete alpha' })).toBeInTheDocument();
   });
 
-  // The confirm <button> and its role="group" wrapper both carried
-  // aria-label="Confirm delete alpha". Existing tests scope to role=button so
-  // they passed, but assistive tech announces the name twice and any lookup by
-  // accessible name alone resolves the group (document order) and clicks nothing.
+  // The confirm <button> and its role="group" wrapper must not share an accessible name:
+  // assistive tech would announce it twice and name-only lookups would resolve the group.
   test('confirm delete accessible name is unique across roles', async () => {
     await mountWith();
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await requestDelete('alpha');
     expect(screen.getAllByLabelText('Confirm delete alpha')).toHaveLength(1);
     expect(screen.getByLabelText('Confirm delete alpha').tagName).toBe('BUTTON');
   });
 
   test('keyed state dropped for vanished rows', async () => {
     await mountWith();
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await requestDelete('alpha');
     api.getWorkloads.mockResolvedValue([w('beta', 'stopped')]);
     await tick(2000);
     expect(screen.queryByRole('button', { name: 'Confirm delete alpha' })).toBeNull();
     api.getWorkloads.mockResolvedValue([w('alpha'), w('beta', 'stopped')]);
     await tick(2000);
-    expect(screen.getByRole('button', { name: 'Delete alpha' })).toBeInTheDocument(); // not confirming
+    // Reappeared rows start fresh: delete is back behind the ⋮ menu, not mid-confirmation.
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    expect(screen.getByRole('menuitem', { name: 'Delete alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm delete alpha' })).toBeNull();
   });
 
   test('retry button disabled while startServer pending', async () => {
@@ -262,7 +344,7 @@ describe('Workloads', () => {
     api.deleteWorkload.mockResolvedValue({ stopIssued: true });
     api.getWorkloadStatus.mockResolvedValueOnce({ status: 'running' }).mockResolvedValue({ status: 'stopped' });
     api.finalizeDelete.mockResolvedValue(undefined);
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await requestDelete('alpha');
     await fireEvent.click(screen.getByRole('button', { name: 'Confirm delete alpha' }));
     await tick(0);
     expect(screen.getByText('Deleting…')).toBeInTheDocument();
@@ -279,7 +361,7 @@ describe('Workloads', () => {
     await mountWith();
     api.deleteWorkload.mockResolvedValue({ stopIssued: true });
     api.getWorkloadStatus.mockResolvedValue({ status: 'running' });
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await requestDelete('alpha');
     await fireEvent.click(screen.getByRole('button', { name: 'Confirm delete alpha' }));
     await tick(32000);
     const row = screen.getByTestId('row-error');
@@ -309,7 +391,7 @@ describe('Workloads', () => {
   test('already-stopped delete ({stopIssued:false}) hides the row without polling', async () => {
     await mountWith();
     api.deleteWorkload.mockResolvedValue({ stopIssued: false });
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete beta' }));
+    await requestDelete('beta');
     await fireEvent.click(screen.getByRole('button', { name: 'Confirm delete beta' }));
     await tick(0);
     expect(screen.queryByRole('link', { name: 'beta' })).toBeNull();
@@ -323,7 +405,7 @@ describe('Workloads', () => {
     await mountWith();
     api.deleteWorkload.mockResolvedValue({ stopIssued: true });
     api.getWorkloadStatus.mockRejectedValue(new ToolHiveApiError(404, 'not found', 'GET', '/s'));
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete alpha' }));
+    await requestDelete('alpha');
     await fireEvent.click(screen.getByRole('button', { name: 'Confirm delete alpha' }));
     await tick(2000);
     expect(screen.queryByRole('link', { name: 'alpha' })).toBeNull();
@@ -501,5 +583,428 @@ describe('Workloads', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Dismiss create error for bad' }));
     expect(api.dismissCreate).toHaveBeenCalledWith('bad');
     expect(screen.queryByTestId('create-error')).toBeNull();
+  });
+});
+
+describe('Workloads table: sorting (F1-01)', () => {
+  test('clicking a column header sorts ascending; clicking again reverses; aria-sort follows', async () => {
+    await mountWith([remote('zeta'), w('alpha')]);
+
+    const typeHeader = screen.getByRole('columnheader', { name: /^Type$/ });
+    expect(typeHeader).toHaveAttribute('aria-sort', 'none');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sort by source; currently unsorted' }));
+    await tick(0);
+    expect(rowNames()).toEqual(['alpha', 'zeta']);
+    expect(typeHeader).toHaveAttribute('aria-sort', 'ascending');
+    expect(screen.getByRole('button', { name: 'Sort by source; currently asc' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sort by source; currently asc' }));
+    await tick(0);
+    expect(rowNames()).toEqual(['zeta', 'alpha']);
+    expect(typeHeader).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getByRole('columnheader', { name: /^Name$/ })).toHaveAttribute('aria-sort', 'none');
+  });
+
+  test('sorting by group and image works; name sort is the default', async () => {
+    await mountWith([w('zeta', 'running', { group: 'aaa' }), w('alpha', 'running', { group: 'zzz' })]);
+    expect(rowNames()).toEqual(['alpha', 'zeta']); // default: name ascending
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sort by group; currently unsorted' }));
+    await tick(0);
+    expect(rowNames()).toEqual(['zeta', 'alpha']);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sort by name; currently unsorted' }));
+    await tick(0);
+    expect(rowNames()).toEqual(['alpha', 'zeta']);
+    await fireEvent.click(screen.getByRole('button', { name: 'Sort by name; currently asc' }));
+    await tick(0);
+    expect(rowNames()).toEqual(['zeta', 'alpha']);
+  });
+});
+
+describe('Workloads table: status tabs and filters (F1-02)', () => {
+  test('tabs All · Running · Starting/stopping · Stopped · Needs attention exist with All active', async () => {
+    await mountWith();
+    expect(screen.getByRole('group', { name: 'Server status filters' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^All$/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Running' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Starting / stopping' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stopped' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Needs attention' })).toBeInTheDocument();
+  });
+
+  test('clicking a tab filters rows and synchronizes the search box token', async () => {
+    await mountWith([w('a'), w('b', 'stopped'), w('c', 'starting')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Running' }));
+    await tick(0);
+    expect(rowNames()).toEqual(['a']);
+    expect(searchBox()).toHaveValue('is:running');
+    expect(screen.getByRole('button', { name: 'Running' })).toHaveAttribute('aria-pressed', 'true');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Starting / stopping' }));
+    await tick(0);
+    expect(rowNames()).toEqual(['c']);
+    expect(searchBox()).toHaveValue('is:transitioning');
+
+    await fireEvent.click(screen.getByRole('button', { name: /^All$/ }));
+    await tick(0);
+    expect(rowNames()).toHaveLength(3);
+    expect(searchBox()).toHaveValue('');
+  });
+
+  test('tab switches preserve ordinary search text; All removes only the token', async () => {
+    await mountMockup();
+
+    await fireEvent.input(searchBox(), { target: { value: 'server is:running' } });
+    await tick(0);
+    expect(rowNames()).toEqual(['kubernetes-server']);
+    expect(searchBox()).toHaveValue('server is:running');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Needs attention' }));
+    await tick(0);
+    expect(rowNames()).toContain('legacy-server');
+    expect(searchBox()).toHaveValue('server is:attention');
+    expect(rowNames()).not.toContain('kubernetes-server');
+
+    await fireEvent.click(screen.getByRole('button', { name: /^All$/ }));
+    await tick(0);
+    expect(searchBox()).toHaveValue('server');
+  });
+
+  test('typing a status token activates the matching tab; text still filters', async () => {
+    await mountWith([w('a'), w('b', 'stopped')]);
+
+    await fireEvent.input(searchBox(), { target: { value: 'is:stopped' } });
+    await tick(0);
+    expect(rowNames()).toEqual(['b']);
+    expect(screen.getByRole('button', { name: 'Stopped' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('contradictory tokens normalize to the last one entered', async () => {
+    await mountWith([w('a'), w('b', 'stopped')]);
+
+    await fireEvent.input(searchBox(), { target: { value: 'is:running is:stopped' } });
+    await tick(0);
+    expect(searchBox()).toHaveValue('is:stopped');
+    expect(rowNames()).toEqual(['b']);
+    expect(screen.getByRole('button', { name: 'Stopped' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('policy_stopped is Needs attention, not ordinary Stopped; unhealthy/unauthenticated too', async () => {
+    await mountWith([
+      w('stopped', 'stopped'),
+      w('policy', 'policy_stopped'),
+      w('unhealthy', 'unhealthy'),
+      w('unauth', 'unauthenticated'),
+    ]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Stopped' }));
+    await tick(0);
+    expect(rowNames()).toEqual(['stopped']);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Needs attention' }));
+    await tick(0);
+    expect(rowNames()).toEqual(['policy', 'unauth', 'unhealthy']);
+  });
+
+  test('type filter narrows to Local container or Remote', async () => {
+    await mountWith([w('local'), remote('far')]);
+
+    await fireEvent.change(typeSelect(), { target: { value: 'local' } });
+    await tick(0);
+    expect(rowNames()).toEqual(['local']);
+
+    await fireEvent.change(typeSelect(), { target: { value: 'remote' } });
+    await tick(0);
+    expect(rowNames()).toEqual(['far']);
+
+    await fireEvent.change(typeSelect(), { target: { value: 'all' } });
+    await tick(0);
+    expect(rowNames()).toHaveLength(2);
+  });
+
+  test('group filter narrows to the selected group', async () => {
+    await mountWith([w('a', 'running', { group: 'default' }), w('b', 'running', { group: 'engineering' })]);
+
+    await fireEvent.change(groupSelect(), { target: { value: 'engineering' } });
+    await tick(0);
+    expect(rowNames()).toEqual(['b']);
+
+    await fireEvent.change(groupSelect(), { target: { value: 'all' } });
+    await tick(0);
+    expect(rowNames()).toHaveLength(2);
+  });
+
+  test('search text matches name, group, type and image/upstream fields', async () => {
+    await mountWith([w('kubernetes-server', 'running', { group: 'engineering' }), remote('docs')]);
+
+    await fireEvent.input(searchBox(), { target: { value: 'engineering' } });
+    await tick(0);
+    expect(rowNames()).toEqual(['kubernetes-server']);
+
+    await fireEvent.input(searchBox(), { target: { value: 'remote' } });
+    await tick(0);
+    expect(rowNames()).toEqual(['docs']);
+
+    await fireEvent.input(searchBox(), { target: { value: 'img/kubernetes-server' } });
+    await tick(0);
+    expect(rowNames()).toEqual(['kubernetes-server']);
+  });
+
+  test('per-tab empty states match the mockup copy', async () => {
+    await mountWith([w('a', 'stopped'), w('b', 'stopped')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Starting / stopping' }));
+    await tick(0);
+    expect(screen.getByTestId('filter-empty')).toHaveTextContent('No starting or stopping MCP servers.');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Running' }));
+    await tick(0);
+    expect(screen.getByTestId('filter-empty')).toHaveTextContent('No running MCP servers.');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Needs attention' }));
+    await tick(0);
+    expect(screen.getByTestId('filter-empty')).toHaveTextContent('No servers needing attention MCP servers.');
+  });
+
+  test('no-results with text offers Clear filter, which preserves the status token', async () => {
+    await mountWith([w('a'), w('b', 'stopped')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Stopped' }));
+    await fireEvent.input(searchBox(), { target: { value: 'is:stopped nomatch' } });
+    await tick(0);
+    expect(screen.getByTestId('filter-empty')).toHaveTextContent('No matching MCP servers.');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+    await tick(0);
+    expect(searchBox()).toHaveValue('is:stopped');
+    expect(rowNames()).toEqual(['b']);
+  });
+
+  test('type/group excluding everything on the All tab shows the generic filters message', async () => {
+    await mountWith([w('a')]);
+
+    await fireEvent.change(typeSelect(), { target: { value: 'remote' } });
+    await tick(0);
+    expect(screen.getByTestId('filter-empty')).toHaveTextContent('No MCP servers match the selected filters.');
+  });
+});
+
+describe('Workloads table: selection model (F1-03)', () => {
+  test('select-all selects only the visible rows and reports the count', async () => {
+    await mountWith([w('a'), w('b', 'stopped'), w('c', 'starting')]);
+
+    await fireEvent.input(searchBox(), { target: { value: 'is:running' } });
+    await tick(0);
+    expect(rowNames()).toEqual(['a']);
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server a' }));
+    await tick(0);
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
+    expect(screen.getByTestId('selection-count')).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('checkbox', { name: 'Select server a' })).toBeChecked();
+  });
+
+  test('select-all checkbox checks all visible, unchecks all, and disables when nothing is visible', async () => {
+    await mountWith([w('a'), w('b', 'stopped')]);
+
+    const box = selectAllBox();
+    expect(box).toBeEnabled();
+    expect(box).not.toBeChecked();
+
+    await fireEvent.click(box);
+    await tick(0);
+    expect(screen.getByRole('checkbox', { name: 'Select server a' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select server b' })).toBeChecked();
+    expect(box).toBeChecked();
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('2 selected');
+
+    await fireEvent.click(box);
+    await tick(0);
+    expect(screen.getByRole('checkbox', { name: 'Select server a' })).not.toBeChecked();
+    expect(screen.getByTestId('selection-count')).toHaveAttribute('hidden');
+
+    await fireEvent.input(searchBox(), { target: { value: 'nomatch' } });
+    await tick(0);
+    expect(selectAllBox()).toBeDisabled();
+  });
+
+  test('select-all shows indeterminate state for partial selection', async () => {
+    await mountWith([w('a'), w('b', 'stopped')]);
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server a' }));
+    await tick(0);
+    expect(selectAllBox().indeterminate).toBe(true);
+    expect(selectAllBox().checked).toBe(false);
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
+  });
+
+  test('select-all is disabled when filters exclude every row', async () => {
+    await mountWith([w('a')]);
+
+    await fireEvent.input(searchBox(), { target: { value: 'nomatch' } });
+    await tick(0);
+    expect(selectAllBox()).toBeDisabled();
+  });
+
+  test('selection survives polling', async () => {
+    await mountWith();
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server alpha' }));
+    api.getWorkloads.mockResolvedValue([w('alpha'), w('beta', 'stopped')]);
+    await tick(2000);
+    expect(screen.getByRole('checkbox', { name: 'Select server alpha' })).toBeChecked();
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
+  });
+
+  test('selection is cleared when the selected row vanishes', async () => {
+    await mountWith();
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server alpha' }));
+    await tick(0);
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
+
+    api.getWorkloads.mockResolvedValue([w('beta', 'stopped')]);
+    await tick(2000);
+    expect(screen.getByTestId('selection-count')).toHaveAttribute('hidden');
+    expect(screen.getByRole('checkbox', { name: 'Select server beta' })).not.toBeChecked();
+  });
+
+  test('changing search, type, group or status clears the selection', async () => {
+    await mountWith([w('a'), remote('far')]);
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server a' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server far' }));
+    await tick(0);
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('2 selected');
+
+    await fireEvent.input(searchBox(), { target: { value: 'x' } });
+    await tick(0);
+    expect(screen.getByTestId('selection-count')).toHaveAttribute('hidden');
+
+    await fireEvent.input(searchBox(), { target: { value: '' } });
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server far' }));
+    await tick(0);
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
+    await fireEvent.change(typeSelect(), { target: { value: 'local' } });
+    await tick(0);
+    expect(screen.getByTestId('selection-count')).toHaveAttribute('hidden');
+
+    await fireEvent.change(typeSelect(), { target: { value: 'all' } });
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server far' }));
+    await tick(0);
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
+    await fireEvent.click(screen.getByRole('button', { name: 'Running' }));
+    await tick(0);
+    expect(screen.getByTestId('selection-count')).toHaveAttribute('hidden');
+  });
+
+  test('Start selected counts every selected workload except Running and Starting', async () => {
+    await mountWith([
+      w('running'),
+      w('starting', 'starting'),
+      w('stopped', 'stopped'),
+      w('unhealthy', 'unhealthy'),
+      remote('unauth', 'unauthenticated'),
+    ]);
+    const button = screen.getByTestId('start-selected');
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('Start selected (0)');
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server running' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server starting' }));
+    await tick(0);
+    expect(button).toBeDisabled();
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server stopped' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server unhealthy' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server unauth' }));
+    await tick(0);
+    expect(button).toBeEnabled();
+    expect(button).toHaveTextContent('Start selected (3)');
+  });
+
+  test('Start selected forwards the eligible selection to the onBulkStart hook', async () => {
+    const onBulkStart = vi.fn();
+    api.getWorkloads.mockResolvedValue([w('a'), w('b', 'stopped')]);
+    render(Workloads, { props: { onBulkStart } });
+    await tick(0);
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server a' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server b' }));
+    await fireEvent.click(screen.getByTestId('start-selected'));
+    expect(onBulkStart).toHaveBeenCalledTimes(1);
+    const targets = onBulkStart.mock.calls[0][0] as Workload[];
+    expect(targets.map(t => t.name)).toEqual(['b']);
+  });
+
+  test('Start selected with no hook is a safe no-op', async () => {
+    await mountWith([w('a', 'stopped')]);
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server a' }));
+    await fireEvent.click(screen.getByTestId('start-selected'));
+    expect(screen.getByRole('link', { name: 'a' })).toBeInTheDocument();
+  });
+});
+
+describe('Workloads table: row actions and ⋮ menu (F1-04)', () => {
+  test('non-stopped rows show Stop; stopped rows show Start (mockup behavior)', async () => {
+    await mountWith([w('running'), w('stopped', 'stopped'), w('unhealthy', 'unhealthy')]);
+
+    expect(screen.getByRole('button', { name: 'Stop running' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start stopped' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop unhealthy' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start unhealthy' })).toBeNull();
+  });
+
+  test('⋮ menu offers the details link and the separated, last delete action', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+
+    const menu = screen.getByRole('menu');
+    expect(menu).toHaveAttribute('aria-label', 'Actions for alpha');
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items.map(i => i.textContent)).toEqual(['View logs', 'Delete server…']);
+    expect(items[1]).toHaveAttribute('aria-label', 'Delete alpha');
+  });
+
+  test('View logs navigates to the detail page', async () => {
+    await mountWith();
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'View logs' }));
+    let path = '';
+    router.subscribe(r => (path = r.path))();
+    expect(path).toBe('/workloads/alpha');
+  });
+});
+
+describe('Workloads table: status ⓘ popover (F1-05)', () => {
+  test('rows with status_context show ⓘ that reveals the context and links to details', async () => {
+    await mountWith([
+      w('atlassian', 'unhealthy', { status_context: 'Local workload health check failed; restart required.' }),
+    ]);
+
+    await fireEvent.click(screen.getByTestId('status-info'));
+    const panel = screen.getByTestId('status-popover');
+    expect(panel).toHaveTextContent('Local workload health check failed; restart required.');
+    expect(panel).toHaveTextContent('unhealthy');
+    expect(screen.getByRole('link', { name: 'View details →' })).toHaveAttribute('href', '/workloads/atlassian');
+  });
+
+  test('the ⓘ popover link navigates to the detail page', async () => {
+    await mountWith([w('a', 'error', { status_context: 'Failed.' })]);
+
+    await fireEvent.click(screen.getByTestId('status-info'));
+    await fireEvent.click(screen.getByRole('link', { name: 'View details →' }));
+    let path = '';
+    router.subscribe(r => (path = r.path))();
+    expect(path).toBe('/workloads/a');
+  });
+
+  test('rows without status_context render no ⓘ', async () => {
+    await mountWith([w('kubernetes-server'), w('playwright', 'stopped')]);
+
+    expect(screen.queryByTestId('status-info')).toBeNull();
   });
 });
