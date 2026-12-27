@@ -60,6 +60,9 @@ implementation) and its *Test* column is filled when the test exists.
 | F4-01 | F4 | Overview with exact status + full context | `DetailOverview.spec.ts` (24) | **done** — merged in `b8a78e9`, browser-smoked |
 | F4-02 | F4 | per-class recovery guidance | `detailRecovery.spec.ts` + route tests | **done** — merged in `b8a78e9` |
 | F4-03 | F4 | logs preserved + detail tests | `WorkloadDetail.spec.ts` (77 new) | **done** — merged in `b8a78e9`; log-search/copy controls bounded out (restyle only) |
+| F5-01 | F5 | edit dialog wired to supported fields | `EditConfigurationDialog.spec.ts` | **done** — merged in `b5096f4` |
+| F5-02 | F5 | groups create/assign/delete UI | `GroupsDialog.spec.ts` | **done** — merged in `b5096f4` |
+| F5-03 | F5 | gating tests: absent controls when unsupported | edit/groups absence assertions in route specs | **done** — merged in `b5096f4` |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
