@@ -16,12 +16,8 @@ response shape matches what E0-03 put in the contract.
 
 ## Scope
 
-- RPC method plus backend implementation over ToolHive's bulk endpoint
-  (`POST /api/v1beta/workloads/restart`, verified present on thv v0.80.0).
-- Per-item results: accepted or failed with reason — **shape decided by
-  the B2-01 spike**, which answers whether the bulk endpoint returns
-  per-item outcomes or a single aggregate. If aggregate, B2 issues
-  per-item calls and composes outcomes itself.
+- RPC method plus backend implementation. **Decision (B2-01 spike, verified):** ToolHive's bulk endpoint (`POST /api/v1beta/workloads/restart`) cannot serve this contract — it answers a single aggregate `202` with an empty body, never checks existence, and its per-item failures are invisible (the handler discards the manager's `CompletionFunc`). Bulk start therefore fans out the **existing per-name restart calls** and composes per-item outcomes in `api-impl`. Never call the bulk endpoint. Findings: [`docs/research/2026-12-27-thv-bulk-restart-spike.md`](../../../../research/2026-12-27-thv-bulk-restart-spike.md).
+- Per-item results: accepted or failed with reason. `202` → issued (poll status), `404` → not found, `400` → invalid name, transport errors → per-item failure. An accepted request does not prove authentication or health.
 - Start maps to restart (ToolHive has no separate start endpoint).
 - Tests including partial failure and connection loss mid-batch.
 
