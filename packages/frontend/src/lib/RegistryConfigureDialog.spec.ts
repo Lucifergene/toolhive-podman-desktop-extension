@@ -193,6 +193,13 @@ describe('RegistryConfigureDialog', () => {
     expect(api.createWorkload).not.toHaveBeenCalled();
   });
 
+  test('self-defines the --pd-border alias (no Podman Desktop release registers that token)', () => {
+    renderDialog(local);
+    // Sibling dialogs (RunForm, EditConfigurationDialog, ReauthDialog) define this alias inline;
+    // without it input borders degrade to currentcolor on every host version.
+    expect(screen.getByRole('presentation').getAttribute('style')).toContain('--pd-border:');
+  });
+
   test('Escape closes and returns focus to the trigger that opened the dialog', async () => {
     const trigger = document.createElement('button');
     document.body.append(trigger);

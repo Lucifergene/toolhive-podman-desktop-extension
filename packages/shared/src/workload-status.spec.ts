@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { CONTRACTS, isStoppedStatus, isTransitioningStatus, isZeroTimestamp, needsAttentionStatus } from './types';
+import {
+  CONTRACTS,
+  WARNING_STATUSES,
+  isStoppedStatus,
+  isTransitioningStatus,
+  isZeroTimestamp,
+  needsAttentionStatus,
+} from './types';
 
 const ALL_STATUSES = [...CONTRACTS.workloadStatuses];
 
@@ -17,6 +24,15 @@ describe('status taxonomy helpers', () => {
     for (const status of ALL_STATUSES) {
       expect(needsAttentionStatus(status)).toBe(attention.includes(status));
     }
+  });
+
+  test('warning-tone statuses are the single source: exactly the attention set minus auth_retrying', () => {
+    for (const status of ALL_STATUSES) {
+      expect(WARNING_STATUSES.has(status)).toBe(needsAttentionStatus(status) && status !== 'auth_retrying');
+    }
+    // Deliberate exclusions (mockup fidelity): auto-recovery stays muted, ordinary stop is not a warning.
+    expect(WARNING_STATUSES.has('auth_retrying')).toBe(false);
+    expect(WARNING_STATUSES.has('stopped')).toBe(false);
   });
 
   test('ordinary stopped excludes policy_stopped', () => {

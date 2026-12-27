@@ -26,6 +26,32 @@
   overflow-wrap: anywhere;
 }
 
+.endpoint-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.endpoint-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  border: 1px solid var(--thv-border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  background: var(--pd-content-bg, transparent);
+  color: inherit;
+}
+
+.copy-note {
+  font-size: 11px;
+  color: var(--thv-success);
+}
+
+.copy-note.muted {
+  color: var(--thv-muted);
+}
+
 .muted {
   color: var(--thv-muted);
 }
@@ -68,6 +94,7 @@
 </style>
 
 <script lang="ts">
+import { onDestroy } from 'svelte';
 import type { Workload } from '/@shared/src/types';
 import { formatStatus, workloadType } from './serverTable';
 import {
@@ -130,13 +157,76 @@ function runAction(): void {
   else if (action.kind === 'review-auth') onReviewAuthentication?.();
   else onReviewConfiguration?.();
 }
+
+// --- Copy-URL affordance (research release gate: URL copy kept working with a fallback) ----
+let copied = $state(false);
+let copyFailed = $state(false);
+let urlInput = $state<HTMLInputElement | undefined>();
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flashCopied(): void {
+  copied = true;
+  copyFailed = false;
+  if (copiedTimer) clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => (copied = false), 2000);
+}
+
+/**
+ * Copy the endpoint URL: `navigator.clipboard` first, then the legacy select-and-copy
+ * fallback (`execCommand`); when even that fails the URL stays selected in the input so
+ * Ctrl/Cmd+C still works — the input itself is the accessible way to inspect the full value.
+ */
+async function copyUrl(): Promise<void> {
+  const url = workload.url;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    flashCopied();
+    return;
+  } catch {
+    // fall through to the select-and-copy fallback
+  }
+  urlInput?.focus();
+  urlInput?.select();
+  let ok: boolean;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  if (ok) flashCopied();
+  else copyFailed = true;
+}
+
+onDestroy(() => {
+  if (copiedTimer) clearTimeout(copiedTimer);
+});
 </script>
 
 <section class="detail-summary" data-testid="detail-overview">
   <h2 class="text-lg font-semibold">Overview</h2>
   <dl class="meta">
     <dt>Endpoint</dt>
-    <dd class={workload.url ? 'mono' : 'mono muted'}>{workload.url ?? '—'}</dd>
+    <dd>
+      {#if workload.url}
+        <span class="endpoint-row">
+          <input
+            bind:this={urlInput}
+            type="text"
+            readonly
+            aria-label="Workload URL"
+            class="mono endpoint-input"
+            value={workload.url}
+            onfocus={event => event.currentTarget.select()} />
+          <button type="button" class="thv-button shrink-0" aria-label="Copy URL" onclick={copyUrl}>Copy</button>
+          {#if copied}<span role="status" class="copy-note">Copied</span>{/if}
+          {#if copyFailed}<span role="status" class="copy-note muted">Press Ctrl/Cmd+C to copy the selected URL</span
+            >{/if}
+        </span>
+      {:else}
+        <span class="mono muted">—</span>
+      {/if}
+    </dd>
     {#if remote}
       <dt>Upstream</dt>
       <dd class={upstream?.state === 'ready' ? 'mono' : 'mono muted'} data-testid="upstream-value">

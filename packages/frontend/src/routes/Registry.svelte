@@ -134,10 +134,6 @@ function handleInstalled(): void {
   router.goto('/');
 }
 
-function goSettings(): void {
-  router.goto('/settings');
-}
-
 // --- registry auth flow (F6-02) -------------------------------------------------------------
 
 /** Capability + auth-status probe on mount; any failure just keeps the auth UI absent. */
@@ -243,7 +239,6 @@ onDestroy(() => {
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-2xl font-semibold outline-none" {@attach focusHeading}>Registry</h1>
     <div class="flex flex-wrap items-center gap-2">
-      <button type="button" class="thv-button" onclick={goSettings}>Configure source</button>
       <button type="button" class="thv-button thv-button-primary" onclick={() => onAddServer()}
         >Add custom server</button>
     </div>
@@ -262,8 +257,7 @@ onDestroy(() => {
       authStatus={authStatus}
       onSignIn={() => void signIn()}
       onRetryCatalog={() => load(query.trim())}
-      onSignOut={() => void signOut()}
-      onConfigureSource={goSettings} />
+      onSignOut={() => void signOut()} />
   {/if}
   {#if error && authRequiredError === undefined}
     <ErrorBanner error={error} onRetry={() => load(query.trim())} pending={loading} />

@@ -14,7 +14,6 @@ let {
   onSignIn,
   onRetryCatalog,
   onSignOut,
-  onConfigureSource,
 }: {
   state: RegistryAuthBannerState;
   /** ToolHive's reported registry auth state; rendered only in actionable modes. */
@@ -22,7 +21,6 @@ let {
   onSignIn: () => void;
   onRetryCatalog: () => void;
   onSignOut: () => void;
-  onConfigureSource: () => void;
 } = $props();
 
 const TITLE: Record<RegistryAuthBannerState['mode'], string> = {
@@ -59,8 +57,8 @@ const title = $derived(TITLE[state.mode]);
       {:else if state.mode === 'login-error'}
         <p>{state.message}</p>
         <p>
-          Registry sign-in needs OAuth configured on the ToolHive registry source — review the registry configuration
-          (Configure source) and try again.
+          Registry sign-in needs OAuth configured on the ToolHive registry source. That configuration is not yet
+          configurable in the extension — review it in your ToolHive deployment, then try sign-in again.
         </p>
       {:else if state.mode === 'timeout'}
         <p>
@@ -90,7 +88,6 @@ const title = $derived(TITLE[state.mode]);
         disabled
         aria-busy="true">Waiting for sign-in…</button>
     {:else if state.mode === 'login-error'}
-      <button type="button" class="thv-button" onclick={onConfigureSource}>Configure source</button>
       <button
         type="button"
         class="thv-button thv-button-primary"
