@@ -1,19 +1,31 @@
 import { describe, expect, expectTypeOf, test } from 'vitest';
 import {
+  CONTRACTS,
+  isRegistryErrorCode,
   isWorkload,
   ToolHiveApiError,
   ToolHiveConnectionError,
   ToolHiveDeleteTimeoutError,
   ToolHiveNoServerError,
+  ToolHiveRegistryError,
+  type BulkStartResult,
   type CreateWorkloadRequest,
   type LogsPayload,
+  type RegistryAuthStatus,
+  type RegistryGroup,
   type RegistryServer,
+  type RemoteOAuthConfig,
+  type RegistryErrorCode,
+  type SerializedToolHiveError,
   type ServerInfo,
   type ToolHiveCapabilities,
   type ToolHiveCreateWorkloadRequest,
+  type UpdateWorkloadRequest,
   type Workload,
+  type WorkloadConfig,
+  type WorkloadStatus,
 } from './types';
-import type { ToolHiveApi } from './toolhive-api';
+import type { ToolHiveApi, ToolHiveRedesignApi } from './toolhive-api';
 
 describe('isWorkload', () => {
   test('accepts a minimal workload', () => {
@@ -79,6 +91,210 @@ describe('types compile-time usage', () => {
     };
     expect([w, r, c, s, capabilities, l, api]).toHaveLength(7);
   });
+
+  test('S1 workload fields are usable and stay optional', () => {
+    const local: Workload = {
+      name: 'github',
+      package: 'ghcr.io/github/github-mcp-server:v2.2.0',
+      status: 'running',
+      transport_type: 'stdio',
+      proxy_mode: 'streamable-http',
+      status_context: 'workload status mismatch: file indicates running, but runtime shows stopped',
+      labels: { 'org.opencontainers.image.title': 'github-mcp-server' },
+      tools: ['search'],
+      created_at: '2026-12-27T22:20:12.52202+05:30',
+      started_at: '0001-01-01T00:00:00Z',
+      group: 'default',
+      url: 'http://127.0.0.1:13700/mcp',
+      port: 13700,
+    };
+    // remote is omitempty: absent means false, never inferred from other fields.
+    const remote: Workload = {
+      name: 'exa',
+      package: 'remote',
+      status: 'auth_retrying',
+      remote: true,
+      labels: { toolhive: 'true', 'toolhive-name': 'exa', 'toolhive-port': '12544' },
+    };
+    const minimal: Workload = { name: 'a', package: 'p', status: 'unhealthy' };
+    expect(local.labels?.['org.opencontainers.image.title']).toBe('github-mcp-server');
+    expect(remote.remote).toBe(true);
+    expect(minimal.remote).toBeUndefined();
+    expectTypeOf<Workload['status']>().toEqualTypeOf<WorkloadStatus | string>();
+  });
+
+  test('S1 registry fields are usable and carry no collections concept', () => {
+    const container: RegistryServer = {
+      name: 'io.github.stacklok/filesystem',
+      title: 'Filesystem',
+      description: 'Filesystem operations',
+      image: 'ghcr.io/stacklok/dockyard/npx/server-filesystem:2.4.0',
+      repository: 'https://github.com/modelcontextprotocol/servers',
+      tier: 'Community',
+      status: 'Active',
+      tags: ['create_directory', 'edit_file', 'filesystem'],
+      metadata: { stars: 89916, last_updated: '2026-08-28T04:52:41Z' },
+      overview: '## Filesystem MCP Server',
+      transport: 'stdio',
+    };
+    const remoteEntry: RegistryServer = {
+      name: 'io.github.stacklok/buildkite-remote',
+      title: 'Buildkite',
+      url: 'https://mcp.buildkite.com/mcp',
+      tier: 'Official',
+      status: 'Active',
+      transport: 'streamable-http',
+    };
+    expect(container.metadata?.stars).toBe(89916);
+    expect(remoteEntry.image).toBeUndefined();
+    expectTypeOf<Extract<keyof RegistryServer, 'collections'>>().toEqualTypeOf<never>();
+  });
+
+  test('capabilities keep working without the optional S1 booleans and accept them', () => {
+    const legacy: ToolHiveCapabilities = {
+      packages: true,
+      secrets: true,
+      volumes: true,
+      networkProfiles: true,
+      podmanHostAccess: false,
+    };
+    const v080: ToolHiveCapabilities = {
+      ...legacy,
+      workloadEdit: true,
+      groups: true,
+      remoteAuth: true,
+      registryAuth: true,
+    };
+    expect([legacy.podmanHostAccess, v080.groups]).toEqual([false, true]);
+  });
+
+  test('edit round-trip: WorkloadConfig destructures exactly into UpdateWorkloadRequest', () => {
+    const config: WorkloadConfig = {
+      name: 'exa',
+      image: 'https://mcp.exa.ai/mcp',
+      url: 'https://mcp.exa.ai/mcp',
+      transport: 'streamable-http',
+      proxy_mode: 'streamable-http',
+      proxy_port: 12544,
+      env_vars: { MCP_TRANSPORT: 'streamable-http' },
+      secrets: [],
+      volumes: [],
+      network_isolation: true,
+      trust_proxy_headers: false,
+      // eslint-disable-next-line no-null/no-null -- the live v0.80.0 echo serializes tools as JSON null.
+      tools: null,
+      // eslint-disable-next-line no-null/no-null -- the live v0.80.0 echo serializes tools_override as JSON null.
+      tools_override: null,
+      group: 'default',
+      oidc: { issuer: '', audience: '', jwks_url: '', introspection_url: '', client_id: '', client_secret: '' },
+      oauth_config: { callback_port: 8666 },
+      permission_profile: {
+        name: 'network',
+        network: { outbound: { insecure_allow_all: true }, inbound: {} },
+      },
+    };
+    const { name, ...request } = config;
+    const update: UpdateWorkloadRequest = request;
+    expect(name).toBe('exa');
+    expect(update.oauth_config?.callback_port).toBe(8666);
+    expect(update.network_isolation).toBe(true);
+    expectTypeOf<UpdateWorkloadRequest>().toEqualTypeOf<Omit<WorkloadConfig, 'name'>>();
+    expectTypeOf<Extract<keyof UpdateWorkloadRequest, 'name'>>().toEqualTypeOf<never>();
+  });
+
+  test('groups, registry auth and bulk start payload types are usable', () => {
+    const group: RegistryGroup = {
+      name: 'default',
+      registered_clients: ['claude-code', 'codex', 'vscode', 'opencode'],
+    };
+    const engineering: RegistryGroup = {
+      name: 'engineering',
+      registered_clients: ['vscode'],
+      plugins: ['example-plugin'],
+      skills: ['example-skill'],
+    };
+    const auth: RegistryAuthStatus = { auth_status: 'none', auth_type: '' };
+    const ok: BulkStartResult = { name: 'github', accepted: true };
+    const notFound: BulkStartResult = {
+      name: 'ghost',
+      accepted: false,
+      error: { status: 404, message: 'workload not found' },
+    };
+    const transport: BulkStartResult = {
+      name: 'exa',
+      accepted: false,
+      error: { message: 'ECONNREFUSED' },
+    };
+    const oauth: RemoteOAuthConfig = {
+      client_id: 'app',
+      client_secret: { name: 'stored-secret', target: 'CLIENT_SECRET' },
+      bearer_token: { name: 'stored-token', target: 'BEARER_TOKEN' },
+      scopes: ['read'],
+      use_pkce: true,
+      callback_port: 8666,
+      resource: 'https://mcp.example.test',
+    };
+    expect([
+      group.registered_clients,
+      engineering.plugins,
+      auth.auth_status,
+      ok.accepted,
+      notFound.error?.status,
+      transport.error?.message,
+      oauth.callback_port,
+    ]).toHaveLength(7);
+  });
+
+  test('redesign API signatures match the spike-documented shapes and stay additive', () => {
+    expectTypeOf<ToolHiveRedesignApi>().toExtend<ToolHiveApi>();
+    expectTypeOf<ToolHiveRedesignApi['bulkStartWorkloads']>().toEqualTypeOf<
+      (names: string[]) => Promise<BulkStartResult[]>
+    >();
+    expectTypeOf<ToolHiveRedesignApi['updateWorkload']>().toEqualTypeOf<
+      (name: string, request: UpdateWorkloadRequest) => Promise<{ name: string; port: number }>
+    >();
+    expectTypeOf<ToolHiveRedesignApi['getWorkloadConfig']>().toEqualTypeOf<(name: string) => Promise<WorkloadConfig>>();
+    expectTypeOf<ToolHiveRedesignApi['exportWorkload']>().toEqualTypeOf<(name: string) => Promise<unknown>>();
+    expectTypeOf<ToolHiveRedesignApi['listGroups']>().toEqualTypeOf<() => Promise<RegistryGroup[]>>();
+    expectTypeOf<ToolHiveRedesignApi['createGroup']>().toEqualTypeOf<(name: string) => Promise<{ name: string }>>();
+    expectTypeOf<ToolHiveRedesignApi['deleteGroup']>().toEqualTypeOf<
+      (name: string, withWorkloads: boolean) => Promise<void>
+    >();
+    expectTypeOf<ToolHiveRedesignApi['getRegistryAuthStatus']>().toEqualTypeOf<() => Promise<RegistryAuthStatus>>();
+    expectTypeOf<ToolHiveRedesignApi['registryLogin']>().toEqualTypeOf<() => Promise<{ status: 'authenticated' }>>();
+    expectTypeOf<ToolHiveRedesignApi['registryLogout']>().toEqualTypeOf<() => Promise<{ status: 'logged_out' }>>();
+    // Existing surface is untouched: the base interface still satisfies its historical contract.
+    expectTypeOf<ToolHiveApi['getWorkloads']>().toEqualTypeOf<() => Promise<Workload[]>>();
+    expectTypeOf<ToolHiveApi['startWorkload']>().toEqualTypeOf<(name: string) => Promise<void>>();
+    expectTypeOf<ToolHiveApi['createWorkload']>().toEqualTypeOf<
+      (request: CreateWorkloadRequest) => Promise<{ name: string }>
+    >();
+    // Transitional, on purpose: the new surface lives on the sub-interface until api-impl adopts it,
+    // so the backend's `implements ToolHiveApi` keeps compiling without backend changes.
+    expectTypeOf<
+      Extract<
+        keyof ToolHiveApi,
+        | 'bulkStartWorkloads'
+        | 'updateWorkload'
+        | 'getWorkloadConfig'
+        | 'exportWorkload'
+        | 'listGroups'
+        | 'createGroup'
+        | 'deleteGroup'
+        | 'getRegistryAuthStatus'
+        | 'registryLogin'
+        | 'registryLogout'
+      >
+    >().toEqualTypeOf<never>();
+  });
+
+  test('reverse-engineered enums stay in sync with CONTRACTS provenance', () => {
+    expectTypeOf<WorkloadStatus>().toEqualTypeOf<(typeof CONTRACTS.workloadStatuses)[number]>();
+    expectTypeOf<RegistryErrorCode>().toEqualTypeOf<(typeof CONTRACTS.registryErrorCodes)[number]>();
+    expectTypeOf<RegistryAuthStatus['auth_status']>().toEqualTypeOf<(typeof CONTRACTS.registryAuthStatuses)[number]>();
+    expectTypeOf<RegistryServer['tier']>().toEqualTypeOf<'Official' | 'Community' | undefined>();
+    expectTypeOf<RegistryServer['status']>().toEqualTypeOf<'Active' | 'Deprecated' | undefined>();
+  });
 });
 
 describe('error classes', () => {
@@ -109,5 +325,31 @@ describe('error classes', () => {
     expect(e.message).toBe(
       'workload x did not reach stopped within 30s — stop was already issued; verify with getWorkloadStatus before retrying delete',
     );
+  });
+  test('ToolHiveRegistryError serializes the structured registry 503 body', () => {
+    const e = new ToolHiveRegistryError(
+      'registry_auth_required',
+      503,
+      'registry authentication required: POST to /api/v1beta/registry/auth/login',
+    );
+    expect(e.name).toBe('ToolHiveRegistryError');
+    expect(e.code).toBe('registry_auth_required');
+    expect(e.status).toBe(503);
+    expect(e).toBeInstanceOf(Error);
+    const serialized: SerializedToolHiveError = e.toJSON();
+    expect(serialized).toEqual({
+      name: 'ToolHiveRegistryError',
+      message: 'registry authentication required: POST to /api/v1beta/registry/auth/login',
+      status: 503,
+      code: 'registry_auth_required',
+    });
+  });
+  test('isRegistryErrorCode accepts exactly the three v0.80.0 codes', () => {
+    const codes: RegistryErrorCode[] = [...CONTRACTS.registryErrorCodes];
+    expect(codes).toEqual(['registry_auth_required', 'registry_unavailable', 'registry_legacy_format']);
+    for (const code of codes) expect(isRegistryErrorCode(code)).toBe(true);
+    expect(isRegistryErrorCode('auth_required')).toBe(false);
+    expect(isRegistryErrorCode(503)).toBe(false);
+    expect(isRegistryErrorCode(undefined)).toBe(false);
   });
 });

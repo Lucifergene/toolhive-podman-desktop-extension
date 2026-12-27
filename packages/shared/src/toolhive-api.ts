@@ -1,10 +1,15 @@
 import type {
+  BulkStartResult,
   CreateWorkloadRequest,
   LogsPayload,
+  RegistryAuthStatus,
+  RegistryGroup,
   RegistryServer,
   ServerInfo,
+  UpdateWorkloadRequest,
   VolumePathSelectionResult,
   Workload,
+  WorkloadConfig,
 } from './types';
 
 /**
@@ -49,4 +54,63 @@ export interface ToolHiveApi {
   installThv(): Promise<{ started: true }>;
   getConfiguration(section: string): Promise<Record<string, unknown>>;
   updateConfiguration(section: string, values: Record<string, unknown>): Promise<void>;
+}
+
+/**
+ * S1 redesign RPC surface, ADDED on top of ToolHiveApi: every existing method keeps its exact
+ * signature. This is a separate interface because the backend's ToolHiveApiImpl still
+ * `implements ToolHiveApi`; each method joins the backend's enforced surface when its Wave-1
+ * story lands (B2-02 bulk start, B3-03/04 edit + groups, B3-05 remote auth). The fixture-backed
+ * mock client implements this full surface today, so frontend stories can build against it
+ * without a backend. Expected end state: api-impl adopts `implements ToolHiveRedesignApi` and
+ * this interface merges into ToolHiveApi.
+ */
+export interface ToolHiveRedesignApi extends ToolHiveApi {
+  /**
+   * Bulk start: the backend fans out ONE per-name restart call per entry and composes per-item
+   * outcomes — it must NEVER call the upstream bulk endpoint, which always answers 202 with an
+   * empty body (even for nonexistent names) and so cannot express per-item outcomes. `accepted`
+   * means the restart was issued, NOT that the workload is authenticated or healthy — poll
+   * getWorkloads/getWorkloadStatus for the real outcome. One failing name never cancels the others.
+   */
+  bulkStartWorkloads(names: string[]): Promise<BulkStartResult[]>;
+  /**
+   * Full-replace edit (POST /workloads/{name}/edit): the workload is stopped, deleted, recreated
+   * and started — editing a running workload is allowed but always causes downtime, and the swap
+   * is asynchronous (poll status; the promise only proves the request was accepted). The name is
+   * immutable and comes from the path argument. `network_isolation` MUST be sent explicitly
+   * (omitted means ON upstream). The group must already exist. Re-auth/credential changes ride
+   * via oauth_config secret references; there is NO per-workload re-auth endpoint — use restart.
+   */
+  updateWorkload(name: string, request: UpdateWorkloadRequest): Promise<{ name: string; port: number }>;
+  /**
+   * The GET /workloads/{name} run-config echo: the canonical edit round-trip source
+   * (getWorkloadConfig → mutate → updateWorkload). Completely different schema from the list
+   * Workload; secrets appear as store references only.
+   */
+  getWorkloadConfig(name: string): Promise<WorkloadConfig>;
+  /** Redacted full RunConfig (OIDC/auth-middleware secrets stripped) for display only; opaque shape. */
+  exportWorkload(name: string): Promise<unknown>;
+  /**
+   * Workload/client permission groups. The group object does not list its workloads; derive
+   * membership from each workload's `group` field. NOT a registry collection (none exist at v0.80.0).
+   */
+  listGroups(): Promise<RegistryGroup[]>;
+  /** Creates a group; resolves {name} on 201. Conflicts (existing name) reject upstream with 409. */
+  createGroup(name: string): Promise<{ name: string }>;
+  /**
+   * withWorkloads=false moves member workloads to the `default` group; true deletes all workloads
+   * in the group. Deleting the `default` group is rejected upstream with 400 — gate it off in the UI.
+   */
+  deleteGroup(name: string, withWorkloads: boolean): Promise<void>;
+  /** Registry auth state of the thv server (browse-private-registry auth; distinct from workload auth). */
+  getRegistryAuthStatus(): Promise<RegistryAuthStatus>;
+  /**
+   * Interactive registry OAuth login: the flow runs server-side (it opens the browser there) and
+   * the promise resolves once authenticated. If the user's browser dance can exceed the 10s RPC
+   * window, poll getRegistryAuthStatus while it completes.
+   */
+  registryLogin(): Promise<{ status: 'authenticated' }>;
+  /** Clears cached registry tokens; resolves once logged out. */
+  registryLogout(): Promise<{ status: 'logged_out' }>;
 }

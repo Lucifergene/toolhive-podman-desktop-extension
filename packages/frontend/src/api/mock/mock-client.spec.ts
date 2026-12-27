@@ -1,0 +1,439 @@
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
+import type { ToolHiveApi, ToolHiveRedesignApi } from '/@shared/src/toolhive-api';
+import {
+  CONTRACTS,
+  ToolHiveApiError,
+  ToolHiveRegistryError,
+  isZeroTimestamp,
+  type UpdateWorkloadRequest,
+  type WorkloadConfig,
+} from '/@shared/src/types';
+import { createMockToolHiveClient, isMockClientRequested, selectToolHiveClient } from './mock-client';
+
+/** The complete method surface a Wave-1 UI may call, existing and S1 additions alike. */
+const FULL_SURFACE = [
+  'getWorkloads',
+  'getWorkloadStatus',
+  'stopWorkload',
+  'startWorkload',
+  'restartWorkload',
+  'deleteWorkload',
+  'finalizeDelete',
+  'getLogs',
+  'getProxyLogs',
+  'listRegistry',
+  'searchRegistry',
+  'refreshRegistry',
+  'listSecretKeys',
+  'createWorkload',
+  'dismissCreate',
+  'beginVolumePathSelection',
+  'getVolumePathSelection',
+  'abandonVolumePathSelection',
+  'getServerInfo',
+  'startServer',
+  'installThv',
+  'getConfiguration',
+  'updateConfiguration',
+  'bulkStartWorkloads',
+  'updateWorkload',
+  'getWorkloadConfig',
+  'exportWorkload',
+  'listGroups',
+  'createGroup',
+  'deleteGroup',
+  'getRegistryAuthStatus',
+  'registryLogin',
+  'registryLogout',
+];
+
+describe('createMockToolHiveClient — surface', () => {
+  test('implements the full ToolHiveRedesignApi surface', () => {
+    const client = createMockToolHiveClient();
+    expectTypeOf(client).toExtend<ToolHiveRedesignApi>();
+    const api: ToolHiveRedesignApi = client;
+    for (const method of FULL_SURFACE) {
+      expect(typeof (api as unknown as Record<string, unknown>)[method]).toBe('function');
+    }
+    const alphabetical = (values: string[]): string[] => [...values].sort((a, b) => a.localeCompare(b));
+    expect(alphabetical(Object.keys(api))).toEqual(alphabetical(FULL_SURFACE));
+  });
+
+  test('serves the 12 mockup examples by default and the 9 live workloads on demand', async () => {
+    expect(await createMockToolHiveClient().getWorkloads()).toHaveLength(12);
+    const live = await createMockToolHiveClient({ dataset: 'live' }).getWorkloads();
+    expect(live).toHaveLength(9);
+    expect(live.find(w => w.name === 'exa')?.status).toBe('running');
+  });
+
+  test('returns copies: UI mutations never leak into mock state', async () => {
+    const client = createMockToolHiveClient();
+    const rows = await client.getWorkloads();
+    rows[0].status = 'tampered';
+    const fresh = await client.getWorkloads();
+    expect(fresh[0].status).not.toBe('tampered');
+  });
+});
+
+describe('mock lifecycle operations (kick-off + poll, like the real backend)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('startWorkload flips to starting, then running; started_at stays the zero sentinel', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 300 });
+    await client.startWorkload('playwright');
+    await expect(client.getWorkloadStatus('playwright')).resolves.toEqual({ status: 'starting' });
+    await vi.advanceTimersByTimeAsync(300);
+    const rows = await client.getWorkloads();
+    const playwright = rows.find(w => w.name === 'playwright');
+    expect(playwright?.status).toBe('running');
+    expect(isZeroTimestamp(playwright?.started_at)).toBe(true);
+  });
+
+  test('restart clears an attention status_context once the workload runs', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 300 });
+    await client.restartWorkload('legacy-server');
+    await vi.advanceTimersByTimeAsync(300);
+    const legacy = (await client.getWorkloads()).find(w => w.name === 'legacy-server');
+    expect(legacy?.status).toBe('running');
+    expect(legacy?.status_context).toBeUndefined();
+  });
+
+  test('startWorkload rejects 404 for unknown names and scripted failures for known ones', async () => {
+    const client = createMockToolHiveClient({
+      startFailures: { 'new-server': { status: 500, message: 'image pull failed' } },
+    });
+    await expect(client.startWorkload('ghost')).rejects.toMatchObject({ status: 404 });
+    await expect(client.startWorkload('ghost')).rejects.toBeInstanceOf(ToolHiveApiError);
+    await expect(client.startWorkload('new-server')).rejects.toMatchObject({ status: 500 });
+  });
+
+  test('stopWorkload goes stopping then stopped', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 300 });
+    await client.stopWorkload('kubernetes-server');
+    await expect(client.getWorkloadStatus('kubernetes-server')).resolves.toEqual({ status: 'stopping' });
+    await vi.advanceTimersByTimeAsync(300);
+    await expect(client.getWorkloadStatus('kubernetes-server')).resolves.toEqual({ status: 'stopped' });
+  });
+
+  test('deleteWorkload issues a stop for a running workload and deletes a stopped one directly', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 300 });
+    await expect(client.deleteWorkload('atlassian')).resolves.toEqual({ stopIssued: true });
+    await expect(client.deleteWorkload('playwright')).resolves.toEqual({ stopIssued: false });
+    await vi.advanceTimersByTimeAsync(300);
+    await client.finalizeDelete('atlassian');
+    const names = (await client.getWorkloads()).map(w => w.name);
+    expect(names).not.toContain('atlassian');
+    expect(names).not.toContain('playwright');
+    await expect(client.finalizeDelete('atlassian')).rejects.toMatchObject({ status: 404 });
+  });
+
+  test('bulkStartWorkloads composes per-item outcomes without cancelling siblings', async () => {
+    const client = createMockToolHiveClient({
+      transitionDelayMs: 300,
+      startFailures: { 'new-server': { status: 500, message: 'image pull failed' } },
+    });
+    const results = await client.bulkStartWorkloads(['playwright', 'new-server', 'ghost']);
+    expect(results).toEqual([
+      { name: 'playwright', accepted: true },
+      { name: 'new-server', accepted: false, error: { status: 500, message: 'image pull failed' } },
+      { name: 'ghost', accepted: false, error: { status: 404, message: 'workload ghost not found' } },
+    ]);
+    await vi.advanceTimersByTimeAsync(300);
+    // The accepted item really started; the failed and unknown ones did not change state.
+    await expect(client.getWorkloadStatus('playwright')).resolves.toEqual({ status: 'running' });
+    await expect(client.getWorkloadStatus('new-server')).resolves.toEqual({ status: 'starting' });
+    await expect(client.getWorkloadStatus('ghost')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('mock edit round-trip (updateWorkload / getWorkloadConfig / exportWorkload)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('getWorkloadConfig serves the captured live echo for exa', async () => {
+    const client = createMockToolHiveClient({ dataset: 'live' });
+    const config = await client.getWorkloadConfig('exa');
+    expect(config).toMatchObject({
+      name: 'exa',
+      url: 'https://mcp.exa.ai/mcp',
+      proxy_port: 12544,
+      oauth_config: { callback_port: 8666 },
+    });
+    await expect(client.getWorkloadConfig('ghost')).rejects.toMatchObject({ status: 404 });
+  });
+
+  test('synthesizes echoes for the mockup remotes with their upstream URLs', async () => {
+    const client = createMockToolHiveClient();
+    const config = await client.getWorkloadConfig('github');
+    expect(config.url).toBe('https://mcp.example.test/github');
+    expect(config.image).toBe('https://mcp.example.test/github');
+    expect(config.oauth_config?.callback_port).toBe(8666);
+    const container = await client.getWorkloadConfig('playwright');
+    expect(container.image).toBe('mcr.microsoft.com/playwright/mcp:latest');
+    expect(container.url).toBeUndefined();
+  });
+
+  test('getWorkloadConfig destructures straight into updateWorkload and back', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 300 });
+    const config: WorkloadConfig = await client.getWorkloadConfig('playwright');
+    const { name, ...request } = config;
+    const update: UpdateWorkloadRequest = request;
+    const result = await client.updateWorkload(name, update);
+    expect(result).toEqual({ name: 'playwright', port: 60045 });
+    await vi.advanceTimersByTimeAsync(300);
+    await expect(client.getWorkloadStatus('playwright')).resolves.toEqual({ status: 'running' });
+  });
+
+  test('updateWorkload is a full-replace recreate with upstream semantics', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 300 });
+    // Group must already exist; a missing group resets to default; port 0/omitted preserves the port;
+    // network_isolation omitted means ON.
+    await expect(
+      client.updateWorkload('kubernetes-server', { image: 'ghcr.io/x/new:1', group: 'nope' }),
+    ).rejects.toMatchObject({ status: 400 });
+    const { port } = await client.updateWorkload('kubernetes-server', {
+      image: 'ghcr.io/x/new:1',
+      tools: ['list', 'get'],
+    });
+    expect(port).toBe(64397);
+    await vi.advanceTimersByTimeAsync(300);
+    const updated = (await client.getWorkloads()).find(w => w.name === 'kubernetes-server');
+    expect(updated).toMatchObject({
+      package: 'ghcr.io/x/new:1',
+      status: 'running',
+      port: 64397,
+      group: 'default',
+      tools: ['list', 'get'],
+    });
+    const echo = await client.getWorkloadConfig('kubernetes-server');
+    expect(echo.network_isolation).toBe(true);
+    // Editing into a remote workload flips the remote markers.
+    await client.updateWorkload('playwright', { url: 'https://mcp.example.test/pw', transport: 'streamable-http' });
+    const asRemote = (await client.getWorkloads()).find(w => w.name === 'playwright');
+    expect(asRemote?.remote).toBe(true);
+    expect(asRemote?.package).toBe('remote');
+    await expect(client.updateWorkload('ghost', { image: 'x:1' })).rejects.toMatchObject({ status: 404 });
+  });
+
+  test('exportWorkload returns an opaque redacted blob; unknown names reject', async () => {
+    const client = createMockToolHiveClient({ dataset: 'live' });
+    const exported = (await client.exportWorkload('exa')) as Record<string, unknown>;
+    expect(exported.name).toBe('exa');
+    // Redacted shape: credentials are referenced via their source, never inlined as values.
+    expect(exported.secrets).toEqual([]);
+    expect((exported.remote_auth_config as Record<string, unknown>).token_source).toBe('secret-manager');
+    const mockup = (await client.exportWorkload('atlassian')) as Record<string, unknown>;
+    expect(mockup.name).toBe('atlassian');
+    await expect(client.exportWorkload('ghost')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('mock groups API', () => {
+  test('create duplicates reject 409; deleting default rejects 400; missing rejects 404', async () => {
+    const client = createMockToolHiveClient();
+    await expect(client.createGroup('qa')).resolves.toEqual({ name: 'qa' });
+    await expect(client.createGroup('qa')).rejects.toMatchObject({ status: 409 });
+    await expect(client.deleteGroup(CONTRACTS.protectedGroupName, false)).rejects.toMatchObject({ status: 400 });
+    await expect(client.deleteGroup('ghost-group', false)).rejects.toMatchObject({ status: 404 });
+  });
+
+  test('deleteGroup with withWorkloads=false moves members to default; true deletes them', async () => {
+    const mover = createMockToolHiveClient();
+    await mover.deleteGroup('engineering', false);
+    const kubernetes = (await mover.getWorkloads()).find(w => w.name === 'kubernetes-server');
+    expect(kubernetes?.group).toBe('default');
+
+    const deleter = createMockToolHiveClient();
+    await deleter.deleteGroup('engineering', true);
+    const names = (await deleter.getWorkloads()).map(w => w.name);
+    expect(names).not.toContain('kubernetes-server');
+    expect(names).not.toContain('github');
+    expect((await deleter.listGroups()).map(g => g.name)).toEqual(['default']);
+  });
+});
+
+describe('mock registry auth and structured registry errors', () => {
+  test('login/logout transitions the auth status', async () => {
+    const client = createMockToolHiveClient();
+    await expect(client.getRegistryAuthStatus()).resolves.toEqual({ auth_status: 'none', auth_type: '' });
+    await expect(client.registryLogin()).resolves.toEqual({ status: 'authenticated' });
+    await expect(client.getRegistryAuthStatus()).resolves.toEqual({ auth_status: 'authenticated', auth_type: 'oauth' });
+    await expect(client.registryLogout()).resolves.toEqual({ status: 'logged_out' });
+    await expect(client.getRegistryAuthStatus()).resolves.toEqual({ auth_status: 'none', auth_type: '' });
+  });
+
+  test('registryError rejects with the typed structured error the frontend branches on', async () => {
+    const client = createMockToolHiveClient({ registryError: 'registry_auth_required' });
+    await expect(client.listRegistry()).rejects.toBeInstanceOf(ToolHiveRegistryError);
+    await expect(client.listRegistry()).rejects.toMatchObject({
+      code: 'registry_auth_required',
+      status: 503,
+    });
+    await expect(client.searchRegistry('slack')).rejects.toMatchObject({ code: 'registry_auth_required' });
+    const legacy = createMockToolHiveClient({ registryError: 'registry_legacy_format' });
+    await expect(legacy.listRegistry()).rejects.toMatchObject({ code: 'registry_legacy_format', status: 502 });
+  });
+
+  test('listRegistry and searchRegistry serve the fixture catalog', async () => {
+    const client = createMockToolHiveClient();
+    const all = await client.listRegistry();
+    expect(all).toHaveLength(8);
+    expect(all.some(s => s.tier === 'Official')).toBe(true);
+    const hits = await client.searchRegistry('slack');
+    expect(hits.map(s => s.name)).toEqual(['io.github.stacklok/slack-remote']);
+    await expect(client.refreshRegistry()).resolves.toBeUndefined();
+  });
+});
+
+describe('mock creates and server info', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('createWorkload succeeds and reports progress via getServerInfo().creates', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10 });
+    await client.createWorkload({ name: 'brand-new', image: 'example/new:1', group: 'default' });
+    expect((await client.getServerInfo()).creates).toEqual([{ name: 'brand-new', state: 'creating' }]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await client.getServerInfo()).creates ?? []).toHaveLength(0);
+    const created = (await client.getWorkloads()).find(w => w.name === 'brand-new');
+    expect(created).toMatchObject({
+      status: 'running',
+      package: 'example/new:1',
+      group: 'default',
+      started_at: CONTRACTS.zeroTimestampSentinel,
+    });
+  });
+
+  test('createOutcome=fail surfaces a failed entry dismissCreate clears', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10, createOutcome: 'fail' });
+    await client.createWorkload({ name: 'bad', image: 'x:1' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await client.getServerInfo()).creates).toEqual([
+      { name: 'bad', state: 'failed', error: 'image pull failed: simulated failure' },
+    ]);
+    await client.dismissCreate('bad');
+    expect((await client.getServerInfo()).creates ?? []).toHaveLength(0);
+  });
+
+  test('createOutcome=stay-pending keeps the entry pending', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10, createOutcome: 'stay-pending' });
+    await client.createWorkload({ name: 'slow', image: 'x:1' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await client.getServerInfo()).creates).toEqual([{ name: 'slow', state: 'creating' }]);
+  });
+
+  test('getServerInfo advertises v0.80.0 with the full capability set', async () => {
+    const client = createMockToolHiveClient();
+    const info = await client.getServerInfo();
+    expect(info.thvVersion).toBe('v0.80.0');
+    expect(info.capabilities).toMatchObject({
+      workloadEdit: true,
+      groups: true,
+      remoteAuth: true,
+      registryAuth: true,
+    });
+    await expect(client.startServer()).resolves.toEqual({ starting: true });
+    await expect(client.installThv()).resolves.toEqual({ started: true });
+  });
+});
+
+describe('mock volume path selection', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('selected: pending until the picker resolves, then consumed exactly once', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10, volumeSelectionPath: '/data/choice' });
+    const { operationId } = await client.beginVolumePathSelection();
+    await expect(client.getVolumePathSelection(operationId)).resolves.toEqual({ state: 'pending' });
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(client.getVolumePathSelection(operationId)).resolves.toEqual({
+      state: 'selected',
+      path: '/data/choice',
+    });
+    await expect(client.getVolumePathSelection(operationId)).resolves.toEqual({ state: 'expired' });
+  });
+
+  test('cancelled outcome and abandon both land in cancelled', async () => {
+    const cancelled = createMockToolHiveClient({ transitionDelayMs: 10, volumeSelectionOutcome: 'cancelled' });
+    const { operationId } = await cancelled.beginVolumePathSelection();
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(cancelled.getVolumePathSelection(operationId)).resolves.toEqual({ state: 'cancelled' });
+
+    const client = createMockToolHiveClient({ transitionDelayMs: 10 });
+    const { operationId: pending } = await client.beginVolumePathSelection();
+    await client.abandonVolumePathSelection(pending);
+    await expect(client.getVolumePathSelection(pending)).resolves.toEqual({ state: 'cancelled' });
+  });
+
+  test('unknown operation ids expire', async () => {
+    const client = createMockToolHiveClient();
+    await expect(client.getVolumePathSelection('nope')).resolves.toEqual({ state: 'expired' });
+  });
+});
+
+describe('mock client selection', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.history.pushState({}, '', '/');
+  });
+  afterEach(() => {
+    window.localStorage.clear();
+    window.history.pushState({}, '', '/');
+  });
+
+  test('isMockClientRequested honors the localStorage flag and the ?mockApi query param', () => {
+    expect(isMockClientRequested()).toBe(false);
+    window.localStorage.setItem('toolhive.mockApi', '1');
+    expect(isMockClientRequested()).toBe(true);
+    window.localStorage.removeItem('toolhive.mockApi');
+    expect(isMockClientRequested()).toBe(false);
+    window.history.pushState({}, '', '/?mockApi=1');
+    expect(isMockClientRequested()).toBe(true);
+    window.history.pushState({}, '', '/?mockApi=true');
+    expect(isMockClientRequested()).toBe(true);
+    window.history.pushState({}, '', '/?mockApi=0');
+    expect(isMockClientRequested()).toBe(false);
+    window.history.pushState({}, '', '/');
+  });
+
+  test('selectToolHiveClient swaps in the mock only when requested', async () => {
+    const realStub = { getWorkloads: async () => [{ name: 'real', package: 'p', status: 'running' }] };
+    const real = realStub as unknown as ToolHiveApi;
+    window.localStorage.setItem('toolhive.mockApi', '1');
+    const mocked = selectToolHiveClient(real);
+    expect(await mocked.getWorkloads()).toHaveLength(12);
+    window.localStorage.removeItem('toolhive.mockApi');
+    const passthrough = selectToolHiveClient(real);
+    expect(passthrough).toBe(real);
+    expectTypeOf(passthrough).toExtend<ToolHiveRedesignApi>();
+  });
+});
+
+describe('mock logs and secrets', () => {
+  test('serves fixture logs and secret keys; unknown workloads reject', async () => {
+    const client = createMockToolHiveClient();
+    const logs = await client.getLogs('github');
+    expect(logs.name).toBe('github');
+    expect(logs.logs).toContain('GitHub MCP Server starting');
+    expect((await client.getProxyLogs('github')).logs).toContain('proxy listening');
+    await expect(client.getLogs('ghost')).rejects.toMatchObject({ status: 404 });
+    await expect(client.listSecretKeys()).resolves.toEqual(['github']);
+  });
+});
