@@ -325,9 +325,11 @@
 import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
-import type { ServerInfo, Workload } from '/@shared/src/types';
+import type { BulkStartResult, ServerInfo, Workload } from '/@shared/src/types';
 import { ToolHiveDeleteTimeoutError } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
+import BulkStartDialog from '../lib/BulkStartDialog.svelte';
+import BulkStartFeedback from '../lib/BulkStartFeedback.svelte';
 import StatusBadge from '../lib/StatusBadge.svelte';
 import StatusInfo from '../lib/StatusInfo.svelte';
 import RowMenu from '../lib/RowMenu.svelte';
@@ -352,14 +354,15 @@ import {
 
 let {
   onAddServer = () => undefined,
-  onBulkStart = undefined,
+  onBulkStart = openBulkStartPreview,
 }: {
   onAddServer?: (prefill?: { image?: string; name?: string }) => void;
   /**
    * F2 bulk-start hook: receives the eligible selection (every selected workload except
-   * Running/Starting, including Unhealthy and Unauthenticated). F1 renders the trigger and
-   * keeps it disabled while the eligible count is zero; F2 owns the preview dialog and the
-   * per-item outcomes. Absent means no bulk-start flow is wired yet.
+   * Running/Starting, including Unhealthy and Unauthenticated). Defaults to the built-in
+   * preview dialog → confirm → results callout flow; pass an override to intercept it
+   * (tests do). F1 renders the trigger and keeps it disabled while the eligible count is
+   * zero or a bulk run is in flight.
    */
   onBulkStart?: (targets: Workload[]) => void;
 } = $props();
@@ -749,6 +752,68 @@ function requestDelete(name: string) {
   patchRow(name, { confirming: true, error: undefined });
 }
 
+// --- Bulk start (F2) ------------------------------------------------------------------------
+/** Preview dialog state: the eligible targets plus the selected-but-ineligible rows. */
+interface BulkStartPreview {
+  /** Eligible workloads (every selected workload except running/starting), snapshot at open time. */
+  targets: Workload[];
+  /** Selected rows skipped because they are already running or starting. */
+  skipped: Workload[];
+}
+
+/** One bulk-start run: in flight until `results` lands; the run id guards late resolutions. */
+interface BulkStartRun {
+  /** Monotonic id: comparable through the $state proxy, unlike object identity. */
+  id: number;
+  targets: Workload[];
+  results?: BulkStartResult[];
+}
+
+let bulkRunSeq = 0;
+let bulkPreview = $state<BulkStartPreview | undefined>();
+let bulkRun = $state<BulkStartRun | undefined>();
+const bulkStartInFlight = $derived(bulkRun !== undefined && bulkRun.results === undefined);
+
+/** The default onBulkStart: open the preview dialog with the eligibility split (F2-01). */
+function openBulkStartPreview(targets: Workload[]) {
+  // The trigger is disabled at zero eligible rows; guard the hook anyway (selection of
+  // ineligible rows is skipped, never blocked).
+  if (targets.length === 0) return;
+  const eligible = new Set(targets.map(t => t.name));
+  const skipped = workloads.filter(w => selected.has(w.name) && !eligible.has(w.name));
+  bulkPreview = { targets, skipped };
+}
+
+/** Cancel restores the pre-dialog state: the selection was never touched. */
+function cancelBulkStart() {
+  bulkPreview = undefined;
+}
+
+/** One confirm, no second confirmation: issue the bulk call and show the per-item outcomes (F2-02). */
+async function confirmBulkStart() {
+  const targets = bulkPreview?.targets;
+  bulkPreview = undefined;
+  if (!targets?.length) return;
+  const id = ++bulkRunSeq;
+  bulkRun = { id, targets };
+  try {
+    const results = await toolhiveClient.bulkStartWorkloads(targets.map(t => t.name));
+    // Ignore late resolutions of a dismissed (or replaced) run.
+    if (bulkRun?.id === id) bulkRun = { id, targets, results };
+    // ACCEPTED ≠ RUNNING: never wait for or infer success — the poll observes starting → running.
+    void refresh();
+  } catch (e) {
+    // Whole-call rejection (e.g. the ToolHiveNoServerError envelope when no server is
+    // available): surface it through the existing error banner, like other RPC errors.
+    if (bulkRun?.id === id) bulkRun = undefined;
+    bannerError = e instanceof Error ? e : { name: errName(e) ?? 'Error', message: errMsg(e) };
+  }
+}
+
+function dismissBulkStart() {
+  bulkRun = undefined;
+}
+
 // A selected group that no longer exists (e.g. its last workload was deleted) falls back to All.
 $effect(() => {
   if (groupFilter !== 'all' && !groups.includes(groupFilter)) groupFilter = 'all';
@@ -779,8 +844,8 @@ $effect(() => {
         type="button"
         class="thv-button"
         data-testid="start-selected"
-        disabled={eligibleSelection.length === 0}
-        onclick={() => onBulkStart?.(eligibleSelection)}>
+        disabled={eligibleSelection.length === 0 || bulkStartInFlight}
+        onclick={() => onBulkStart(eligibleSelection)}>
         Start selected ({eligibleSelection.length})
       </button>
       <button
@@ -901,6 +966,10 @@ $effect(() => {
       <span class="small muted" data-testid="selection-count" aria-live="polite" hidden={selected.size === 0}
         >{selected.size} selected</span>
     </div>
+
+    {#if bulkRun}
+      <BulkStartFeedback targets={bulkRun.targets} results={bulkRun.results} onDismiss={dismissBulkStart} />
+    {/if}
 
     <div class="filters" role="group" aria-label="Server status filters">
       {#each STATUS_FILTERS as f (f)}
@@ -1063,5 +1132,13 @@ $effect(() => {
         {/if}
       </div>
     {/if}
+  {/if}
+
+  {#if bulkPreview}
+    <BulkStartDialog
+      targets={bulkPreview.targets}
+      skipped={bulkPreview.skipped}
+      onConfirm={confirmBulkStart}
+      onCancel={cancelBulkStart} />
   {/if}
 </div>

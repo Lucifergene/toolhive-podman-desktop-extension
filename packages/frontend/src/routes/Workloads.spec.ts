@@ -5,10 +5,12 @@ import { router } from 'tinro';
 import Workloads from './Workloads.svelte';
 import { resetSessionState } from '../lib/session';
 import { MOCKUP_WORKLOADS } from '../api/mock/fixtures';
+import { createMockToolHiveClient, type MockScenario } from '../api/mock/mock-client';
 import {
   ToolHiveApiError,
   ToolHiveConnectionError,
   ToolHiveNoServerError,
+  type BulkStartResult,
   type ServerInfo,
   type Workload,
 } from '/@shared/src/types';
@@ -21,6 +23,7 @@ const api = vi.hoisted(() => ({
   restartWorkload: vi.fn(),
   deleteWorkload: vi.fn(),
   finalizeDelete: vi.fn(),
+  bulkStartWorkloads: vi.fn(),
   getServerInfo: vi.fn(),
   startServer: vi.fn(),
   getConfiguration: vi.fn(),
@@ -73,6 +76,43 @@ const typeSelect = () => screen.getByRole('combobox', { name: 'Type' });
 const groupSelect = () => screen.getByRole('combobox', { name: 'Group' });
 const selectAllBox = () => screen.getByRole('checkbox', { name: 'Select all visible MCP servers' }) as HTMLInputElement;
 const rowNames = () => screen.getAllByTestId('workload-row').map(row => row.getAttribute('data-name'));
+const rowOf = (name: string) =>
+  screen.getAllByTestId('workload-row').find(r => r.getAttribute('data-name') === name) as HTMLElement;
+
+/**
+ * Wire the api doubles to a real fixture-backed mock client (E0) so the bulk-start flow runs
+ * end-to-end: getWorkloads serves the mockup's 12 examples and bulkStartWorkloads follows the
+ * B2 semantics (startFailures script per-item failures, unknown names yield per-item 404s,
+ * transitionDelayMs controls starting → running).
+ */
+function useMockClient(scenario: MockScenario = {}) {
+  const client = createMockToolHiveClient({ transitionDelayMs: 0, ...scenario });
+  api.getWorkloads.mockImplementation(() => client.getWorkloads());
+  api.getWorkloadStatus.mockImplementation((name: string) => client.getWorkloadStatus(name));
+  api.getServerInfo.mockImplementation(() => client.getServerInfo());
+  api.bulkStartWorkloads.mockImplementation((names: string[]) => client.bulkStartWorkloads(names));
+  return client;
+}
+
+async function mountMockClient(scenario: MockScenario = {}) {
+  const client = useMockClient(scenario);
+  render(Workloads);
+  await tick(0);
+  return client;
+}
+
+async function selectServers(names: string[]) {
+  for (const name of names) {
+    await fireEvent.click(screen.getByRole('checkbox', { name: `Select server ${name}` }));
+  }
+  await tick(0);
+}
+
+async function openBulkDialog(names: string[]) {
+  await selectServers(names);
+  await fireEvent.click(screen.getByTestId('start-selected'));
+  return screen.getByRole('dialog', { name: 'Start selected servers?' });
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -82,6 +122,7 @@ beforeEach(() => {
   api.stopWorkload.mockResolvedValue(undefined);
   api.startWorkload.mockResolvedValue(undefined);
   api.restartWorkload.mockResolvedValue(undefined);
+  api.bulkStartWorkloads.mockResolvedValue([]);
   api.startServer.mockResolvedValue({ starting: true });
   api.getConfiguration.mockResolvedValue({ connectOnly: false });
   api.dismissCreate.mockResolvedValue(undefined);
@@ -938,13 +979,19 @@ describe('Workloads table: selection model (F1-03)', () => {
     expect(onBulkStart).toHaveBeenCalledTimes(1);
     const targets = onBulkStart.mock.calls[0][0] as Workload[];
     expect(targets.map(t => t.name)).toEqual(['b']);
+    // A custom hook replaces the built-in preview flow, it does not stack on top of it.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.bulkStartWorkloads).not.toHaveBeenCalled();
   });
 
-  test('Start selected with no hook is a safe no-op', async () => {
+  test('Start selected with no hook opens the built-in preview dialog', async () => {
     await mountWith([w('a', 'stopped')]);
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server a' }));
     await fireEvent.click(screen.getByTestId('start-selected'));
-    expect(screen.getByRole('link', { name: 'a' })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Start selected servers?' });
+    expect(within(dialog).getByRole('button', { name: 'Start' })).toBeInTheDocument();
+    // Nothing starts until the single confirm.
+    expect(api.bulkStartWorkloads).not.toHaveBeenCalled();
   });
 });
 
@@ -1006,5 +1053,209 @@ describe('Workloads table: status ⓘ popover (F1-05)', () => {
     await mountWith([w('kubernetes-server'), w('playwright', 'stopped')]);
 
     expect(screen.queryByTestId('status-info')).toBeNull();
+  });
+});
+
+describe('Bulk start flow (F2)', () => {
+  test('Start selected opens the preview dialog with the eligible/skipped split', async () => {
+    await mountWith([
+      w('alpha', 'running'),
+      w('begin', 'starting'),
+      w('gamma', 'stopped'),
+      w('delta', 'unhealthy'),
+      remote('echo', 'unauthenticated'),
+    ]);
+
+    const dialog = await openBulkDialog(['alpha', 'begin', 'gamma', 'delta', 'echo']);
+
+    expect(within(dialog).getByText('Start 3 selected MCP servers through ToolHive?')).toBeInTheDocument();
+    expect(within(dialog).getByText('Will start (3)')).toBeInTheDocument();
+    expect(within(dialog).getByText('Skipped — already running or starting (2)')).toBeInTheDocument();
+    const items = within(dialog).getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    // Eligible, in table order, with their exact backend statuses (never remapped).
+    expect(items[0]).toHaveTextContent('delta');
+    expect(items[0]).toHaveTextContent('unhealthy');
+    expect(items[1]).toHaveTextContent('echo');
+    expect(items[1]).toHaveTextContent('unauthenticated');
+    expect(items[2]).toHaveTextContent('gamma');
+    expect(items[2]).toHaveTextContent('stopped');
+    // Skipped with their reason: the status itself.
+    expect(items[3]).toHaveTextContent('alpha');
+    expect(items[3]).toHaveTextContent('running');
+    expect(items[4]).toHaveTextContent('begin');
+    expect(items[4]).toHaveTextContent('starting');
+    // An accepted request never proves authentication or health (spec honesty).
+    expect(within(dialog).getByText(/does not prove authentication or health/)).toBeInTheDocument();
+  });
+
+  test('one confirm issues a single bulkStartWorkloads call with the eligible names', async () => {
+    await mountWith([w('gamma', 'stopped'), w('delta', 'unhealthy')]);
+    const dialog = await openBulkDialog(['gamma', 'delta']);
+
+    api.bulkStartWorkloads.mockResolvedValue([
+      { name: 'delta', accepted: true },
+      { name: 'gamma', accepted: true },
+    ]);
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
+    await tick(0);
+
+    expect(api.bulkStartWorkloads).toHaveBeenCalledTimes(1);
+    expect(api.bulkStartWorkloads).toHaveBeenCalledWith(['delta', 'gamma']);
+    // No second confirmation anywhere: the dialog is gone and the results callout took over.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const callout = screen.getByTestId('bulk-start-feedback');
+    expect(callout).toHaveTextContent('Start requests finished: 2 accepted, 0 failed.');
+    expect(callout).toHaveTextContent('delta: Start request issued — starting.');
+    expect(callout).toHaveTextContent('gamma: Start request issued — starting.');
+  });
+
+  test('the callout sits between the toolbar and the status tabs (mockup placement)', async () => {
+    await mountWith([w('gamma', 'stopped')]);
+    const dialog = await openBulkDialog(['gamma']);
+    api.bulkStartWorkloads.mockResolvedValue([{ name: 'gamma', accepted: true }]);
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
+    await tick(0);
+
+    const callout = screen.getByTestId('bulk-start-feedback');
+    const search = screen.getByRole('searchbox', { name: 'Search MCP servers' });
+    const filters = screen.getByRole('group', { name: 'Server status filters' });
+    expect(search.compareDocumentPosition(callout)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(callout.compareDocumentPosition(filters)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  test('start-selected stays disabled while the bulk run is in flight', async () => {
+    await mountWith([w('gamma', 'stopped')]);
+    const dialog = await openBulkDialog(['gamma']);
+
+    let resolveBulk!: (results: BulkStartResult[]) => void;
+    api.bulkStartWorkloads.mockReturnValue(new Promise<BulkStartResult[]>(resolve => (resolveBulk = resolve)));
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
+    await tick(0);
+
+    expect(screen.getByTestId('bulk-start-feedback')).toHaveTextContent('Starting 1 selected server…');
+    expect(screen.getByTestId('start-selected')).toBeDisabled();
+
+    resolveBulk([{ name: 'gamma', accepted: true }]);
+    await tick(0);
+    expect(screen.getByTestId('start-selected')).toBeEnabled();
+  });
+
+  test('cancel closes the dialog and keeps the selection', async () => {
+    await mountWith([w('alpha', 'running'), w('gamma', 'stopped')]);
+    const dialog = await openBulkDialog(['alpha', 'gamma']);
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await tick(0);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Select server alpha' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select server gamma' })).toBeChecked();
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('2 selected');
+    expect(api.bulkStartWorkloads).not.toHaveBeenCalled();
+  });
+
+  test('end-to-end via the mock client: all-success run, follow-up status from the poll', async () => {
+    await mountMockClient();
+    const dialog = await openBulkDialog(['atlassian', 'playwright']);
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
+    await tick(0);
+
+    const callout = screen.getByTestId('bulk-start-feedback');
+    expect(callout).toHaveTextContent('Start requests finished: 2 accepted, 0 failed.');
+    expect(callout).toHaveTextContent('atlassian: Start request issued — starting.');
+    expect(callout).toHaveTextContent('playwright: Start request issued — starting.');
+    // ACCEPTED ≠ RUNNING: the callout never claims running — the table poll does.
+    expect(callout).not.toHaveTextContent(/is now running/i);
+
+    // The poll observes starting → running in the table's normal status column.
+    await tick(2000);
+    expect(within(rowOf('atlassian')).getByTestId('row-status')).toHaveTextContent('running');
+    expect(within(rowOf('playwright')).getByTestId('row-status')).toHaveTextContent('running');
+  });
+
+  test('partial failure via the startFailures knob: accepted and failed both render, nothing aborts', async () => {
+    await mountMockClient({
+      startFailures: {
+        atlassian: {
+          status: 400,
+          message: 'POST /api/v1beta/workloads/atlassian/restart failed: 400 unhealthy workload',
+        },
+      },
+    });
+    const dialog = await openBulkDialog(['atlassian', 'playwright']);
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
+    await tick(0);
+
+    const callout = screen.getByTestId('bulk-start-feedback');
+    expect(callout).toHaveTextContent('Start requests finished: 1 accepted, 1 failed.');
+    expect(callout).toHaveTextContent(
+      'atlassian: POST /api/v1beta/workloads/atlassian/restart failed: 400 unhealthy workload',
+    );
+    // The sibling still ran.
+    expect(callout).toHaveTextContent('playwright: Start request issued — starting.');
+    // The failed item was not started: its row keeps the exact backend status.
+    await tick(2000);
+    expect(within(rowOf('atlassian')).getByTestId('row-status')).toHaveTextContent('unhealthy');
+    expect(within(rowOf('playwright')).getByTestId('row-status')).toHaveTextContent('running');
+  });
+
+  test('a workload that vanishes before confirm yields a per-item 404 without aborting siblings', async () => {
+    const client = await mountMockClient();
+    const dialog = await openBulkDialog(['atlassian', 'playwright']);
+
+    // playwright (stopped) disappears from the backend before the confirm is issued.
+    await client.deleteWorkload('playwright');
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
+    await tick(0);
+
+    const callout = screen.getByTestId('bulk-start-feedback');
+    expect(callout).toHaveTextContent('Start requests finished: 1 accepted, 1 failed.');
+    expect(callout).toHaveTextContent('playwright: workload playwright not found');
+    expect(callout).toHaveTextContent('atlassian: Start request issued — starting.');
+  });
+
+  test('a whole-call rejection (no server) surfaces the existing error banner', async () => {
+    await mountWith([w('gamma', 'stopped')]);
+    const dialog = await openBulkDialog(['gamma']);
+
+    api.bulkStartWorkloads.mockRejectedValue(new ToolHiveNoServerError());
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
+    await tick(0);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Cannot reach ToolHive');
+    expect(screen.getByRole('alert')).toHaveTextContent('no toolhive server');
+    expect(screen.queryByTestId('bulk-start-feedback')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('the results callout is dismissible', async () => {
+    await mountWith([w('gamma', 'stopped')]);
+    const dialog = await openBulkDialog(['gamma']);
+    api.bulkStartWorkloads.mockResolvedValue([{ name: 'gamma', accepted: true }]);
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
+    await tick(0);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Dismiss bulk start feedback' }));
+    expect(screen.queryByTestId('bulk-start-feedback')).toBeNull();
+    // Dismissal does not disturb the table.
+    expect(screen.getByRole('link', { name: 'gamma' })).toBeInTheDocument();
+  });
+
+  test('the dialog is unreachable while the eligible count is zero', async () => {
+    await mountWith([w('alpha', 'running'), w('begin', 'starting')]);
+    await selectServers(['alpha', 'begin']);
+
+    const button = screen.getByTestId('start-selected');
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('Start selected (0)');
+    // fireEvent dispatches on disabled elements too; the hook itself must guard.
+    await fireEvent.click(button);
+    await tick(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.bulkStartWorkloads).not.toHaveBeenCalled();
   });
 });
