@@ -1,8 +1,13 @@
 <script lang="ts">
-import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
+import { router } from 'tinro';
+import { focusHeading } from '../lib/focusHeading';
 import { toolhiveClient } from '../api/client';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
+import RegistryCard from '../lib/RegistryCard.svelte';
+import RegistryFilterBar, { type RegistryTypeFilter, type RegistryView } from '../lib/RegistryFilterBar.svelte';
+import RegistryDetailsDialog from '../lib/RegistryDetailsDialog.svelte';
+import RegistryConfigureDialog from '../lib/RegistryConfigureDialog.svelte';
 import type { RegistryServer } from '/@shared/src/types';
 
 const DEBOUNCE_MS = 300;
@@ -11,33 +16,28 @@ let { onAddServer = () => undefined }: { onAddServer?: (prefill?: { image?: stri
   $props();
 
 let servers = $state<RegistryServer[]>([]);
-let totalCount = $state(0);
 let query = $state('');
+let typeFilter = $state<RegistryTypeFilter>('all');
+let view = $state<RegistryView>('grid');
 let loading = $state(true);
 let refreshing = $state(false);
 let error = $state<{ name?: string; message: string }>();
+let dialog = $state<{ mode: 'details' | 'configure'; server: RegistryServer }>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
-let totalSeq = 0;
 
-/** `io.github.stacklok/time` -> `time`; keeps only workload-name-safe characters. */
-export function workloadName(name: string): string {
-  const last = name.split('/').pop() ?? name;
-  const safe = last.toLowerCase().replaceAll(/[^a-z0-9_-]/g, '-');
-  let start = 0;
-  let end = safe.length;
-  while (start < end && safe[start] === '-') start++;
-  while (end > start && safe[end - 1] === '-') end--;
-  return safe.slice(start, end) || 'server';
-}
+/** Remote entries are URL-backed (`remote_servers`); everything else is image-backed (`servers`). */
+const isRemote = (server: RegistryServer): boolean => server.url !== undefined;
+const visible = $derived(
+  servers.filter(server => typeFilter === 'all' || (typeFilter === 'remote') === isRemote(server)),
+);
+const filtering = $derived(Boolean(query.trim()) || typeFilter !== 'all');
 
 async function load(q: string): Promise<void> {
   const mine = ++seq;
-  const totalRequest = q ? undefined : ++totalSeq;
   loading = true;
   try {
     const result = q ? await toolhiveClient.searchRegistry(q) : await toolhiveClient.listRegistry();
-    if (totalRequest !== undefined && totalRequest === totalSeq) totalCount = result.length;
     if (mine !== seq) return;
     servers = result;
     error = undefined;
@@ -54,7 +54,6 @@ async function refresh(): Promise<void> {
   clearTimeout(timer);
   timer = undefined;
   const mine = ++seq;
-  const totalRequest = ++totalSeq;
   const activeQuery = query.trim();
   refreshing = true;
   loading = false;
@@ -63,8 +62,7 @@ async function refresh(): Promise<void> {
     await toolhiveClient.refreshRegistry();
     const all = await toolhiveClient.listRegistry();
     const results = activeQuery ? await toolhiveClient.searchRegistry(activeQuery) : all;
-    if (mine !== seq || totalRequest !== totalSeq || activeQuery !== query.trim()) return;
-    totalCount = all.length;
+    if (mine !== seq || activeQuery !== query.trim()) return;
     servers = results;
   } catch (err) {
     if (mine === seq) error = err instanceof Error ? err : { message: String(err) };
@@ -73,16 +71,34 @@ async function refresh(): Promise<void> {
   }
 }
 
-function onInput(): void {
+function handleSearchInput(next: string): void {
+  query = next;
   clearTimeout(timer);
   timer = setTimeout(() => {
-    load(query.trim()).catch(() => {});
+    load(query.trim()).catch(() => undefined);
   }, DEBOUNCE_MS);
 }
 
-function run(s: RegistryServer): void {
-  if (!s.image) return;
-  onAddServer({ image: s.image, name: workloadName(s.name) });
+function openConfigure(server: RegistryServer): void {
+  dialog = { mode: 'configure', server };
+}
+
+function openDetails(server: RegistryServer): void {
+  dialog = { mode: 'details', server };
+}
+
+function closeDialog(): void {
+  dialog = undefined;
+}
+
+/** Install kick-off accepted: follow the create pipeline's progress on MCP Servers. */
+function handleInstalled(): void {
+  dialog = undefined;
+  router.goto('/');
+}
+
+function goSettings(): void {
+  router.goto('/settings');
 }
 
 onMount(() => {
@@ -91,66 +107,69 @@ onMount(() => {
 onDestroy(() => clearTimeout(timer));
 </script>
 
-<div class="flex flex-col gap-3 p-4">
-  <div class="flex items-center justify-between gap-3">
-    <h1 class="text-xl font-semibold outline-none" use:focusHeading>Registry</h1>
-    <div class="flex items-center gap-2">
-      <button
-        type="button"
-        class="rounded border border-[var(--pd-border)] px-3 py-2"
-        disabled={refreshing}
-        aria-label="Refresh registry"
-        onclick={() => refresh()}>{refreshing ? 'Refreshing…' : 'Refresh'}</button>
-      <button type="button" class="rounded border border-[var(--pd-border)] px-3 py-2" onclick={() => onAddServer()}
-        >Enter image manually</button>
+<div class="thv-page">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl font-semibold outline-none" {@attach focusHeading}>Registry</h1>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="thv-button" onclick={goSettings}>Configure source</button>
+      <button type="button" class="thv-button thv-button-primary" onclick={() => onAddServer()}
+        >Add custom server</button>
     </div>
   </div>
-  <input
-    type="search"
-    class="rounded border px-2 py-1 text-black"
-    placeholder="Search registry"
-    aria-label="Search registry"
+
+  <RegistryFilterBar
+    query={query}
+    bind:typeFilter={typeFilter}
+    bind:view={view}
     disabled={refreshing}
-    bind:value={query}
-    oninput={onInput} />
+    onSearchInput={handleSearchInput} />
+
   {#if error}
     <ErrorBanner error={error} onRetry={() => load(query.trim())} pending={loading} />
   {/if}
-  {#if query.trim()}
-    <div aria-live="polite">
-      {servers.length}
-      {servers.length === 1 ? 'result' : 'results'} ({totalCount} total in ToolHive registry)
-    </div>
-  {:else}
-    <div aria-live="polite">
-      {totalCount}
-      {totalCount === 1 ? 'server' : 'servers'} in ToolHive registry
-    </div>
-  {/if}
+
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <strong class="registry-count" aria-live="polite"
+      >{visible.length}
+      {visible.length === 1 ? 'entry' : 'entries'}
+      in catalog</strong>
+    <button
+      type="button"
+      class="thv-link"
+      disabled={refreshing}
+      aria-label="Refresh catalog"
+      aria-busy={refreshing}
+      onclick={() => refresh()}>{refreshing ? 'Refreshing…' : 'Refresh catalog'}</button>
+  </div>
+
   {#if loading && servers.length === 0}
-    <div>Loading…</div>
-  {:else if servers.length === 0}
-    <div>{query.trim() ? `No matches for "${query.trim()}"` : 'The registry is empty.'}</div>
+    <div role="status">Loading…</div>
+  {:else if visible.length === 0}
+    <div class="registry-callout registry-empty" role="status" data-testid="registry-empty">
+      {#if filtering}
+        No catalog entries match your search and type filter.
+      {:else}
+        No catalog entries in the ToolHive registry.
+      {/if}
+    </div>
   {:else}
-    <ul class="flex flex-col gap-2">
-      {#each servers as s (s.name)}
-        <li class="flex items-center gap-3 rounded border p-3">
-          <div class="flex-1">
-            <div class="font-semibold">{s.title ?? s.name}</div>
-            {#if s.description}<div class="text-sm opacity-80">{s.description}</div>{/if}
-            {#if s.image}<div class="font-mono text-xs opacity-60">{s.image}</div>{/if}
-          </div>
-          {#if s.image}
-            <button
-              type="button"
-              class="rounded bg-purple-500 px-3 py-1 text-white"
-              aria-label={`Run ${s.title ?? s.name}`}
-              onclick={() => run(s)}>Run</button>
-          {:else}
-            <span class="text-sm opacity-70">Not available for local install</span>
-          {/if}
-        </li>
+    <div class={view === 'grid' ? 'registry-grid' : 'registry-list'} data-testid="registry-results">
+      {#each visible as server (server.name)}
+        <RegistryCard server={server} onConfigure={openConfigure} onDetails={openDetails} />
       {/each}
-    </ul>
+    </div>
   {/if}
+
+  <div class="registry-callout">
+    Catalog metadata comes from the configured ToolHive registry. No publisher, version, installed, or featured badges
+    are inferred.
+  </div>
 </div>
+
+{#if dialog}
+  {#if dialog.mode === 'details'}
+    <RegistryDetailsDialog server={dialog.server} onClose={closeDialog} onConfigure={openConfigure} />
+  {:else}
+    <RegistryConfigureDialog server={dialog.server} onClose={closeDialog} onInstalled={handleInstalled} />
+  {/if}
+{/if}

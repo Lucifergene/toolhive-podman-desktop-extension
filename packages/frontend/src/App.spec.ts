@@ -69,16 +69,25 @@ describe('App custom-server dialog', () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
-  test('opens the same dialog from an image-backed Registry entry without leaving Registry', async () => {
+  test('opens the registry configure flow from an image-backed entry without leaving Registry', async () => {
     const route = trackRoute();
     render(App);
     await waitFor(() => expect(screen.getByRole('button', { name: /browse registry/i })).toBeInTheDocument());
     await fireEvent.click(screen.getByRole('button', { name: /browse registry/i }));
-    const run = await screen.findByRole('button', { name: 'Run Time' });
-    await fireEvent.click(run);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Configure Time' }));
+    expect(await screen.findByRole('dialog', { name: 'Configure Time' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Workload name')).toHaveValue('time');
+    await waitFor(() => expect(route.path).toBe('/registry'));
+    route.unsubscribe();
+  });
+
+  test('Add custom server on Registry opens the shared dialog without leaving Registry', async () => {
+    const route = trackRoute();
+    render(App);
+    await waitFor(() => expect(screen.getByRole('button', { name: /browse registry/i })).toBeInTheDocument());
+    await fireEvent.click(screen.getByRole('button', { name: /browse registry/i }));
+    await fireEvent.click(await screen.findByRole('button', { name: /add custom server/i }));
     expect(await screen.findByRole('dialog', { name: /add local mcp server/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/^name/i)).toHaveValue('time');
-    expect(screen.getByLabelText(/^image$/i)).toHaveValue('ghcr.io/x/time:1');
     await waitFor(() => expect(route.path).toBe('/registry'));
     route.unsubscribe();
   });
