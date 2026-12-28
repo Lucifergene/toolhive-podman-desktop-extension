@@ -87,12 +87,14 @@ test('the global focus indicator uses the native focus-ring role', () => {
 /**
  * R05: the Registry view toggle reaches the native action geometry — 28px
  * minimum hit area, 6px action radius (S8) — and the Refresh catalog action
- * carries the same 28px minimum as the card-foot link.
+ * carries the same 28px minimum and the native non-tab button's 6px radius
+ * (the plain thv-link button cannot inherit it from the library Button).
  */
 test('registry controls meet the native 28px/6px action geometry', () => {
   expect(css).toMatch(/\.registry-view-toggle button\s*\{[^}]*min-height:\s*28px[^}]*\}/);
   expect(css).toMatch(/\.registry-view-toggle button\s*\{[^}]*border-radius:\s*6px[^}]*\}/);
   expect(css).toMatch(/\.registry-card-foot \.thv-link,\s*\n\.registry-refresh\s*\{[^}]*min-height:\s*28px/s);
+  expect(css).toMatch(/\.registry-refresh\s*\{[^}]*border-radius:\s*6px[^}]*\}/);
 });
 
 /** R06: the toolbar's internal gap resolves to the 4px rhythm (12px). */

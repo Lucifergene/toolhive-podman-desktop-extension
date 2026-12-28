@@ -42,6 +42,16 @@
      any scrolled content does. */
   padding: 4px;
   margin: -4px;
+  /* R02 remainder: the scroll runway above stops the scroll box from cutting
+     the ring, but the ring's bottom stroke still paints below the divider
+     shell, where the library's Tab Content surface — an opaque
+     --pd-details-bg wrapper rendered as a LATER sibling — covers it. Lift the
+     row above that surface so all four ring sides paint across the divider
+     (the same complete-ring-across-the-divider outcome the Settings tab shell
+     has) without moving the tab-content boundary, the 32px content inset or
+     any other D11 geometry. */
+  position: relative;
+  z-index: 1;
 }
 
 /* D11: the native detail-section tab roles (Tab.svelte consumes the

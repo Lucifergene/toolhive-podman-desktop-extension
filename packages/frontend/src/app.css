@@ -516,6 +516,15 @@ input[type='radio'] {
   min-height: 28px;
 }
 
+/* R05 remainder: the native Button appends rounded-[6px] to every non-tab
+   button, link variant included, but Refresh catalog is a plain thv-link
+   button — and .thv-link carries no radius — so the action/focus geometry
+   stays square. The radius is scoped to Refresh catalog only; the inline
+   text links reusing .thv-link are untouched. */
+.registry-refresh {
+  border-radius: 6px;
+}
+
 .registry-badge {
   background: color-mix(in srgb, var(--pd-default-text, #777) 12%, transparent);
   padding: 3px 7px;

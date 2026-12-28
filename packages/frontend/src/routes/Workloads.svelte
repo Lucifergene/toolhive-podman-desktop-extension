@@ -63,7 +63,16 @@
      retired (the library tab buttons' own geometry is untouched). */
   gap: 4px;
   overflow: auto;
-  padding: 0 8px;
+  /* R07: with no vertical padding the scroll box's clip edge sat exactly on
+     the 28px filter buttons, so the 2px outline + 2px offset above and below
+     a focused filter could not paint (both horizontal ring edges lost).
+     The 4px vertical padding is the same clip-axis runway the Settings and
+     detail tab rows carry; the -4px vertical margin keeps the row's visual
+     position and surrounding 8px-gap rhythm unchanged, so the native
+     selected underline, status filtering and horizontal overflow behave
+     exactly as before. */
+  padding: 4px 8px;
+  margin: -4px 0;
 }
 
 .filter-empty {
