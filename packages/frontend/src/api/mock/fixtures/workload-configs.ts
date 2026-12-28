@@ -1,4 +1,5 @@
-import type { WorkloadConfig } from '/@shared/src/types';
+import type { Workload, WorkloadConfig } from '/@shared/src/types';
+import { MOCKUP_REMOTE_UPSTREAM_URLS, MOCKUP_WORKLOADS } from './workloads';
 
 /**
  * Run-config echo fixtures (GET /workloads/{name}) captured live by the spikes, verbatim:
@@ -78,3 +79,102 @@ export const LIVE_WORKLOAD_EXPORTS: Record<string, unknown> = {
     remote_auth_config: { token_source: 'secret-manager' },
   },
 };
+
+/**
+ * SYNTHETIC run-config echoes for the MOCKUP dataset's 12 workloads (VP-A) — unlike
+ * LIVE_WORKLOAD_CONFIGS above, these are NOT live captures. Each entry is DERIVED from
+ * its MOCKUP_WORKLOADS row (name, image/upstream URL, ports, transport, proxy mode,
+ * group), so the echo can never drift from the list fixture it belongs to; the per-workload
+ * enrichment below only fills collections (env keys, secret REFERENCES, volumes, network
+ * profile) so the read-only Configuration tab has meaningful data to render, while the
+ * un-enriched workloads keep honest empty collections. Secrets are store references only —
+ * raw values never appear, same rule as the live echoes.
+ *
+ * Wiring these into the mock client (state.configs for the mockup dataset) is owned by the
+ * fixtures/mock-client sibling; until then the mock client's synthesizeConfig fallback
+ * still serves these workloads.
+ */
+const emptyOidc = (): WorkloadConfig['oidc'] => ({
+  issuer: '',
+  audience: '',
+  jwks_url: '',
+  introspection_url: '',
+  client_id: '',
+  client_secret: '',
+});
+
+/** Container echo: image reference, stdio behind the streamable-http proxy, isolated by default. */
+const mockupContainerConfig = (workload: Workload, extra: Partial<WorkloadConfig> = {}): WorkloadConfig => ({
+  name: workload.name,
+  image: workload.package,
+  host: '127.0.0.1',
+  cmd_arguments: [],
+  target_port: workload.port,
+  proxy_port: workload.port,
+  env_vars: {},
+  secrets: [],
+  volumes: [],
+  transport: 'stdio',
+  authz_config: '',
+  oidc: emptyOidc(),
+  permission_profile: {
+    name: 'image',
+    network: { outbound: { insecure_allow_all: true }, inbound: {} },
+  },
+  proxy_mode: workload.proxy_mode ?? 'streamable-http',
+  network_isolation: true,
+  trust_proxy_headers: false,
+  group: workload.group ?? 'default',
+  ...extra,
+});
+
+/** Remote echo: the mockup's upstream URL as `url` (the list payload cannot carry it — spike D1). */
+const mockupRemoteConfig = (workload: Workload, extra: Partial<WorkloadConfig> = {}): WorkloadConfig => {
+  const upstream = MOCKUP_REMOTE_UPSTREAM_URLS[workload.name] ?? `https://mcp.example.test/${workload.name}`;
+  return mockupContainerConfig(workload, {
+    // Mirrors the live remote echo shape (exa): `image` reflects the upstream reference.
+    image: upstream,
+    url: upstream,
+    transport: 'streamable-http',
+    ...extra,
+  });
+};
+
+/** Per-workload enrichment for the container echoes (absent names keep the honest defaults). */
+const containerEnrichment: Record<string, Partial<WorkloadConfig>> = {
+  atlassian: {
+    env_vars: { ATLASSIAN_SITE_URL: 'https://example.atlassian.net' },
+    secrets: [{ name: 'atlassian', target: 'ATLASSIAN_API_TOKEN' }],
+  },
+  'kubernetes-server': {
+    env_vars: { KUBECONFIG: '/home/user/.kube/config' },
+    volumes: ['/home/user/.kube:/home/user/.kube:ro'],
+    permission_profile: {
+      name: 'network',
+      network: { outbound: { insecure_allow_all: true }, inbound: {} },
+    },
+  },
+  'legacy-server': {
+    env_vars: { LEGACY_LOG_LEVEL: 'debug' },
+    volumes: ['/var/log/legacy:/var/log/legacy:rw'],
+    // A legacy workload that predates isolation-by-default: exercises the "Off" rendering.
+    network_isolation: false,
+  },
+};
+
+/** Per-workload enrichment for the remote echoes. */
+const remoteEnrichment: Record<string, Partial<WorkloadConfig>> = {
+  github: {
+    secrets: [{ name: 'github', target: 'GITHUB_PERSONAL_ACCESS_TOKEN' }],
+    oauth_config: { callback_port: 8666 },
+  },
+};
+
+export const MOCKUP_WORKLOAD_CONFIGS: Record<string, WorkloadConfig> = Object.fromEntries(
+  MOCKUP_WORKLOADS.map(workload => [
+    workload.name,
+    workload.remote === true
+      ? mockupRemoteConfig(workload, remoteEnrichment[workload.name] ?? {})
+      : mockupContainerConfig(workload, containerEnrichment[workload.name] ?? {}),
+  ]),
+);

@@ -2,7 +2,7 @@ import type { Workload } from '/@shared/src/types';
 import { WARNING_STATUSES, isZeroTimestamp } from '/@shared/src/types';
 
 /**
- * Pure logic of the server detail Overview (F4, locked mockup:
+ * Pure logic of the server detail page (F4, locked mockup:
  * docs/design/toolhive-ui/index.html).
  *
  * Recovery guidance reuses the mockup's `recoveryFor` copy verbatim, keyed by EXACT backend
@@ -10,6 +10,10 @@ import { WARNING_STATUSES, isZeroTimestamp } from '/@shared/src/types';
  * actions are deliberate seams for later epics: 'review-auth' (F6 remote re-auth) and
  * 'review-configuration' (F5 configuration review). The Overview renders those buttons only
  * when the caller wires the matching callback; F4 itself implements neither.
+ *
+ * The Logs section's client-side search (filterLogLines) is pure logic too: the page owns
+ * the query, and both the rendered viewer and the Copy-Filtered-Logs action consume the
+ * same filtered result, so the copy button always copies exactly what is on screen.
  */
 
 /** What the Recovery callout's action button does. */
@@ -30,6 +34,40 @@ export const NO_STATUS_CONTEXT = 'No additional status context available.';
 
 /** Upstream-row copy when a remote's run-config echo could not be loaded. */
 export const UPSTREAM_UNAVAILABLE = 'Unavailable';
+
+/** Result of the Logs section's client-side search (the single source for display and copy). */
+export interface FilteredLogs {
+  /** The matching lines joined with '\n' — every line when no query is active. */
+  text: string;
+  /** Lines matching the active query; equals lineCount when the query is blank. */
+  matchCount: number;
+  /** Total lines in the fetched payload (after dropping a trailing newline). */
+  lineCount: number;
+}
+
+/**
+ * Split raw log output into display lines: one entry per newline, with a single trailing
+ * newline dropped (it terminates the last line rather than starting an empty one).
+ */
+export function splitLogLines(logs: string): string[] {
+  const normalized = logs.endsWith('\n') ? logs.slice(0, -1) : logs;
+  return normalized === '' ? [] : normalized.split('\n');
+}
+
+/**
+ * The Logs section's client-side search: a case-insensitive substring match per line,
+ * preserving order. A blank (or whitespace-only) query passes every line through —
+ * the toolbar renders no match count in that case, so matchCount is the full line count.
+ */
+export function filterLogLines(logs: string, query: string): FilteredLogs {
+  const lines = splitLogLines(logs);
+  const needle = query.trim().toLowerCase();
+  if (needle === '') {
+    return { text: lines.join('\n'), matchCount: lines.length, lineCount: lines.length };
+  }
+  const matching = lines.filter(line => line.toLowerCase().includes(needle));
+  return { text: matching.join('\n'), matchCount: matching.length, lineCount: lines.length };
+}
 
 /**
  * Per-class recovery guidance (mockup copy). Ordinary `stopped` and the in-progress states

@@ -84,6 +84,34 @@ async function mountLogs(props: { name?: string } = {}) {
   return r;
 }
 
+async function mountTools(props: { name?: string } = {}) {
+  const r = await mountOverview(props);
+  await fireEvent.click(screen.getByTestId('detail-tab-tools'));
+  return r;
+}
+
+async function mountConfiguration(props: { name?: string } = {}) {
+  const r = await mountOverview(props);
+  await fireEvent.click(screen.getByTestId('detail-tab-configuration'));
+  return r;
+}
+
+/** ServerInfo with every capability on, optionally overridden. */
+const capInfo = (workloadEdit: boolean) => ({
+  mode: 'discovered' as const,
+  capabilities: {
+    packages: true,
+    secrets: true,
+    volumes: true,
+    networkProfiles: true,
+    podmanHostAccess: true,
+    workloadEdit,
+    groups: true,
+    remoteAuth: true,
+    registryAuth: true,
+  },
+});
+
 describe('WorkloadDetail · Overview (F4-01)', () => {
   test('loads the workload and renders exact status with full context', async () => {
     await mountOverview();
@@ -231,22 +259,6 @@ describe('WorkloadDetail · Overview (F4-01)', () => {
 });
 
 describe('WorkloadDetail · edit configuration (F5)', () => {
-  /** ServerInfo with every capability on, optionally overridden. */
-  const capInfo = (workloadEdit: boolean) => ({
-    mode: 'discovered' as const,
-    capabilities: {
-      packages: true,
-      secrets: true,
-      volumes: true,
-      networkProfiles: true,
-      podmanHostAccess: true,
-      workloadEdit,
-      groups: true,
-      remoteAuth: true,
-      registryAuth: true,
-    },
-  });
-
   const editConfig = () => ({
     name: 'slack',
     image: 'img/slack',
@@ -517,6 +529,233 @@ describe('WorkloadDetail · logs (F4-03)', () => {
   });
 });
 
+describe('WorkloadDetail · tab strip (VP-A)', () => {
+  test('renders Overview, Tools, Configuration and Logs in the mockup order', async () => {
+    await mountOverview();
+    const strip = screen.getByRole('group', { name: 'Server detail sections' });
+    expect(strip.textContent?.replace(/\s+/g, '')).toBe('OverviewToolsConfigurationLogs');
+    expect(screen.getByTestId('detail-tab-overview')).toHaveAttribute('aria-pressed', 'true');
+    for (const id of ['tools', 'configuration', 'logs']) {
+      expect(screen.getByTestId(`detail-tab-${id}`)).toHaveAttribute('aria-pressed', 'false');
+    }
+  });
+
+  test('switching sections moves the pressed state; Overview stays reachable again', async () => {
+    await mountLogs();
+    await fireEvent.click(screen.getByTestId('detail-tab-tools'));
+    expect(screen.getByTestId('detail-tab-tools')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('detail-tab-logs')).toHaveAttribute('aria-pressed', 'false');
+    await fireEvent.click(screen.getByTestId('detail-tab-overview'));
+    expect(screen.getByTestId('detail-tab-overview')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('detail-overview')).toBeInTheDocument();
+  });
+});
+
+describe('WorkloadDetail · Tools tab (VP-A)', () => {
+  test('shows the honest empty state when the workload has no tools filter', async () => {
+    await mountTools();
+    expect(screen.getByTestId('tools-empty-state')).toHaveTextContent(
+      'No tool filter configured — this server exposes all its tools.',
+    );
+    expect(screen.getByTestId('tools-honesty-note')).toBeInTheDocument();
+  });
+
+  test('renders the configured tools filter from the list payload — never an invented inventory', async () => {
+    api.getWorkloads.mockResolvedValue([localWorkload({ tools: ['list_pods', 'get_resource'] })]);
+    await mountTools();
+    const list = screen.getByTestId('tools-filter-list');
+    expect(list).toHaveTextContent('list_pods');
+    expect(list).toHaveTextContent('get_resource');
+    expect(screen.queryByTestId('tools-empty-state')).toBeNull();
+    // The Tools tab reads the already-loaded list payload; it never fetches the config echo.
+    expect(api.getWorkloadConfig).not.toHaveBeenCalled();
+  });
+
+  test('carries the honesty note: filter is configuration, live introspection is unavailable', async () => {
+    await mountTools();
+    expect(screen.getByTestId('tools-honesty-note')).toHaveTextContent(/introspection/i);
+    expect(screen.getByTestId('tools-honesty-note')).toHaveTextContent(/configuration, not discovery/i);
+  });
+
+  test('keeps the list error banner with its retry when the tab is opened after a failure', async () => {
+    api.getWorkloads.mockRejectedValueOnce(new ToolHiveConnectionError('/s.sock', 'GET', '/workloads', 'ECONNREFUSED'));
+    render(WorkloadDetail, { name: 'slack' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach ToolHive');
+    await fireEvent.click(screen.getByTestId('detail-tab-tools'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Cannot reach ToolHive');
+    expect(screen.queryByTestId('tools-empty-state')).toBeNull();
+  });
+});
+
+describe('WorkloadDetail · Configuration tab (VP-A)', () => {
+  /** A container run-config echo with meaningful collections in every rendered field. */
+  const echoConfig = () => ({
+    name: 'slack',
+    image: 'img/slack',
+    transport: 'stdio' as const,
+    proxy_mode: 'streamable-http' as const,
+    proxy_port: 61863,
+    target_port: 61863,
+    group: 'default',
+    env_vars: { SLACK_API_URL: 'https://slack.example.internal/api' },
+    secrets: [{ name: 'slack-token', target: 'SLACK_TOKEN' }],
+    volumes: ['/data:/data:rw'],
+    network_isolation: false,
+    permission_profile: {
+      name: 'image',
+      network: { outbound: { insecure_allow_all: true }, inbound: {} },
+    },
+  });
+
+  test('fetches the run-config echo when the tab opens', async () => {
+    api.getWorkloadConfig.mockResolvedValue(echoConfig());
+    await mountConfiguration();
+    expect(api.getWorkloadConfig).toHaveBeenCalledWith('slack');
+    expect(await screen.findByTestId('detail-configuration')).toBeInTheDocument();
+  });
+
+  test('renders the meaningful fields read-only: env KEYS and secret REFERENCES, never values', async () => {
+    api.getWorkloadConfig.mockResolvedValue(echoConfig());
+    await mountConfiguration();
+    const section = await screen.findByTestId('detail-configuration');
+    expect(screen.getByTestId('config-source')).toHaveTextContent('img/slack');
+    expect(screen.getByTestId('config-transport')).toHaveTextContent('stdio');
+    expect(screen.getByTestId('config-proxy-mode')).toHaveTextContent('streamable-http');
+    expect(screen.getByTestId('config-group')).toHaveTextContent('default');
+    expect(screen.getByTestId('config-env-keys')).toHaveTextContent('SLACK_API_URL');
+    const refs = screen.getByTestId('config-secret-refs');
+    expect(refs).toHaveTextContent('slack-token');
+    expect(refs).toHaveTextContent('SLACK_TOKEN');
+    expect(screen.getByTestId('config-volumes')).toHaveTextContent('/data:/data:rw');
+    // The env var VALUE never renders — keys and references only.
+    expect(section.textContent).not.toContain('https://slack.example.internal/api');
+    expect(section).toHaveTextContent(/stored values are never displayed/i);
+  });
+
+  test('shows a loading state while the echo is in flight', async () => {
+    let resolve!: (value: unknown) => void;
+    api.getWorkloadConfig.mockImplementation(() => new Promise(r => (resolve = r)));
+    await mountOverview();
+    await fireEvent.click(screen.getByTestId('detail-tab-configuration'));
+    expect(await screen.findByText('Loading configuration…')).toBeInTheDocument();
+    resolve(echoConfig());
+    expect(await screen.findByTestId('detail-configuration')).toBeInTheDocument();
+  });
+
+  test('renders an error banner with Retry when the echo fetch fails', async () => {
+    api.getWorkloadConfig.mockRejectedValueOnce(
+      new ToolHiveConnectionError('/s.sock', 'GET', '/workloads/slack', 'ECONNREFUSED'),
+    );
+    await mountConfiguration();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach ToolHive');
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('detail-configuration')).toBeInTheDocument();
+    expect(api.getWorkloadConfig).toHaveBeenCalledTimes(2);
+  });
+
+  test('the tab Edit action is gated on the workloadEdit capability', async () => {
+    api.getWorkloadConfig.mockResolvedValue(echoConfig());
+    await mountConfiguration();
+    expect(screen.queryByTestId('configuration-edit')).toBeNull();
+  });
+
+  test('the tab Edit action opens the existing edit dialog when the capability is on', async () => {
+    api.getServerInfo.mockResolvedValue(capInfo(true));
+    api.getWorkloadConfig.mockResolvedValue(echoConfig());
+    await mountConfiguration();
+    await fireEvent.click(screen.getByTestId('configuration-edit'));
+    expect(await screen.findByTestId('edit-configuration-dialog')).toBeInTheDocument();
+  });
+
+  test('re-entering the tab refetches the echo, and the header Refresh refreshes it too', async () => {
+    api.getWorkloadConfig.mockResolvedValue(echoConfig());
+    await mountConfiguration();
+    await screen.findByTestId('detail-configuration');
+    await fireEvent.click(screen.getByTestId('detail-tab-overview'));
+    await fireEvent.click(screen.getByTestId('detail-tab-configuration'));
+    await screen.findByTestId('detail-configuration');
+    expect(api.getWorkloadConfig).toHaveBeenCalledTimes(2);
+    await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(api.getWorkloadConfig).toHaveBeenCalledTimes(3));
+  });
+});
+
+describe('WorkloadDetail · logs toolbar (VP-A)', () => {
+  test('renders Search logs, Copy filtered logs and Refresh alongside the MCP/Proxy toggles', async () => {
+    await mountLogs();
+    expect(screen.getByLabelText('Search logs')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy filtered logs' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh logs' })).toBeInTheDocument();
+    expect(screen.getByTestId('log-kind-logs')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('log-kind-proxy')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('searching filters lines case-insensitively and shows the match count', async () => {
+    api.getLogs.mockResolvedValue({ name: 'slack', logs: 'INFO starting\nWARN timeout\ninfo ready\n' });
+    await mountLogs();
+    await fireEvent.input(screen.getByLabelText('Search logs'), { target: { value: 'info' } });
+    const pre = screen.getByRole('region', { name: 'Log output' });
+    expect(pre).toHaveTextContent('INFO starting');
+    expect(pre).toHaveTextContent('info ready');
+    expect(pre.textContent).not.toContain('WARN timeout');
+    expect(screen.getByTestId('log-match-count')).toHaveTextContent('2 of 3 lines match');
+  });
+
+  test('a search with no hits shows the no-match empty state; clearing restores every line', async () => {
+    api.getLogs.mockResolvedValue({ name: 'slack', logs: 'alpha\nbeta' });
+    await mountLogs();
+    await fireEvent.input(screen.getByLabelText('Search logs'), { target: { value: 'zzz' } });
+    expect(await screen.findByTestId('no-log-matches')).toHaveTextContent('zzz');
+    expect(screen.queryByRole('region', { name: 'Log output' })).toBeNull();
+    await fireEvent.input(screen.getByLabelText('Search logs'), { target: { value: '' } });
+    expect(await screen.findByRole('region', { name: 'Log output' })).toHaveTextContent('alpha');
+    expect(screen.getByRole('region', { name: 'Log output' })).toHaveTextContent('beta');
+  });
+
+  test('Copy filtered logs copies exactly the filtered lines', async () => {
+    api.getLogs.mockResolvedValue({ name: 'slack', logs: 'INFO starting\nWARN timeout\nINFO ready' });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await mountLogs();
+    await fireEvent.input(screen.getByLabelText('Search logs'), { target: { value: 'timeout' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy filtered logs' }));
+    expect(writeText).toHaveBeenCalledWith('WARN timeout');
+    expect(await screen.findByTestId('copy-logs-copied')).toHaveTextContent('Copied');
+  });
+
+  test('copy falls back to the select-and-copy path when the clipboard API is unavailable', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const exec = vi.fn().mockReturnValue(true);
+    (document as unknown as { execCommand: unknown }).execCommand = exec;
+    await mountLogs();
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy filtered logs' }));
+    expect(exec).toHaveBeenCalledWith('copy');
+    expect(await screen.findByTestId('copy-logs-copied')).toHaveTextContent('Copied');
+  });
+
+  test('when even the fallback fails, the honest hint appears instead of a false Copied', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const exec = vi.fn().mockReturnValue(false);
+    (document as unknown as { execCommand: unknown }).execCommand = exec;
+    await mountLogs();
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy filtered logs' }));
+    expect(await screen.findByTestId('copy-logs-hint')).toHaveTextContent(/select the log lines/i);
+    expect(screen.queryByTestId('copy-logs-copied')).toBeNull();
+  });
+
+  test('Refresh logs refetches the current log kind, preserving the MCP/Proxy toggle', async () => {
+    await mountLogs();
+    await fireEvent.click(screen.getByTestId('log-kind-proxy'));
+    expect(await screen.findByText('hello proxy log')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Refresh logs' }));
+    await waitFor(() => expect(api.getProxyLogs).toHaveBeenCalledTimes(2));
+    // The MCP payload is not refetched by the logs toolbar; only the visible kind is.
+    expect(api.getLogs).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('log-kind-proxy')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('hello proxy log')).toBeInTheDocument();
+  });
+});
+
 describe('WorkloadDetail · recovery actions navigate to logs', () => {
   test('the View logs action opens the MCP logs viewer', async () => {
     api.getWorkloads.mockResolvedValue([localWorkload({ status: 'error' })]);
@@ -559,11 +798,15 @@ describe('WorkloadDetail · logs deep link (?section=logs, PB)', () => {
     expect(api.getLogs).not.toHaveBeenCalled();
   });
 
-  test('an unrecognized section param is ignored: Overview stays the default', async () => {
+  test('section params other than logs are ignored: Overview stays the default', async () => {
+    // Contract: the deep link is ?section=logs only (RowMenu's "View logs" is its sole entry
+    // point). Even real section names — tools, configuration — do not deep-link; the tabs
+    // themselves are the only way to reach them.
     router.goto('/workloads/slack?section=tools');
     render(WorkloadDetail, { name: 'slack' });
     await screen.findByTestId('detail-overview');
     expect(api.getLogs).not.toHaveBeenCalled();
+    expect(api.getWorkloadConfig).not.toHaveBeenCalled();
   });
 
   test('the deep link keeps the default MCP log kind; the log toggle still works after', async () => {

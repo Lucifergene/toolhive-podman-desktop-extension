@@ -53,6 +53,46 @@
   flex-wrap: wrap;
 }
 
+.log-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.log-search input {
+  flex: 0 1 220px;
+  min-width: 0;
+  border: 1px solid var(--thv-border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  background: var(--pd-content-bg, transparent);
+  color: inherit;
+}
+
+.log-match-count {
+  font-size: 11px;
+  color: var(--thv-muted);
+  white-space: nowrap;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.copy-note {
+  font-size: 11px;
+  color: var(--thv-success);
+}
+
+.copy-note.muted {
+  color: var(--thv-muted);
+}
+
 .log-toggle {
   display: flex;
   gap: 2px;
@@ -108,12 +148,14 @@
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
 import { Button, DetailsPage, Spinner } from '@podman-desktop/ui-svelte';
-import type { ServerInfo, Workload } from '/@shared/src/types';
+import type { ServerInfo, Workload, WorkloadConfig } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 import { queryParam } from '../lib/queryParam';
 import { formatStatus, workloadType } from '../lib/serverTable';
-import { statusTone } from '../lib/detailRecovery';
+import { filterLogLines, statusTone } from '../lib/detailRecovery';
+import DetailConfiguration from '../lib/DetailConfiguration.svelte';
 import DetailOverview from '../lib/DetailOverview.svelte';
+import DetailTools from '../lib/DetailTools.svelte';
 import EditConfigurationDialog from '../lib/EditConfigurationDialog.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import LogViewer from '../lib/LogViewer.svelte';
@@ -123,16 +165,24 @@ import ReauthDialog from '../lib/ReauthDialog.svelte';
 /**
  * Server detail page (F4, locked mockup: docs/design/toolhive-ui/index.html).
  *
- * Two sections per the mockup's detail tabs — Overview and Logs. The mockup's Tools and
- * Configuration tabs are NOT rendered: Tools requires live MCP tool discovery and
- * Configuration is F5's edit surface; F4 implements neither and leaves seams instead.
+ * Four sections per the mockup's detail tabs — Overview, Tools, Configuration, Logs (VP-A
+ * restores Tools and Configuration as honest renderings of real payload data). Tools shows
+ * the list payload's `tools` FILTER (absent = "no filter configured", never "no tools"):
+ * a real inventory would require live MCP introspection the ToolHive API does not expose
+ * (payload spike §5/D3 — the mockup's own Tools callout marks its table illustrative).
+ * Configuration is a read-only definition list of the run-config echo
+ * (`getWorkloadConfig(name)`), rendering env var KEYS and secret REFERENCES only, plus the
+ * capability-gated Edit action that opens the edit dialog in place. The Logs toolbar adds
+ * the mockup's client-side Search, Copy filtered logs and Refresh controls.
+ *
  * `started_at` is never displayed (always the Go zero-time sentinel in list responses —
  * payload spike §4); `created_at` is parsed as RFC 3339 with its captured offset.
  *
  * F5 wires the edit flow here (never in App.svelte): when the `workloadEdit` capability
- * is on, the header's "Edit configuration" button and the policy-stopped recovery
- * action open the edit dialog in place; the F4 `onEditConfiguration` seam stays as a
- * test override for that handler, but the capability gate always decides rendering.
+ * is on, the header's "Edit configuration" button, the Configuration tab's action and the
+ * policy-stopped recovery action open the edit dialog in place; the F4 `onEditConfiguration`
+ * seam stays as a test override for that handler, but the capability gate always decides
+ * rendering.
  *
  * F6 wires the remote re-auth flow the same way: when the `remoteAuth` capability is on,
  * the unauthenticated recovery callout's "Review authentication" button opens the
@@ -142,10 +192,11 @@ import ReauthDialog from '../lib/ReauthDialog.svelte';
  *
  * PB adds the `?section=logs` deep link: RowMenu's "View logs" navigates here with the
  * param and the Logs section opens directly on mount (see onMount). Plain navigation —
- * StatusInfo's "View details", the back/forward flow — keeps landing on Overview.
+ * StatusInfo's "View details", the back/forward flow — keeps landing on Overview; no
+ * other section has a deep-link entry point.
  */
-/** Detail sections (mockup tabs: Overview and Logs; Tools/Configuration stay with F5/I1). */
-type Section = 'overview' | 'logs';
+/** Detail sections (mockup tab order: Overview, Tools, Configuration, Logs). */
+type Section = 'overview' | 'tools' | 'configuration' | 'logs';
 /** Which log payload the logs viewer shows. */
 type LogKind = 'logs' | 'proxy';
 type UpstreamState = { state: 'pending' } | { state: 'ready'; url: string } | { state: 'unavailable' };
@@ -183,9 +234,17 @@ let loading = $state(true);
 let logsLoading = $state(false);
 let error = $state<{ name?: string; message: string } | undefined>();
 let logsError = $state<{ name?: string; message: string } | undefined>();
+let config = $state<WorkloadConfig | undefined>();
+let configLoading = $state(false);
+let configError = $state<{ name?: string; message: string } | undefined>();
+let logSearch = $state('');
+let copiedLogs = $state(false);
+let copyLogsFailed = $state(false);
 let destroyed = false;
 let seq = 0;
 let logsSeq = 0;
+let configSeq = 0;
+let copiedLogsTimer: ReturnType<typeof setTimeout> | undefined;
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const asBanner = (e: unknown): { name?: string; message: string } =>
@@ -200,6 +259,10 @@ const editAction = $derived(canEdit ? (onEditConfiguration ?? openEdit) : undefi
 const canReauth = $derived(serverInfo?.capabilities?.remoteAuth === true);
 /** The wired re-auth entry: the F4 seam override wins over the built-in dialog; the gate always applies. */
 const reauthAction = $derived(canReauth ? (onReviewAuthentication ?? openReauth) : undefined);
+/** The Logs section's client-side search result — the single source for the viewer AND the copy button. */
+const filteredLogs = $derived(filterLogLines(logs, logSearch));
+/** True while a search query is active: an empty buffer then means "no matches", not "no logs". */
+const logsFiltering = $derived(logSearch.trim() !== '');
 
 function openEdit(): void {
   editing = true;
@@ -293,12 +356,36 @@ async function loadLogs(which: LogKind): Promise<void> {
   }
 }
 
+/**
+ * The Configuration tab's data: the run-config echo (`getWorkloadConfig`), the same
+ * payload the edit dialog round-trips. Fetched on every tab entry like the logs — the
+ * echo is cheap and freshness beats a stale definition list.
+ */
+async function loadConfig(): Promise<void> {
+  const mine = ++configSeq;
+  configLoading = true;
+  configError = undefined;
+  try {
+    const echo = await toolhiveClient.getWorkloadConfig(name);
+    if (destroyed || mine !== configSeq) return;
+    config = echo;
+    configLoading = false;
+  } catch (e) {
+    if (destroyed || mine !== configSeq) return;
+    configError = asBanner(e);
+    configLoading = false;
+  }
+}
+
 function selectSection(s: Section): void {
   if (s === section) return;
   section = s;
   if (s === 'logs') {
     logs = '';
     void loadLogs(logKind);
+  } else if (s === 'configuration') {
+    config = undefined;
+    void loadConfig();
   }
 }
 
@@ -322,6 +409,49 @@ function viewLogs(kind: LogKind): void {
 function refresh(): void {
   void loadOverview();
   if (section === 'logs') void loadLogs(logKind);
+  if (section === 'configuration') void loadConfig();
+}
+
+// --- Logs toolbar copy affordance (same fallback pattern as DetailOverview's Copy-URL) ----
+function flashLogsCopied(): void {
+  copiedLogs = true;
+  copyLogsFailed = false;
+  if (copiedLogsTimer) clearTimeout(copiedLogsTimer);
+  copiedLogsTimer = setTimeout(() => (copiedLogs = false), 2000);
+}
+
+/**
+ * Copy the FILTERED lines — exactly what the viewer displays (`filterLogLines` is the
+ * single source for both). `navigator.clipboard` first, then the legacy select-and-copy
+ * fallback (`execCommand`); when even that fails the honest hint appears instead of a
+ * false "Copied", pointing at the selectable log region for a manual Ctrl/Cmd+C.
+ */
+async function copyFilteredLogs(): Promise<void> {
+  if (filteredLogs.text === '') return;
+  try {
+    await navigator.clipboard.writeText(filteredLogs.text);
+    flashLogsCopied();
+    return;
+  } catch {
+    // fall through to the select-and-copy fallback
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = filteredLogs.text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  let ok: boolean;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  textarea.remove();
+  if (ok) flashLogsCopied();
+  else copyLogsFailed = true;
 }
 
 /** The breadcrumb link and the Page close button both return to the table. */
@@ -374,6 +504,7 @@ onMount(() => {
 });
 onDestroy(() => {
   destroyed = true;
+  if (copiedLogsTimer) clearTimeout(copiedLogsTimer);
 });
 </script>
 
@@ -417,6 +548,18 @@ onDestroy(() => {
         <button
           type="button"
           class="tab"
+          data-testid="detail-tab-tools"
+          aria-pressed={section === 'tools'}
+          onclick={() => selectSection('tools')}>Tools</button>
+        <button
+          type="button"
+          class="tab"
+          data-testid="detail-tab-configuration"
+          aria-pressed={section === 'configuration'}
+          onclick={() => selectSection('configuration')}>Configuration</button>
+        <button
+          type="button"
+          class="tab"
           data-testid="detail-tab-logs"
           aria-pressed={section === 'logs'}
           onclick={() => selectSection('logs')}>Logs</button>
@@ -442,19 +585,66 @@ onDestroy(() => {
           {:else}
             <div class="callout" role="status">{name} is not reported by ToolHive.</div>
           {/if}
+        {:else if section === 'tools'}
+          {#if error}
+            <ErrorBanner error={error} onRetry={loadOverview} pending={loading} />
+          {:else if loading && !workload}
+            <div role="status" class="flex items-center gap-2">
+              <Spinner size="1em" label="Loading MCP server" />Loading MCP server…
+            </div>
+          {:else if workload}
+            <DetailTools tools={workload.tools} />
+          {:else}
+            <div class="callout" role="status">{name} is not reported by ToolHive.</div>
+          {/if}
+        {:else if section === 'configuration'}
+          {#if configError}
+            <ErrorBanner error={configError} onRetry={loadConfig} pending={configLoading} />
+          {:else if config}
+            <DetailConfiguration config={config} onEdit={editAction} />
+          {:else}
+            <div role="status" class="flex items-center gap-2">
+              <Spinner size="1em" label="Loading configuration" />Loading configuration…
+            </div>
+          {/if}
         {:else}
           <div class="toolbar">
-            <div class="log-toggle" role="group" aria-label="Log type">
-              <button
-                type="button"
-                data-testid="log-kind-logs"
-                aria-pressed={logKind === 'logs'}
-                onclick={() => selectLogKind('logs')}>MCP logs</button>
-              <button
-                type="button"
-                data-testid="log-kind-proxy"
-                aria-pressed={logKind === 'proxy'}
-                onclick={() => selectLogKind('proxy')}>Proxy logs</button>
+            <div class="log-search">
+              <input
+                type="search"
+                aria-label="Search logs"
+                placeholder="Search logs…"
+                data-testid="log-search"
+                bind:value={logSearch} />
+              {#if logsFiltering}
+                <span role="status" data-testid="log-match-count"
+                  >{filteredLogs.matchCount} of {filteredLogs.lineCount} lines match</span>
+              {/if}
+            </div>
+            <div class="toolbar-actions">
+              <div class="log-toggle" role="group" aria-label="Log type">
+                <button
+                  type="button"
+                  data-testid="log-kind-logs"
+                  aria-pressed={logKind === 'logs'}
+                  onclick={() => selectLogKind('logs')}>MCP logs</button>
+                <button
+                  type="button"
+                  data-testid="log-kind-proxy"
+                  aria-pressed={logKind === 'proxy'}
+                  onclick={() => selectLogKind('proxy')}>Proxy logs</button>
+              </div>
+              <Button type="secondary" class="shrink-0" aria-label="Copy filtered logs" onclick={copyFilteredLogs}
+                >Copy filtered logs</Button>
+              <Button type="secondary" class="shrink-0" aria-label="Refresh logs" onclick={() => loadLogs(logKind)}
+                >Refresh</Button>
+              {#if copiedLogs}
+                <span role="status" class="copy-note" data-testid="copy-logs-copied">Copied</span>
+              {/if}
+              {#if copyLogsFailed}
+                <span role="status" class="copy-note muted" data-testid="copy-logs-hint"
+                  >Copy failed — select the log lines and press Ctrl/Cmd+C.</span>
+              {/if}
             </div>
           </div>
           {#if logsError}
@@ -464,7 +654,7 @@ onDestroy(() => {
               <Spinner size="1em" label="Loading logs" />Loading logs…
             </div>
           {:else}
-            <LogViewer logs={logs} />
+            <LogViewer logs={filteredLogs.text} filtering={logsFiltering} query={logSearch} />
           {/if}
         {/if}
       </div>

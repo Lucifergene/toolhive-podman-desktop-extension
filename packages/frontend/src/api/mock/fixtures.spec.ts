@@ -15,6 +15,7 @@ import {
   MOCKUP_WORKLOADS,
   mockWorkloads,
 } from './fixtures';
+import { MOCKUP_WORKLOAD_CONFIGS } from './fixtures/workload-configs';
 import { CONTRACTS, isTransitioningStatus, isZeroTimestamp, needsAttentionStatus } from '/@shared/src/types';
 
 /** sonarjs-friendly alphabetical sort for expectation comparisons. */
@@ -304,5 +305,51 @@ describe('groups, server state and config fixtures', () => {
   test('mockWorkloads(dataset) selects the dataset', () => {
     expect(mockWorkloads('mockup')).toBe(MOCKUP_WORKLOADS);
     expect(mockWorkloads('live')).toBe(LIVE_WORKLOADS);
+  });
+});
+
+describe('MOCKUP_WORKLOAD_CONFIGS (synthetic echoes for the mockup dataset, VP-A)', () => {
+  test('covers every mockup workload by name', () => {
+    expect(alphabetical(Object.keys(MOCKUP_WORKLOAD_CONFIGS))).toEqual(alphabetical(MOCKUP_WORKLOADS.map(w => w.name)));
+  });
+
+  test('entries stay consistent with their list rows: name, group, proxy port, transport', () => {
+    for (const workload of MOCKUP_WORKLOADS) {
+      const config = MOCKUP_WORKLOAD_CONFIGS[workload.name];
+      expect(config.name).toBe(workload.name);
+      expect(config.group).toBe(workload.group);
+      expect(config.proxy_port).toBe(workload.port);
+      expect(config.transport).toBe(workload.remote === true ? 'streamable-http' : 'stdio');
+    }
+  });
+
+  test('remotes echo the mockup upstream URL; containers echo their image reference', () => {
+    for (const workload of MOCKUP_WORKLOADS) {
+      const config = MOCKUP_WORKLOAD_CONFIGS[workload.name];
+      if (workload.remote === true) {
+        expect(config.url).toBe(MOCKUP_REMOTE_UPSTREAM_URLS[workload.name]);
+      } else {
+        expect(config.image).toBe(workload.package);
+      }
+    }
+  });
+
+  test('secret entries are store references {name, target} only — never raw values', () => {
+    for (const config of Object.values(MOCKUP_WORKLOAD_CONFIGS)) {
+      for (const secret of config.secrets ?? []) {
+        expect(alphabetical(Object.keys(secret))).toEqual(['name', 'target']);
+      }
+    }
+    expect(JSON.stringify(MOCKUP_WORKLOAD_CONFIGS)).not.toMatch(/ghp_[0-9A-Za-z]+/);
+  });
+
+  test('exercises every rendered collection, and the honest None states stay reachable', () => {
+    const all = Object.values(MOCKUP_WORKLOAD_CONFIGS);
+    expect(all.some(c => Object.keys(c.env_vars ?? {}).length > 0)).toBe(true);
+    expect(all.some(c => (c.secrets ?? []).length > 0)).toBe(true);
+    expect(all.some(c => (c.volumes ?? []).length > 0)).toBe(true);
+    expect(all.some(c => Object.keys(c.env_vars ?? {}).length === 0)).toBe(true);
+    expect(all.some(c => (c.secrets ?? []).length === 0)).toBe(true);
+    expect(all.some(c => (c.volumes ?? []).length === 0)).toBe(true);
   });
 });
