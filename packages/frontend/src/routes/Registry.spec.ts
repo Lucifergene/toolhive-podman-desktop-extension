@@ -310,7 +310,7 @@ describe('Registry', () => {
     await tick(0);
     expect(screen.getByRole('button', { name: 'Add custom server' })).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'Configure source' }));
-    expect(router.goto).toHaveBeenCalledExactlyOnceWith('/settings');
+    expect(router.goto).toHaveBeenCalledExactlyOnceWith('/settings?section=registry');
   });
 
   test('without the registryAuth capability the Configure source shortcut stays absent', async () => {

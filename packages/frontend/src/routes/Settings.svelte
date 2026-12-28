@@ -81,9 +81,11 @@ import { focusHeading } from '../lib/focusHeading';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import { Button, LinearProgress, Modal } from '@podman-desktop/ui-svelte';
 import { onMount } from 'svelte';
+import { router } from 'tinro';
 import type { RegistryAuthStatus, RegistryOAuthConfig, ServerInfo, UpdateRegistryAuthConfig } from '/@shared/src/types';
 import { AUTH_POLL_ATTEMPTS, AUTH_POLL_INTERVAL_MS, type RegistryAuthUi } from '../lib/registryAuthFlow';
 import { toolhiveClient } from '../api/client';
+import { queryParam } from '../lib/queryParam';
 
 const MODE_CLASSES: Record<string, string> = {
   discovered: 'status-running',
@@ -107,6 +109,20 @@ const FOLLOW_MAX_CONSECUTIVE_RPC_FAILURES = 3;
 // --- Settings sections (mockup tab nav: Connection & startup / Registry / ToolHive Secrets / Diagnostics) ----
 type SettingsTab = 'connection' | 'registry' | 'secrets' | 'diagnostics';
 let activeTab = $state<SettingsTab>('connection');
+
+/**
+ * One-shot deep link (VP-C follow-up): `#/settings?section=registry` opens with
+ * that tab active — the mockup's Configure source intent. The param is read
+ * once at mount so later route changes never move the user-chosen tab; unknown
+ * values fall back to Connection & startup. Same pattern as WorkloadDetail's
+ * `?section=logs`.
+ */
+const SECTION_TABS: Record<string, SettingsTab> = {
+  connection: 'connection',
+  registry: 'registry',
+  secrets: 'secrets',
+  diagnostics: 'diagnostics',
+};
 /** B3 capability gate: the whole Registry tab is absent unless advertised (same rule as the Registry page). */
 const registryAuthSupported = $derived(info?.capabilities?.registryAuth === true);
 /** Same capability gate for the Secrets tab: the store RPCs exist only on thv v0.79.0+. */
@@ -155,6 +171,12 @@ interface ReviewSnapshot {
 }
 
 onMount(() => {
+  // One-shot deep link: read ?section= once, before any user interaction.
+  router.subscribe(route => {
+    const section = queryParam(route.query?.section);
+    const tab = SECTION_TABS[section];
+    if (tab) activeTab = tab;
+  });
   toolhiveClient
     .getConfiguration('toolhive')
     .then(cfg => {
