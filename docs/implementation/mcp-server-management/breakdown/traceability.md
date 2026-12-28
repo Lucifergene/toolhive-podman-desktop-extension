@@ -86,6 +86,7 @@ implementation) and its *Test* column is filled when the test exists.
 | US3 | adoption Stage 3 | NavPage/DetailsPage + native Table (stable row cache + keyboard-sort headers, both mitigation-proven) | focus-survives-poll test, adapter/cell specs, e2e 27/27 | **done** — merged in `3a6d2f3`; svelte warnings 8 → 5 |
 | US4 | adoption Stage 4 | Modal for small confirms + modal-* wide shells; dialog family --thv-* free | dialog focus-restore suites, Playwright pass on all flows | **done** — merged in `ef8ea5b`; adoption complete |
 | FR-B | final review | RG false-confirm blocker fixed (source-string matching + stale-window test); openContainerView additivity pin | `Settings.spec.ts` (same-bucket slow apply), `types.spec.ts` pin | **done** — fixed in `923bfe0` |
+| FR-A | final review | checkbox focus (WCAG 2.4.7), Escape ownership, in-table headers — all fixed with regression tests | `Workloads.spec.ts` (rowgroup adoption), `WorkloadDetail.spec.ts` (Escape pair) | **done** — fixed in `7cb057a`; NOTEs resolved |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
