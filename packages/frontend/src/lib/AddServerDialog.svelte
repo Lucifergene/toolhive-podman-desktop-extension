@@ -2,6 +2,7 @@
 import { onDestroy } from 'svelte';
 import { router } from 'tinro';
 import { focusHeading } from './focusHeading';
+import { toolhiveClient } from '../api/client';
 
 /**
  * Unified "Add server ▾" dialog (locked mockup: servers heading → add modal).
@@ -9,9 +10,9 @@ import { focusHeading } from './focusHeading';
  * - Local container image → the existing RunForm flow, prefilled with the reference.
  * - Package (npx / uvx / go) → the same RunForm flow with the scheme-prefixed reference as
  *   the image field — the create pipeline accepts npx:// uvx:// go:// schemes (B3 §1.2).
- * - Remote URL → honest deferred state: remote creation arrives with registry remote install
- *   support (deferred); until then the registry reviews remote (URL-backed) entries without
- *   installing. No create call is invented for a URL.
+ * - Remote URL → a url-based create submitted straight from this dialog (RI): the workload
+ *   name is derived from the URL's host and transport defaults to streamable-http; remote
+ *   authentication resolves server-side (the request carries only name + url + transport).
  */
 let {
   onClose,
@@ -25,6 +26,7 @@ type Source = 'local' | 'package' | 'remote';
 let source = $state<Source>('local');
 let reference = $state('');
 let fieldError = $state<string>();
+let pending = $state(false);
 let dialogElement: HTMLDivElement;
 let closed = false;
 // Captured at instantiation — before the dialog's focus heading moves focus — so closing
@@ -32,6 +34,7 @@ let closed = false;
 let returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
 
 const PACKAGE_SCHEMES = ['npx://', 'uvx://', 'go://'];
+const maxErrorLength = 300;
 const inputClass =
   'w-full rounded border border-[var(--pd-border)] bg-[var(--pd-content-bg)] px-2 py-1.5 text-[var(--pd-default-text)]';
 const subtleText = 'text-sm text-[var(--thv-muted)]';
@@ -44,8 +47,43 @@ function onSourceChange(): void {
   fieldError = undefined;
 }
 
+/** Workload name derived from a remote URL's host — the same safe-char set as registryWorkloadName. */
+function remoteWorkloadName(value: string): string {
+  try {
+    const safe = new URL(value).hostname.toLowerCase().replaceAll(/[^a-z0-9_-]/g, '-');
+    let start = 0;
+    let end = safe.length;
+    while (start < end && safe[start] === '-') start++;
+    while (end > start && safe[end - 1] === '-') end--;
+    return safe.slice(start, end) || 'remote-server';
+  } catch {
+    return 'remote-server';
+  }
+}
+
+/** Remote references must be http(s) URLs; a remote MCP server cannot be anything else. */
+function remoteReferenceError(value: string): string | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return 'Enter the remote server URL (for example https://mcp.example.com/mcp).';
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return 'The remote server URL must start with http:// or https://.';
+  }
+  if (!parsed.hostname) {
+    return 'The remote server URL must include a host.';
+  }
+  return undefined;
+}
+
 function validate(): boolean {
   const value = reference.trim();
+  if (source === 'remote') {
+    fieldError = value ? remoteReferenceError(value) : 'Enter the remote server URL.';
+    return fieldError === undefined;
+  }
   if (!value) {
     fieldError = source === 'local' ? 'Enter a container image reference.' : 'Enter a package reference.';
     return false;
@@ -65,21 +103,50 @@ function close(): void {
   onClose();
 }
 
-/** Local/package (mockup "Review configuration"): hand the reference to the RunForm flow. */
+function sanitize(message: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = message.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  return clean.length > maxErrorLength ? clean.slice(0, maxErrorLength) + '…' : clean;
+}
+
+/**
+ * Local/package (mockup "Review configuration"): hand the reference to the RunForm flow.
+ * Remote (RI): submit the url-based create here — remote installs have no further
+ * configuration step, so the shared button is the submit.
+ */
 function reviewConfiguration(event: Event): void {
   event.preventDefault();
-  // Remote has no reference field and no submit action — its primary action is the registry link.
-  if (source === 'remote' || closed || !validate()) return;
+  if (closed || !validate()) return;
+  if (source === 'remote') {
+    void submitRemoteCreate();
+    return;
+  }
   const image = reference.trim();
   // Restore focus to the trigger first so the RunForm that opens next chains focus back to it.
   close();
   onContinue(image);
 }
 
-/** Remote: deferred — point at the registry, where remote entries are reviewed without install. */
-function browseRegistry(): void {
+/** Remote (RI): kick off the url-based create; progress and failures surface on MCP Servers. */
+async function submitRemoteCreate(): Promise<void> {
+  if (pending || closed) return;
+  pending = true;
+  const url = reference.trim();
+  try {
+    await toolhiveClient.createWorkload({
+      name: remoteWorkloadName(url),
+      url,
+      transport: 'streamable-http',
+    });
+  } catch (error) {
+    if (!closed) {
+      fieldError = sanitize(error instanceof Error ? error.message : String(error));
+      pending = false;
+    }
+    return;
+  }
   close();
-  router.goto('/registry');
+  router.goto('/');
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -139,30 +206,35 @@ function onKeydown(event: KeyboardEvent): void {
           </select>
         </label>
 
+        <label class="flex flex-col gap-1">
+          Image, package, or upstream URL
+          <input
+            class={inputClass}
+            aria-label="Image, package, or upstream URL"
+            placeholder="Reference from the selected source"
+            bind:value={reference}
+            aria-invalid={!!fieldError}
+            aria-describedby={fieldError ? 'add-server-reference-error' : undefined} />
+          {#if source === 'package'}
+            <span class={subtleText}>
+              Prefix the package with its scheme: npx://package, uvx://package or go://package.
+            </span>
+          {/if}
+          {#if source === 'remote'}
+            <span class={subtleText}>
+              Remote MCP server URL, e.g. https://mcp.example.com/mcp. The workload name is derived from the host.
+            </span>
+          {/if}
+          {#if fieldError}
+            <span id="add-server-reference-error" role="alert" class="text-sm text-red-600">{fieldError}</span>
+          {/if}
+        </label>
         {#if source === 'remote'}
-          <div class="registry-callout" role="note">
-            Remote server creation is deferred — it arrives together with remote install support for registry entries.
-            Until then, browse the registry to review remote (URL-backed) entries and their configuration.
-          </div>
+          <p class={subtleText}>
+            The create is queued in the background — progress and failures appear on MCP Servers. ToolHive resolves
+            remote authentication server-side.
+          </p>
         {:else}
-          <label class="flex flex-col gap-1">
-            Image, package, or upstream URL
-            <input
-              class={inputClass}
-              aria-label="Image, package, or upstream URL"
-              placeholder="Reference from the selected source"
-              bind:value={reference}
-              aria-invalid={!!fieldError}
-              aria-describedby={fieldError ? 'add-server-reference-error' : undefined} />
-            {#if source === 'package'}
-              <span class={subtleText}>
-                Prefix the package with its scheme: npx://package, uvx://package or go://package.
-              </span>
-            {/if}
-            {#if fieldError}
-              <span id="add-server-reference-error" role="alert" class="text-sm text-red-600">{fieldError}</span>
-            {/if}
-          </label>
           <p class={subtleText}>
             Name, transport, secrets, volumes and network access are configured on the next step.
           </p>
@@ -171,12 +243,8 @@ function onKeydown(event: KeyboardEvent): void {
 
       <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--thv-border)] p-4">
         <button type="button" class="thv-button" onclick={close}>Cancel</button>
-        {#if source === 'remote'}
-          <button type="button" class="thv-button thv-button-primary" onclick={browseRegistry}
-            >Browse the registry</button>
-        {:else}
-          <button type="submit" class="thv-button thv-button-primary">Review configuration</button>
-        {/if}
+        <button type="submit" class="thv-button thv-button-primary" disabled={pending} aria-busy={pending}
+          >Review configuration</button>
       </footer>
     </form>
   </div>

@@ -1,8 +1,12 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { router } from 'tinro';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AddServerDialog from './AddServerDialog.svelte';
+import { ToolHiveApiError } from '/@shared/src/types';
+
+const api = vi.hoisted(() => ({ createWorkload: vi.fn() }));
+vi.mock('../api/client', () => ({ toolhiveClient: api }));
 
 function renderDialog() {
   const onClose = vi.fn();
@@ -17,6 +21,10 @@ function currentRoutePath(): string {
   return path;
 }
 
+beforeEach(() => {
+  api.createWorkload.mockReset();
+  api.createWorkload.mockResolvedValue({ name: 'created' });
+});
 afterEach(cleanup);
 
 describe('AddServerDialog', () => {
@@ -114,25 +122,79 @@ describe('AddServerDialog', () => {
     expect(onContinue).not.toHaveBeenCalled();
   });
 
-  test('remote URL: honest deferred state; Browse the registry navigates and invents no create', async () => {
+  test('remote URL: reference input + Review configuration submits a url-based create (RI)', async () => {
     const { onClose, onContinue } = renderDialog();
     await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
 
     const dialog = screen.getByRole('dialog');
-    // The unsupported surface is absent, never disabled-and-confusing.
-    expect(within(dialog).queryByLabelText(/image, package, or upstream url/i)).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: 'Review configuration' })).toBeNull();
-    expect(dialog).toHaveTextContent(/deferred/i);
-    expect(dialog).toHaveTextContent(/arrives together with remote install support for registry entries/i);
-    expect(dialog).toHaveTextContent(/review remote \(URL-backed\) entries/i);
+    // The shared reference input and submit action replace the deferred callout + registry redirect.
+    expect(within(dialog).getByLabelText(/image, package, or upstream url/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Review configuration' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Browse the registry' })).toBeNull();
+    expect(dialog).not.toHaveTextContent(/deferred/i);
 
-    // Even a stray form submission cannot continue a remote reference.
-    await fireEvent.submit(within(dialog).getByText('Server type').closest('form') as HTMLFormElement);
-    expect(onContinue).not.toHaveBeenCalled();
+    await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
+      target: { value: 'https://mcp.buildkite.com/mcp' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
 
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Browse the registry' }));
-    expect(currentRoutePath()).toBe('/registry');
+    await waitFor(() =>
+      expect(api.createWorkload).toHaveBeenCalledExactlyOnceWith({
+        name: 'mcp-buildkite-com',
+        url: 'https://mcp.buildkite.com/mcp',
+        transport: 'streamable-http',
+      }),
+    );
+    // Post-submit matches the other install paths: the create-pending banner lives on MCP Servers.
+    expect(currentRoutePath()).toBe('/');
     expect(onClose).toHaveBeenCalledExactlyOnceWith();
     expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  test('remote URL: an empty reference is rejected with guidance; nothing is created', async () => {
+    const { onClose, onContinue } = renderDialog();
+    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the remote server URL.');
+    expect(api.createWorkload).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  test('remote URL: references without a scheme or a non-http scheme are rejected', async () => {
+    renderDialog();
+    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
+    await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
+      target: { value: 'mcp.example.test/mcp' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter the remote server URL (for example https://mcp.example.com/mcp).',
+    );
+    expect(api.createWorkload).not.toHaveBeenCalled();
+
+    await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
+      target: { value: 'ftp://mcp.example.test/mcp' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('The remote server URL must start with http:// or https://.');
+    expect(api.createWorkload).not.toHaveBeenCalled();
+  });
+
+  test('remote URL: a failed create surfaces the error and keeps the dialog open', async () => {
+    const { onClose } = renderDialog();
+    api.createWorkload.mockRejectedValue(new ToolHiveApiError(400, 'invalid name', 'POST', '/workloads'));
+    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
+    await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
+      target: { value: 'https://mcp.example.test/mcp' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/400/));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    // The failed create is retryable from the same dialog.
+    api.createWorkload.mockResolvedValue({ name: 'created' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
+    await waitFor(() => expect(api.createWorkload).toHaveBeenCalledTimes(2));
   });
 });

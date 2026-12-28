@@ -336,6 +336,56 @@ describe('mock creates and server info', () => {
     expect((await client.getServerInfo()).creates).toEqual([{ name: 'slow', state: 'creating' }]);
   });
 
+  test('a url-based create spawns a remote workload that transitions starting → running', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10 });
+    await client.createWorkload({ name: 'exa', url: 'https://mcp.exa.ai/mcp', transport: 'streamable-http' });
+    expect((await client.getServerInfo()).creates).toEqual([{ name: 'exa', state: 'creating' }]);
+    const created = (await client.getWorkloads()).find(w => w.name === 'exa');
+    // Remote markers per the real backend's list payload: remote: true, package: 'remote',
+    // and the LOCAL proxy url (the upstream URL lives in the run-config echo, not the list).
+    expect(created).toMatchObject({
+      remote: true,
+      package: 'remote',
+      status: 'starting',
+      transport_type: 'streamable-http',
+      proxy_mode: 'streamable-http',
+      group: 'default',
+      started_at: CONTRACTS.zeroTimestampSentinel,
+    });
+    expect(created?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await client.getWorkloads()).find(w => w.name === 'exa')?.status).toBe('running');
+    expect((await client.getServerInfo()).creates ?? []).toHaveLength(0);
+  });
+
+  test('createOutcome=fail surfaces a failed url create and leaves no workload', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10, createOutcome: 'fail' });
+    await client.createWorkload({ name: 'bad-remote', url: 'https://mcp.example.test/bad' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await client.getServerInfo()).creates).toEqual([
+      { name: 'bad-remote', state: 'failed', error: 'remote create failed: simulated failure' },
+    ]);
+    expect((await client.getWorkloads()).find(w => w.name === 'bad-remote')).toBeUndefined();
+  });
+
+  test('createOutcome=stay-pending keeps a url create pending and its workload starting', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10, createOutcome: 'stay-pending' });
+    await client.createWorkload({ name: 'slow-remote', url: 'https://mcp.example.test/slow' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await client.getServerInfo()).creates).toEqual([{ name: 'slow-remote', state: 'creating' }]);
+    await expect(client.getWorkloadStatus('slow-remote')).resolves.toEqual({ status: 'starting' });
+  });
+
+  test('mirrors the backend exactly-one-of create rule (RI)', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 0 });
+    await expect(
+      client.createWorkload({ name: 'both', image: 'mcp/fetch', url: 'https://mcp.example.test/mcp' }),
+    ).rejects.toThrow(/not both/);
+    await expect(client.createWorkload({ name: 'neither' })).rejects.toThrow(/exactly one reference/);
+    expect((await client.getServerInfo()).creates ?? []).toHaveLength(0);
+    expect((await client.getWorkloads()).find(w => w.name === 'both')).toBeUndefined();
+  });
+
   test('getServerInfo advertises v0.80.0 with the full capability set', async () => {
     const client = createMockToolHiveClient();
     const info = await client.getServerInfo();

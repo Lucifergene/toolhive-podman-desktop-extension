@@ -83,12 +83,18 @@ re-litigated during implementation:
   [`2026-12-27-thv-registry-collections-spike.md`](../../../research/2026-12-27-thv-registry-collections-spike.md));
   the filter is dropped from v1. Re-open only if a future ToolHive release
   populates `Registry.Groups` or adds a collections API.
-- **Remote registry installs** — the RPC create contract
-  (`CreateWorkloadRequest`) is image-only, so remote (URL-backed) registry
-  entries review honestly without sending an install (F3's
-  `installable` switch is the single flip point). Upstream create DOES
-  accept `url` + `oauth_config` for remotes (B3-01 findings §3.2); re-open
-  by extending the create contract and the backend create path.
+- **Remote registry installs — implemented by the RI follow-up story (2026-12-28).**
+  Historical note: v1 shipped with an image-only RPC create contract
+  (`CreateWorkloadRequest`), so remote (URL-backed) registry entries
+  reviewed honestly without sending an install (F3's `installable` switch
+  was the single flip point). RI closed the extension-side gap: the create
+  contract now carries `url` (exactly-one-of `image`/`url`, validated —
+  never a silent fallback), the backend create path maps it onto the
+  upstream `createRequest` "Remote server specific fields" (B3-01 §1.2),
+  and both the registry configure flow and the add-server Remote URL
+  option submit url-based creates. Upstream always accepted `url` +
+  `oauth_config` for remotes (B3-01 findings §3.2); OAuth resolution
+  remains upstream's server-side flow.
 - **Native container links in `⋮`** — the locked mockup renders these as
   preview-only notices. **H1-C verified `navigation.navigateToContainer*`
   (container/logs/inspect/terminal) all exist in the Podman Desktop

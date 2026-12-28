@@ -186,6 +186,28 @@ describe('ToolHiveRestClient', () => {
     expect(result).toEqual([{ name: 'slack', package: 'p', status: 'stopped' }]);
   });
 
+  // RI: remote (url) create posts the B3-01 documented createRequest fields for a remote
+  // workload — url + transport, NO image (the "image" on the exa echo is a GET-echo quirk).
+  test('createWorkload posts the exact url-based body for a remote create', async () => {
+    reply(201, '{"name":"exa","port":12544}');
+    const result = await new ToolHiveRestClient(sock).createWorkload(
+      toToolHiveCreateWorkloadRequest({
+        name: 'exa',
+        url: 'https://mcp.exa.ai/mcp',
+        transport: 'streamable-http',
+      }),
+    );
+    expect(result).toEqual({ name: 'exa', port: 12544 });
+    expect(recorded[0].method).toBe('POST');
+    expect(recorded[0].url).toBe('/api/v1beta/workloads');
+    expect(JSON.parse(recorded[0].body)).toEqual({
+      name: 'exa',
+      url: 'https://mcp.exa.ai/mcp',
+      transport: 'streamable-http',
+    });
+    expect(recorded[0].body).not.toContain('image');
+  });
+
   test('stopWorkload posts to the stop endpoint', async () => {
     reply(202, '');
     await expect(new ToolHiveRestClient(sock).stopWorkload('slack')).resolves.toBeUndefined();
@@ -1098,5 +1120,27 @@ describe('toToolHiveCreateWorkloadRequest', () => {
     expect(
       toToolHiveCreateWorkloadRequest({ name: 'custom', image: 'mcp/fetch', transport: 'stdio', proxy_mode }),
     ).toEqual({ name: 'custom', image: 'mcp/fetch', transport: 'stdio', proxy_mode });
+  });
+
+  test('maps a remote (url) create onto the B3-01 wire payload: url + transport, no image', () => {
+    expect(
+      toToolHiveCreateWorkloadRequest({
+        name: 'exa',
+        url: 'https://mcp.exa.ai/mcp',
+        transport: 'streamable-http',
+      }),
+    ).toEqual({ name: 'exa', url: 'https://mcp.exa.ai/mcp', transport: 'streamable-http' });
+  });
+
+  test('remote creates carry group but never an image reference or contradictory proxy mode', () => {
+    expect(
+      toToolHiveCreateWorkloadRequest({
+        name: 'slack',
+        url: 'https://mcp.slack.com/mcp',
+        transport: 'streamable-http',
+        proxy_mode: 'sse',
+        group: 'default',
+      }),
+    ).toEqual({ name: 'slack', url: 'https://mcp.slack.com/mcp', transport: 'streamable-http', group: 'default' });
   });
 });

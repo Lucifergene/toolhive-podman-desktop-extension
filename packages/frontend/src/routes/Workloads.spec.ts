@@ -26,6 +26,7 @@ const api = vi.hoisted(() => ({
   deleteWorkload: vi.fn(),
   finalizeDelete: vi.fn(),
   bulkStartWorkloads: vi.fn(),
+  createWorkload: vi.fn(),
   getServerInfo: vi.fn(),
   startServer: vi.fn(),
   getConfiguration: vi.fn(),
@@ -1626,20 +1627,31 @@ describe('Add server CTA (F7)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  test('the remote source browses the registry instead of inventing a create', async () => {
+  test('the remote source submits a url-based create and follows progress on MCP Servers (RI)', async () => {
     const onAddServer = vi.fn();
     api.getWorkloads.mockResolvedValue([w('alpha')]);
+    api.createWorkload.mockResolvedValue({ name: 'mcp-example-test' });
     render(Workloads, { props: { onAddServer } });
     await tick(0);
 
     await fireEvent.click(screen.getByRole('button', { name: /add server/i }));
     await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Browse the registry' }));
+    await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
+      target: { value: 'https://mcp.example.test/mcp' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
     await tick(0);
 
+    // The create request carries url (no image); the name is derived from the URL's host.
+    expect(api.createWorkload).toHaveBeenCalledExactlyOnceWith({
+      name: 'mcp-example-test',
+      url: 'https://mcp.example.test/mcp',
+      transport: 'streamable-http',
+    });
+    // Post-submit matches the other install paths: the create-pending banner lives on MCP Servers.
     let path = '';
     router.subscribe(r => (path = r.path))();
-    expect(path).toBe('/registry');
+    expect(path).toBe('/');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onAddServer).not.toHaveBeenCalled();
   });

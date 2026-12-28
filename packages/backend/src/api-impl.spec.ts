@@ -521,6 +521,46 @@ describe('ToolHiveApiImpl', () => {
     expect((await api.getServerInfo()).creates).toEqual([{ name: 'custom', state: 'creating' }]);
   });
 
+  test('RI: a url-only create kicks off and passes the url wire payload through unchanged', async () => {
+    const createWorkload = vi.fn().mockReturnValue(new Promise(() => {}));
+    const { api } = setup({ createWorkload }, { getInfo: () => ({ mode: 'discovered', thvVersion: 'v0.80.0' }) });
+    expect(
+      await api.createWorkload({
+        name: 'exa',
+        url: 'https://mcp.exa.ai/mcp',
+        transport: 'streamable-http',
+      }),
+    ).toEqual({ name: 'exa' });
+    // B3-01 §1.2: the create request carries url + transport only — remote creates need no image,
+    // and OAuth resolution is upstream's server-side flow.
+    expect(createWorkload).toHaveBeenCalledExactlyOnceWith({
+      name: 'exa',
+      url: 'https://mcp.exa.ai/mcp',
+      transport: 'streamable-http',
+    });
+    expect((await api.getServerInfo()).creates).toEqual([{ name: 'exa', state: 'creating' }]);
+  });
+
+  test('RI: rejects a create carrying both image and url without scheduling anything', async () => {
+    const createWorkload = vi.fn();
+    const { api } = setup({ createWorkload });
+    await expect(
+      api.createWorkload({ name: 'x', image: 'mcp/fetch', url: 'https://mcp.example.test/mcp' }),
+    ).rejects.toMatchObject({ message: expect.stringContaining('not both') });
+    expect(createWorkload).not.toHaveBeenCalled();
+    expect((await api.getServerInfo()).creates).toBeUndefined();
+  });
+
+  test('RI: rejects a create carrying neither image nor url without scheduling anything', async () => {
+    const createWorkload = vi.fn();
+    const { api } = setup({ createWorkload });
+    await expect(api.createWorkload({ name: 'x' })).rejects.toMatchObject({
+      message: expect.stringContaining('exactly one reference'),
+    });
+    expect(createWorkload).not.toHaveBeenCalled();
+    expect((await api.getServerInfo()).creates).toBeUndefined();
+  });
+
   test('refreshRegistry delegates to the REST client', async () => {
     const refreshRegistry = vi.fn().mockResolvedValue(undefined);
     const { api } = setup({ refreshRegistry });
