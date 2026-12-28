@@ -133,11 +133,13 @@ re-litigated during implementation:
 4. Every merged diff passed an independent fresh-context review against
    its acceptance criteria.
 5. The extension installs and its core flows run on Podman
-   Desktop >= 1.12; any residual runtime risk is documented in the H1
-   findings.
+   Desktop >= **1.31.0** (floor raised 2026-12-28 with the ui-svelte
+   adoption decision; see the spike); any residual runtime risk is
+   documented in the H1 findings.
 6. No breaking changes: extension ID `toolhive`, `toolhive.*`
-   configuration keys, command IDs, view type, stored user data, and the
-   `>=1.12.0` engines floor all remain unchanged.
+   configuration keys, command IDs, view type, and stored user data all
+   remain unchanged. The engines floor is `>=1.31.0` per the adoption
+   decision (was `>=1.12.0`).
 
 ## Delivery waves
 
@@ -178,10 +180,14 @@ re-litigated during implementation:
 ## Decisions ratified by the owner (2026-12-28 morning)
 
 - **Design direction: full `@podman-desktop/ui-svelte` adoption** — supersedes
-  the locked mockup's hand-rolled styling as the shipped look. A spike
-  (package availability, component inventory, token mapping, and the
-  version-floor consequence) gates the adoption work; the mockup remains
-  the behavioral authority.
+  the locked mockup's hand-rolled styling as the shipped look. Spike verdict
+  ([`2026-12-28-ui-svelte-adoption-spike.md`](../../../research/2026-12-28-ui-svelte-adoption-spike.md)):
+  GO in four staged waves. Owner decisions (2026-12-28): **version floor
+  raised to `>=1.31.0`** (closes the API-typings tension); **Table adopts the
+  ui-svelte Table** — the Servers table must look and behave like Podman
+  Desktop's native tabs (Containers et al.) — with the two mitigations the
+  spike names: stable workload-name row keys against the 2s poll, and a
+  keyboard-sort strategy. The mockup remains the behavioral authority.
 - **Ship path: polish first, then PR.**
 - **Polish in scope for the PR:** delete-confirm modal + keyboard focus,
   View-logs deep link, a11y micro-items (RowMenu aria-controls, StatusInfo
