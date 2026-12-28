@@ -1349,7 +1349,10 @@ describe('Bulk start flow (F2)', () => {
   });
 
   test('end-to-end via the mock client: all-success run, follow-up status from the poll', async () => {
-    await mountMockClient();
+    // startFailures is passed explicitly: the mock's DEFAULT now scripts the mockup's
+    // illustrative atlassian failure (VP-B / visual-pass-1 MCP Servers #4), so the
+    // all-success path opts out of it.
+    await mountMockClient({ startFailures: {} });
     const dialog = await openBulkDialog(['atlassian', 'playwright']);
 
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
@@ -1396,7 +1399,9 @@ describe('Bulk start flow (F2)', () => {
   });
 
   test('a workload that vanishes before confirm yields a per-item 404 without aborting siblings', async () => {
-    const client = await mountMockClient();
+    // startFailures passed explicitly for the same reason as the all-success test: the
+    // sibling here must be accepted, which the mockup's default atlassian failure would mask.
+    const client = await mountMockClient({ startFailures: {} });
     const dialog = await openBulkDialog(['atlassian', 'playwright']);
 
     // playwright (stopped) disappears from the backend before the confirm is issued.

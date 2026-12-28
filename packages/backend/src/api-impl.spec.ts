@@ -1126,6 +1126,83 @@ describe('ToolHiveApiImpl', () => {
     expect(failed).toMatchObject({ installState: 'failed', installError: 'boom', noBinary: true });
   });
 
+  describe('secrets write surface (VP-B)', () => {
+    test('createOrUpdateSecret stores a new key with a single POST and never falls back to PUT', async () => {
+      const createSecretKey = vi.fn().mockResolvedValue('token');
+      const updateSecretKey = vi.fn();
+      const { api } = setup({ createSecretKey, updateSecretKey });
+
+      await expect(api.createOrUpdateSecret('token', 'value-once')).resolves.toBeUndefined();
+      expect(createSecretKey).toHaveBeenCalledExactlyOnceWith('token', 'value-once', expect.any(Number));
+      expect(updateSecretKey).not.toHaveBeenCalled();
+    });
+
+    test('createOrUpdateSecret falls back to PUT on the typed 409 conflict (upstream has no upsert)', async () => {
+      const createSecretKey = vi
+        .fn()
+        .mockRejectedValue(
+          new ToolHiveApiError(409, 'secret already exists', 'POST', '/api/v1beta/secrets/default/keys'),
+        );
+      const updateSecretKey = vi.fn().mockResolvedValue(undefined);
+      const { api } = setup({ createSecretKey, updateSecretKey });
+
+      await expect(api.createOrUpdateSecret('token', 'value-2')).resolves.toBeUndefined();
+      expect(createSecretKey).toHaveBeenCalledExactlyOnceWith('token', 'value-2', expect.any(Number));
+      expect(updateSecretKey).toHaveBeenCalledExactlyOnceWith('token', 'value-2', expect.any(Number));
+    });
+
+    test('createOrUpdateSecret surfaces the PUT failure after the 409 fallback (key vanished concurrently)', async () => {
+      const createSecretKey = vi
+        .fn()
+        .mockRejectedValue(
+          new ToolHiveApiError(409, 'secret already exists', 'POST', '/api/v1beta/secrets/default/keys'),
+        );
+      const updateSecretKey = vi
+        .fn()
+        .mockRejectedValue(
+          new ToolHiveApiError(404, 'secret not found', 'PUT', '/api/v1beta/secrets/default/keys/token'),
+        );
+      const { api } = setup({ createSecretKey, updateSecretKey });
+
+      await expect(api.createOrUpdateSecret('token', 'value-2')).rejects.toMatchObject({
+        name: 'ToolHiveApiError',
+        status: 404,
+      });
+    });
+
+    test('createOrUpdateSecret surfaces non-conflict POST failures without a PUT', async () => {
+      const createSecretKey = vi
+        .fn()
+        .mockRejectedValue(
+          new ToolHiveApiError(400, 'both key and value are required', 'POST', '/api/v1beta/secrets/default/keys'),
+        );
+      const updateSecretKey = vi.fn();
+      const { api } = setup({ createSecretKey, updateSecretKey });
+
+      await expect(api.createOrUpdateSecret('token', '')).rejects.toMatchObject({
+        name: 'ToolHiveApiError',
+        status: 400,
+      });
+      expect(updateSecretKey).not.toHaveBeenCalled();
+    });
+
+    test('deleteSecret delegates the raw DELETE', async () => {
+      const deleteSecretKey = vi.fn().mockResolvedValue(undefined);
+      const { api } = setup({ deleteSecretKey });
+
+      await expect(api.deleteSecret('token')).resolves.toBeUndefined();
+      expect(deleteSecretKey).toHaveBeenCalledExactlyOnceWith('token');
+    });
+
+    test('secrets write RPCs reject with the no-server envelope when no server is running', async () => {
+      const { api } = setup({}, { getClient: () => undefined });
+      await expect(api.createOrUpdateSecret('token', 'value')).rejects.toMatchObject({
+        name: 'ToolHiveNoServerError',
+      });
+      await expect(api.deleteSecret('token')).rejects.toMatchObject({ name: 'ToolHiveNoServerError' });
+    });
+  });
+
   describe('openContainerView', () => {
     /** A ToolHive-managed primary container, shaped like Podman Desktop's ContainerInfo. */
     const managed = (name: string, extra: Partial<ContainerInfoLike> = {}): ContainerInfoLike => ({

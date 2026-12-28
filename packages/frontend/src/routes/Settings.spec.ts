@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Settings from './Settings.svelte';
 
@@ -13,6 +13,9 @@ const api = vi.hoisted(() => ({
   updateRegistryConfig: vi.fn(),
   registryLogin: vi.fn(),
   registryLogout: vi.fn(),
+  listSecretKeys: vi.fn(),
+  createOrUpdateSecret: vi.fn(),
+  deleteSecret: vi.fn(),
 }));
 vi.mock('../api/client', () => ({
   toolhiveClient: api,
@@ -25,6 +28,9 @@ beforeEach(() => {
   api.getConfiguration.mockResolvedValue({ connectOnly: false });
   api.updateConfiguration.mockResolvedValue(undefined);
   api.startServer.mockResolvedValue({ starting: true });
+  api.listSecretKeys.mockResolvedValue(['github', 'atlassian-token']);
+  api.createOrUpdateSecret.mockResolvedValue(undefined);
+  api.deleteSecret.mockResolvedValue(undefined);
 });
 
 /** Full v0.80.0 capability set (the mock's own server fixture shape). */
@@ -85,7 +91,8 @@ describe('Settings', () => {
   test('toggle updates configuration via api', async () => {
     api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
     render(Settings);
-    const box = await screen.findByRole('checkbox', { name: /connect only/i });
+    // VP-B / LUNA Settings #3: the mockup's exact checkbox wording.
+    const box = await screen.findByRole('checkbox', { name: 'Connect only to an existing ToolHive server' });
     expect(box).not.toBeChecked();
     expect(
       screen.getByText('Takes effect after reloading the extension / restarting Podman Desktop'),
@@ -617,5 +624,163 @@ describe('Settings — Registry tab (RG)', () => {
     expect(api.registryLogout).toHaveBeenCalledExactlyOnceWith();
     const state = await screen.findByTestId('registry-sign-in-state');
     expect(state).toHaveTextContent(/Signed out of the registry/);
+  });
+});
+
+describe('Settings — ToolHive Secrets tab (VP-B)', () => {
+  test('renders the fourth section between Registry and Diagnostics when the secrets capability is advertised', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    render(Settings);
+    await screen.findByRole('button', { name: 'Connection & startup' });
+    const tabs = screen
+      .getAllByRole('button')
+      .filter(b => b.closest('[aria-label="Settings sections"]'))
+      .map(b => b.textContent);
+    expect(tabs).toEqual(['Connection & startup', 'Registry', 'ToolHive Secrets', 'Diagnostics']);
+  });
+
+  test('the tab is absent without the secrets capability', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: { ...CAPABILITIES, secrets: false } });
+    render(Settings);
+    await screen.findByRole('button', { name: 'Connection & startup' });
+    expect(screen.queryByRole('button', { name: 'ToolHive Secrets' })).not.toBeInTheDocument();
+    expect(api.listSecretKeys).not.toHaveBeenCalled();
+  });
+
+  test('the tab is absent when capabilities are not advertised at all', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+    render(Settings);
+    await screen.findByRole('button', { name: 'Connection & startup' });
+    expect(screen.queryByRole('button', { name: 'ToolHive Secrets' })).not.toBeInTheDocument();
+  });
+
+  test('lists key NAMES only: rows render the store keys, never any value', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'ToolHive Secrets' }));
+    const section = await screen.findByTestId('secrets-settings');
+    expect(section).toHaveTextContent('Manage secret names and replace values without revealing stored credentials.');
+    expect(await within(section).findByText('github')).toBeInTheDocument();
+    expect(within(section).getByText('atlassian-token')).toBeInTheDocument();
+    // The standing invariant: rows are key names only — every row offers the write actions.
+    expect(within(section).getByRole('button', { name: 'Replace value for github' })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'Delete github' })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: 'New secret' })).toBeInTheDocument();
+  });
+
+  test('an empty store renders an honest empty state', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.listSecretKeys.mockResolvedValue([]);
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'ToolHive Secrets' }));
+    expect(await screen.findByText('No secrets stored yet.')).toBeInTheDocument();
+  });
+
+  test('new secret flow: name + value go to createOrUpdateSecret once; the list refreshes; the value never renders', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.listSecretKeys.mockResolvedValueOnce(['github']).mockResolvedValue(['github', 'new-token']);
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'ToolHive Secrets' }));
+    await screen.findByText('github');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New secret' }));
+    const dialog = screen.getByRole('dialog', { name: 'Write a secret' });
+    const valueInput = within(dialog).getByLabelText(/new value/i);
+    // Masked input, per ADR 0003.
+    expect(valueInput).toHaveAttribute('type', 'password');
+    expect(valueInput).toHaveAttribute('autocomplete', 'off');
+    fireEvent.input(within(dialog).getByLabelText(/secret name/i), { target: { value: 'new-token' } });
+    fireEvent.input(valueInput, { target: { value: 'raw-new-secret-value' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create secret' }));
+
+    expect(api.createOrUpdateSecret).toHaveBeenCalledExactlyOnceWith('new-token', 'raw-new-secret-value');
+    expect(await screen.findByText('new-token')).toBeInTheDocument();
+    // The dialog is gone and the raw value is nowhere in the DOM.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('raw-new-secret-value')).not.toBeInTheDocument();
+    expect(api.listSecretKeys).toHaveBeenCalledTimes(2);
+  });
+
+  test('replace value flow: the existing key is fixed and the value is re-sent through the same RPC', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'ToolHive Secrets' }));
+    await screen.findByText('github');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Replace value for github' }));
+    const dialog = screen.getByRole('dialog', { name: 'Replace github' });
+    // The key is fixed: no name input in the replace dialog.
+    expect(within(dialog).queryByLabelText(/secret name/i)).not.toBeInTheDocument();
+    expect(within(dialog).getByText('github')).toBeInTheDocument();
+    fireEvent.input(within(dialog).getByLabelText(/new value/i), { target: { value: 'replaced-secret-value' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Replace value' }));
+
+    expect(api.createOrUpdateSecret).toHaveBeenCalledExactlyOnceWith('github', 'replaced-secret-value');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  test('a create-or-replace with an empty value or name never reaches the RPC', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'ToolHive Secrets' }));
+    await screen.findByText('github');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New secret' }));
+    const dialog = screen.getByRole('dialog', { name: 'Write a secret' });
+    fireEvent.input(within(dialog).getByLabelText(/secret name/i), { target: { value: 'new-token' } });
+    // No value: the submit must not call the RPC.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create secret' }));
+    expect(api.createOrUpdateSecret).not.toHaveBeenCalled();
+  });
+
+  test('delete flow: confirmation states the blast radius, then removes the row', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.listSecretKeys.mockResolvedValueOnce(['github', 'atlassian-token']).mockResolvedValue(['atlassian-token']);
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'ToolHive Secrets' }));
+    await screen.findByText('github');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete github' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete github?' });
+    expect(within(dialog).getByText(/Workloads referencing it keep the reference/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm delete github' }));
+    expect(api.deleteSecret).toHaveBeenCalledExactlyOnceWith('github');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByText('atlassian-token')).toBeInTheDocument();
+    expect(screen.queryByText('github')).not.toBeInTheDocument();
+  });
+
+  test('delete cancellation keeps the secret', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'ToolHive Secrets' }));
+    await screen.findByText('github');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete github' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel delete github' }));
+    expect(api.deleteSecret).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText('github')).toBeInTheDocument();
+  });
+
+  test('secrets RPC failures surface through the shared ErrorBanner', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.createOrUpdateSecret.mockRejectedValue(
+      Object.assign(new Error('POST /api/v1beta/secrets/default/keys failed: 500 store unavailable'), {
+        name: 'ToolHiveApiError',
+      }),
+    );
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'ToolHive Secrets' }));
+    await screen.findByText('github');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Replace value for github' }));
+    const dialog = screen.getByRole('dialog', { name: 'Replace github' });
+    fireEvent.input(within(dialog).getByLabelText(/new value/i), { target: { value: 'will-fail' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Replace value' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('store unavailable');
   });
 });

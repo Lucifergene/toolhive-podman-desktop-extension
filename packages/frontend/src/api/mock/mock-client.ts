@@ -77,12 +77,24 @@ const MOCK_NOW = '2026-12-27T23:45:00.000000+05:30';
 
 const DEFAULT_VOLUME_SELECTION_PATH = '/Users/demo/mcp-data';
 
+/**
+ * The mock's DEFAULT start failures (VP-B / visual-pass-1 MCP Servers #4): the locked
+ * mockup's illustrative bulk-start selection — atlassian + playwright — reports one
+ * accepted and one failed ("Start request failed; server remains Unhealthy."), which
+ * is why atlassian stays Unhealthy in the mockup's state. Script an explicit
+ * `startFailures` in a scenario to replace this entirely ({} for a clean slate).
+ */
+const DEFAULT_START_FAILURES: NonNullable<MockScenario['startFailures']> = {
+  atlassian: { status: 400, message: 'Start request failed; server remains Unhealthy.' },
+};
+
 export interface MockScenario {
   /** Workload dataset to serve. @default 'mockup' */
   dataset?: MockDataset;
   /** How long a status transition stays visible before completing (ms). @default 300 */
   transitionDelayMs?: number;
-  /** Per-name start/restart failures; also compose the bulkStartWorkloads per-item outcomes. */
+  /** Per-name start/restart failures; also compose the bulkStartWorkloads per-item outcomes.
+   * @default the mockup's illustrative failure (atlassian) — pass an explicit value, {} for none. */
   startFailures?: Record<string, { status?: number; message: string }>;
   /** What createWorkload does. @default 'succeed' */
   createOutcome?: 'succeed' | 'fail' | 'stay-pending';
@@ -109,6 +121,8 @@ interface MockState {
   configs: Record<string, WorkloadConfig>;
   groups: RegistryGroup[];
   registryAuth: RegistryAuthStatus;
+  /** Secret KEY names only — the mock never stores or surfaces values (the standing invariant). */
+  secretKeys: string[];
   creates: Map<string, CreateStatus>;
   edits: Map<string, EditStatus>;
   volumeSelections: Map<string, VolumePickerOperation>;
@@ -122,12 +136,14 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
   const createOutcome = scenario.createOutcome ?? 'succeed';
   const editOutcome = scenario.editOutcome ?? 'succeed';
   const volumeOutcome = scenario.volumeSelectionOutcome ?? 'selected';
+  const startFailures = scenario.startFailures ?? DEFAULT_START_FAILURES;
 
   const state: MockState = {
     workloads: clone(mockWorkloads(dataset)),
     configs: dataset === 'live' ? clone(LIVE_WORKLOAD_CONFIGS) : {},
     groups: clone(MOCK_GROUPS),
     registryAuth: clone(scenario.registryAuth ?? MOCK_REGISTRY_AUTH_STATUS),
+    secretKeys: clone(MOCK_SECRET_KEYS),
     creates: new Map((scenario.creates ?? []).map(create => [create.name, clone(create)])),
     edits: new Map((scenario.edits ?? []).map(edit => [edit.name, clone(edit)])),
     volumeSelections: new Map(),
@@ -159,7 +175,7 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
     });
   };
 
-  const failStart = (name: string): { status?: number; message: string } | undefined => scenario.startFailures?.[name];
+  const failStart = (name: string): { status?: number; message: string } | undefined => startFailures[name];
 
   const upstreamUrlFor = (name: string): string =>
     MOCKUP_REMOTE_UPSTREAM_URLS[name] ?? `https://mcp.example.test/${name}`;
@@ -329,7 +345,25 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
     },
 
     async listSecretKeys(): Promise<string[]> {
-      return clone(MOCK_SECRET_KEYS);
+      return clone(state.secretKeys);
+    },
+
+    /**
+     * Upsert, mirroring api-impl.createOrUpdateSecret's contract: the key appears in
+     * the list once created, an existing key is replaced in place. The VALUE is
+     * deliberately dropped — the mock stores key names only, so values never surface
+     * on any read path (the standing invariant).
+     */
+    async createOrUpdateSecret(key: string, _value: string): Promise<void> {
+      if (!state.secretKeys.includes(key)) state.secretKeys.push(key);
+    },
+
+    /** Deletes a key; 404 typed when it is already gone (mirrors the upstream DELETE). */
+    async deleteSecret(key: string): Promise<void> {
+      if (!state.secretKeys.includes(key)) {
+        throw new ToolHiveApiError(404, `secret ${key} not found`, 'DELETE', `/api/v1beta/secrets/default/keys/${key}`);
+      }
+      state.secretKeys = state.secretKeys.filter(k => k !== key);
     },
 
     createWorkload(request: CreateWorkloadRequest): Promise<{ name: string }> {

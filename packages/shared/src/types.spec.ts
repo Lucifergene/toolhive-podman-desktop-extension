@@ -382,6 +382,19 @@ describe('types compile-time usage', () => {
     expectTypeOf<ToolHiveRedesignApi['openContainerView']>().toEqualTypeOf<
       (name: string, view: ContainerView) => Promise<void>
     >();
+    // VP-B: secrets write surface. Upstream v0.80.0 (pkg/api/v1/secrets.go) has NO single
+    // upsert endpoint — POST /secrets/default/keys rejects 409 on an existing key, PUT
+    // /secrets/default/keys/{key} rejects 404 on a missing one — so create-or-replace
+    // composes both under one RPC. DELETE /secrets/default/keys/{key} exists at v0.80.0.
+    expectTypeOf<ToolHiveRedesignApi['createOrUpdateSecret']>().toEqualTypeOf<
+      (key: string, value: string) => Promise<void>
+    >();
+    expectTypeOf<ToolHiveRedesignApi['deleteSecret']>().toEqualTypeOf<(key: string) => Promise<void>>();
+    // Raw secret values cross only as the transient write argument of createOrUpdateSecret;
+    // the read surface stays listSecretKeys (names only).
+    expectTypeOf<Parameters<ToolHiveRedesignApi['createOrUpdateSecret']>>().toEqualTypeOf<
+      [key: string, value: string]
+    >();
     // Existing surface is untouched: the base interface still satisfies its historical contract.
     expectTypeOf<ToolHiveApi['getWorkloads']>().toEqualTypeOf<() => Promise<Workload[]>>();
     expectTypeOf<ToolHiveApi['startWorkload']>().toEqualTypeOf<(name: string) => Promise<void>>();
@@ -406,6 +419,8 @@ describe('types compile-time usage', () => {
         | 'registryLogout'
         | 'updateRegistryConfig'
         | 'openContainerView'
+        | 'createOrUpdateSecret'
+        | 'deleteSecret'
       >
     >().toEqualTypeOf<never>();
   });
