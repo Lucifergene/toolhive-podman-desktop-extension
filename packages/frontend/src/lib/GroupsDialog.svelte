@@ -115,6 +115,7 @@
 
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { Button, Spinner } from '@podman-desktop/ui-svelte';
 import { CONTRACTS, type RegistryGroup, type Workload } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 import { formatStatus } from './serverTable';
@@ -331,7 +332,7 @@ function onWindowKeydown(e: KeyboardEvent): void {
           <div role="alert" class="dialog-error thv-error-text" data-testid="group-delete-error">{deleteError}</div>
         {/if}
         <div class="dialog-foot">
-          <button type="button" class="thv-button" onclick={cancelDelete}>Cancel</button>
+          <Button type="secondary" onclick={cancelDelete}>Cancel</Button>
           <button
             type="button"
             class="thv-button thv-button-danger"
@@ -342,7 +343,9 @@ function onWindowKeydown(e: KeyboardEvent): void {
         </div>
       </div>
     {:else if loading}
-      <div role="status">Loading groups…</div>
+      <div role="status" class="flex items-center gap-2">
+        <Spinner size="1em" label="Loading groups" />Loading groups…
+      </div>
     {:else if loadError}
       <div role="alert" class="dialog-error thv-error-text" data-testid="groups-load-error">
         Groups could not be loaded from ToolHive.
@@ -386,7 +389,7 @@ function onWindowKeydown(e: KeyboardEvent): void {
     {/if}
 
     <div class="dialog-foot">
-      <button type="button" class="thv-button" onclick={onClose}>Close</button>
+      <Button type="secondary" onclick={onClose}>Close</Button>
     </div>
   </div>
 </div>

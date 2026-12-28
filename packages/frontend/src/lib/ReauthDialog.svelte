@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { Button } from '@podman-desktop/ui-svelte';
 import { dialogFocus } from './dialogFocus';
 import { toolhiveClient } from '../api/client';
 import { ToolHiveConnectionError, ToolHiveNoServerError } from '/@shared/src/types';
@@ -140,9 +141,10 @@ function onDialogKeydown(event: KeyboardEvent): void {
     aria-labelledby="reauth-dialog-title"
     tabindex="-1"
     data-testid="reauth-dialog"
-    class="flex max-h-[min(92vh,900px)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-[var(--pd-border)] bg-[var(--pd-content-bg)] text-[var(--pd-content-fg)] shadow-xl"
+    class="flex max-h-[min(92vh,900px)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-[var(--pd-content-table-border,#e4e4e4)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
     onkeydown={onDialogKeydown}>
-    <header class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-border)] p-5">
+    <header
+      class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-content-table-border,#e4e4e4)] p-5">
       <div>
         <h1 id="reauth-dialog-title" class="text-xl font-semibold">Re-authenticate {name}</h1>
         <p class="text-sm opacity-75">ToolHive reports this server as unauthenticated.</p>
@@ -187,8 +189,7 @@ function onDialogKeydown(event: KeyboardEvent): void {
           data-testid="reauth-unavailable"
           class="mt-4 flex items-center gap-3 rounded border border-red-600 bg-red-600/10 p-3">
           <span class="flex-1">ToolHive server unavailable</span>
-          <button type="button" class="rounded border px-3 py-1" disabled={pending} onclick={() => void submit()}
-            >Retry</button>
+          <Button type="secondary" disabled={pending} onclick={() => void submit()}>Retry</Button>
         </div>
       {/if}
       {#if fieldError}
@@ -198,12 +199,12 @@ function onDialogKeydown(event: KeyboardEvent): void {
       {/if}
     </div>
 
-    <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--pd-border)] p-4">
-      <button type="button" class="rounded border border-[var(--pd-border)] px-4 py-2" onclick={close}>Cancel</button>
+    <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--pd-content-table-border,#e4e4e4)] p-4">
+      <Button type="secondary" onclick={close}>Cancel</Button>
       <button
         type="button"
         data-testid="reauth-submit"
-        class="rounded bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50"
+        class="rounded-[6px] border border-[var(--pd-button-primary-border,transparent)] bg-[var(--pd-button-primary-bg,#8e51ff)] px-4 py-2 font-semibold text-[var(--pd-button-primary-text,#ffffff)] shadow-[0px_1px_4px_0px_var(--pd-shadow-color,rgba(0,0,0,0.14))] hover:bg-[var(--pd-button-primary-hover-bg,#9f78ff)] disabled:opacity-50"
         disabled={pending}
         aria-busy={pending}
         onclick={() => void submit()}>{pending ? 'Restarting…' : 'Restart and re-authenticate'}</button>

@@ -97,6 +97,7 @@
 import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
+import { Button, Spinner } from '@podman-desktop/ui-svelte';
 import type { ServerInfo, Workload } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 import { queryParam } from '../lib/queryParam';
@@ -345,8 +346,7 @@ onDestroy(() => {
         <button type="button" class="thv-button" data-testid="edit-configuration" onclick={editAction}
           >Edit configuration</button>
       {/if}
-      <button type="button" class="thv-button" aria-label="Refresh" disabled={loading} onclick={refresh}
-        >Refresh</button>
+      <Button type="secondary" aria-label="Refresh" disabled={loading} onclick={refresh}>Refresh</Button>
     </div>
   </div>
 
@@ -379,7 +379,9 @@ onDestroy(() => {
     {#if error}
       <ErrorBanner error={error} onRetry={loadOverview} pending={loading} />
     {:else if loading && !workload}
-      <div role="status">Loading MCP server…</div>
+      <div role="status" class="flex items-center gap-2">
+        <Spinner size="1em" label="Loading MCP server" />Loading MCP server…
+      </div>
     {:else if workload}
       <DetailOverview
         workload={workload}
@@ -409,7 +411,9 @@ onDestroy(() => {
     {#if logsError}
       <ErrorBanner error={logsError} onRetry={() => loadLogs(logKind)} pending={logsLoading} />
     {:else if logsLoading && logs === ''}
-      <div role="status">Loading logs…</div>
+      <div role="status" class="flex items-center gap-2">
+        <Spinner size="1em" label="Loading logs" />Loading logs…
+      </div>
     {:else}
       <LogViewer logs={logs} />
     {/if}

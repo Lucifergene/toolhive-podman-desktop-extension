@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy } from 'svelte';
+import { Button } from '@podman-desktop/ui-svelte';
 import { dialogFocus } from './dialogFocus';
 import { focusHeading } from './focusHeading';
 import type { RegistryServer } from '/@shared/src/types';
@@ -149,9 +150,8 @@ function onKeydown(event: KeyboardEvent): void {
     </div>
 
     <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--thv-border)] p-4">
-      <button type="button" class="thv-button" onclick={() => onClose()}>Close</button>
-      <button type="button" class="thv-button thv-button-primary" onclick={() => onConfigure(server)}
-        >Configure installation</button>
+      <Button type="secondary" onclick={() => onClose()}>Close</Button>
+      <Button type="primary" onclick={() => onConfigure(server)}>Configure installation</Button>
     </footer>
   </div>
 </div>

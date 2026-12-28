@@ -70,6 +70,7 @@
 
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { Button } from '@podman-desktop/ui-svelte';
 import type { Workload } from '/@shared/src/types';
 import { formatStatus } from './serverTable';
 
@@ -173,7 +174,7 @@ function onWindowKeydown(e: KeyboardEvent) {
       authoritative.
     </p>
     <div class="dialog-foot">
-      <button type="button" class="thv-button" onclick={onCancel}>Cancel</button>
+      <Button type="secondary" onclick={onCancel}>Cancel</Button>
       <button type="button" class="thv-button thv-button-primary" data-testid="confirm-bulk-start" onclick={onConfirm}
         >Start</button>
     </div>

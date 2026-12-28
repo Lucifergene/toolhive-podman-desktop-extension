@@ -5,6 +5,8 @@ export type RegistryView = 'grid' | 'list';
 </script>
 
 <script lang="ts">
+import { Input } from '@podman-desktop/ui-svelte';
+
 /**
  * Registry controls row (locked mockup: .registry-controls): search box, Local/Remote type
  * select and the Cards/List view toggle.
@@ -30,13 +32,34 @@ let {
 
 <div class="registry-controls">
   <div class="registry-toolbar-left">
-    <input
-      type="search"
-      aria-label="Search registry"
-      placeholder="Search MCP servers..."
-      value={query}
-      disabled={disabled}
-      oninput={event => onSearchInput((event.currentTarget as HTMLInputElement).value)} />
+    <!-- Library Input composed like SearchInput (icon + clearable) but with the exact
+         aria-label, placeholder and type=search the tests and smoke select on. -->
+    <div class="registry-search">
+      <Input
+        type="search"
+        aria-label="Search registry"
+        placeholder="Search MCP servers..."
+        value={query}
+        disabled={disabled}
+        clearable
+        oninput={event => onSearchInput((event.currentTarget as HTMLInputElement).value)}>
+        {#snippet left()}
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="w-4 h-4 mx-1 text-(--pd-input-field-icon)"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            role="img">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+          </svg>
+        {/snippet}
+      </Input>
+    </div>
     <label class="text-sm text-[var(--thv-muted)]">
       Type
       <select aria-label="Registry type filter" bind:value={typeFilter} disabled={disabled}>

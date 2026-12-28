@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { Button, Checkbox, Input, Spinner } from '@podman-desktop/ui-svelte';
 import { dialogFocus } from './dialogFocus';
 import { formatStatus } from './serverTable';
 import { toolhiveClient } from '../api/client';
@@ -112,8 +113,11 @@ const requiresAcknowledgement = status === 'running';
 const groupOptions = $derived(
   groups.some(g => g.name === group) ? groups : [...groups, { name: group, registered_clients: [] }],
 );
-const inputClass =
-  'w-full rounded border border-[var(--pd-border)] bg-[var(--pd-input-bg)] px-2 py-1.5 text-[var(--pd-input-text)]';
+// Selects stay native <select> controls (the library Dropdown replaces them with a
+// button/popup that changes DOM semantics and keyboard behavior); they keep the
+// boxed look on real host tokens.
+const selectClass =
+  'w-full rounded border border-[var(--pd-content-table-border,#e4e4e4)] bg-[var(--pd-content-bg)] px-2 py-1.5 text-[var(--pd-default-text,inherit)]';
 const subtleText = 'text-sm opacity-75';
 const maxErrorLength = 300;
 
@@ -421,9 +425,10 @@ function onDialogKeydown(event: KeyboardEvent): void {
     aria-labelledby="edit-configuration-title"
     tabindex="-1"
     data-testid="edit-configuration-dialog"
-    class="flex max-h-[min(92vh,900px)] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[var(--pd-border)] bg-[var(--pd-content-bg)] text-[var(--pd-content-fg)] shadow-xl"
+    class="flex max-h-[min(92vh,900px)] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[var(--pd-content-table-border,#e4e4e4)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
     onkeydown={onDialogKeydown}>
-    <header class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-border)] p-5">
+    <header
+      class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-content-table-border,#e4e4e4)] p-5">
       <div>
         <h1 id="edit-configuration-title" class="text-xl font-semibold">Edit MCP server</h1>
         <p class={subtleText}>Editing {name} · current status: {status === '' ? 'unknown' : formatStatus(status)}</p>
@@ -433,19 +438,17 @@ function onDialogKeydown(event: KeyboardEvent): void {
     </header>
 
     {#if loading}
-      <div role="status" class="p-5">Loading configuration…</div>
+      <div role="status" class="flex items-center gap-2 p-5">
+        <Spinner size="1em" label="Loading configuration" />Loading configuration…
+      </div>
     {:else if loadError}
       <div class="p-5">
         <div role="alert" class="rounded border border-red-600 bg-red-600/10 p-3">
           The configuration could not be loaded from ToolHive.
         </div>
         <div class="mt-3 flex justify-end gap-3">
-          <button type="button" class="rounded border border-[var(--pd-border)] px-4 py-2" onclick={close}
-            >Close</button>
-          <button
-            type="button"
-            class="rounded bg-teal-700 px-4 py-2 font-semibold text-white"
-            onclick={() => void load()}>Retry</button>
+          <Button type="secondary" onclick={close}>Close</Button>
+          <Button type="primary" onclick={() => void load()}>Retry</Button>
         </div>
       </div>
     {:else if config}
@@ -459,15 +462,13 @@ function onDialogKeydown(event: KeyboardEvent): void {
           </div>
 
           {#if requiresAcknowledgement}
-            <label class="mb-5 flex items-start gap-2" data-testid="edit-acknowledgement">
-              <input
-                type="checkbox"
-                aria-label="Acknowledge that {name} will be stopped and recreated"
-                bind:checked={acknowledged} />
-              <span
-                ><strong>{name} is running.</strong> Applying changes stops, deletes and recreates it — accept the downtime
-                to continue.</span>
-            </label>
+            <div class="mb-5" data-testid="edit-acknowledgement">
+              <Checkbox bind:checked={acknowledged} title="Acknowledge that {name} will be stopped and recreated">
+                <span
+                  ><strong>{name} is running.</strong> Applying changes stops, deletes and recreates it — accept the downtime
+                  to continue.</span>
+              </Checkbox>
+            </div>
           {/if}
 
           <div class="mb-5 grid gap-4 sm:grid-cols-2">
@@ -481,11 +482,11 @@ function onDialogKeydown(event: KeyboardEvent): void {
             </div>
           </div>
 
-          <fieldset class="mb-5 flex flex-col gap-3 rounded border border-[var(--pd-border)] p-4">
+          <fieldset class="mb-5 flex flex-col gap-3 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
             <legend class="px-1 font-semibold">Transport and proxy</legend>
             <label class="flex flex-col gap-1">
               Transport
-              <select class={inputClass} aria-label="Transport" bind:value={transport}>
+              <select class={selectClass} aria-label="Transport" bind:value={transport}>
                 <option value="stdio">stdio</option><option value="sse">SSE</option><option value="streamable-http"
                   >Streamable HTTP</option>
               </select>
@@ -493,7 +494,7 @@ function onDialogKeydown(event: KeyboardEvent): void {
             <label class="flex flex-col gap-1">
               Proxy mode {#if transport !== 'stdio'}<span class={subtleText}>Derived from transport</span>{/if}
               <select
-                class={inputClass}
+                class={selectClass}
                 aria-label="Proxy mode"
                 bind:value={proxyMode}
                 disabled={transport !== 'stdio'}>
@@ -503,10 +504,8 @@ function onDialogKeydown(event: KeyboardEvent): void {
             <div class="grid gap-4 sm:grid-cols-2">
               <label class="flex flex-col gap-1">
                 Proxy port
-                <input
-                  class={inputClass}
+                <Input
                   type="text"
-                  inputmode="numeric"
                   aria-label="Proxy port"
                   bind:value={proxyPort}
                   aria-invalid={!!fieldErrors.proxyPort} />
@@ -516,10 +515,8 @@ function onDialogKeydown(event: KeyboardEvent): void {
               </label>
               <label class="flex flex-col gap-1">
                 Target port
-                <input
-                  class={inputClass}
+                <Input
                   type="text"
-                  inputmode="numeric"
                   aria-label="Target port"
                   bind:value={targetPort}
                   aria-invalid={!!fieldErrors.targetPort} />
@@ -530,11 +527,11 @@ function onDialogKeydown(event: KeyboardEvent): void {
             </div>
           </fieldset>
 
-          <fieldset class="mb-5 flex flex-col gap-2 rounded border border-[var(--pd-border)] p-4">
+          <fieldset class="mb-5 flex flex-col gap-2 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
             <legend class="px-1 font-semibold">Command arguments</legend>
             {#each argumentRows as row, index (row.id)}
               <div class="flex gap-2">
-                <input class={inputClass} aria-label={`Command argument ${index + 1}`} bind:value={row.value} />
+                <Input aria-label={`Command argument ${index + 1}`} bind:value={row.value} />
                 <button
                   type="button"
                   aria-label={`Remove command argument ${index + 1}`}
@@ -542,20 +539,21 @@ function onDialogKeydown(event: KeyboardEvent): void {
                   onclick={() => (argumentRows = argumentRows.filter(item => item.id !== row.id))}>Remove</button>
               </div>
             {/each}
-            <button type="button" class="self-start text-teal-700 underline" onclick={addArgument}
-              >Add command argument</button>
+            <button
+              type="button"
+              class="self-start text-[var(--pd-default-text-link,#8e51ff)] underline"
+              onclick={addArgument}>Add command argument</button>
           </fieldset>
 
-          <fieldset class="mb-5 flex flex-col gap-2 rounded border border-[var(--pd-border)] p-4">
+          <fieldset class="mb-5 flex flex-col gap-2 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
             <legend class="px-1 font-semibold">Environment variables</legend>
             {#each envRows as row, index (row.id)}
               <div class="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
-                <input
-                  class={inputClass}
+                <Input
                   aria-label={`Env key ${index + 1}`}
                   bind:value={row.key}
                   aria-invalid={!!fieldErrors[`envKey${row.id}`]} />
-                <input class={inputClass} aria-label={`Env value ${index + 1}`} bind:value={row.value} />
+                <Input aria-label={`Env value ${index + 1}`} bind:value={row.value} />
                 <button
                   type="button"
                   aria-label={`Remove env ${index + 1}`}
@@ -564,21 +562,26 @@ function onDialogKeydown(event: KeyboardEvent): void {
               </div>
             {/each}
             {#if fieldErrors.env}<p role="alert" class="text-sm text-red-600">{fieldErrors.env}</p>{/if}
-            <button type="button" class="self-start text-teal-700 underline" onclick={addEnv}>Add env var</button>
+            <button
+              type="button"
+              class="self-start text-[var(--pd-default-text-link,#8e51ff)] underline"
+              onclick={addEnv}>Add env var</button>
           </fieldset>
 
           {#if capabilities?.secrets === true}
-            <fieldset class="mb-5 flex flex-col gap-3 rounded border border-[var(--pd-border)] p-4">
+            <fieldset
+              class="mb-5 flex flex-col gap-3 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
               <legend class="px-1 font-semibold">Secrets</legend>
               <p class={subtleText}>
                 Secret references into ToolHive's secret store — values are never shown or sent here.
               </p>
               {#each secretRows as row, index (row.id)}
-                <div class="grid gap-2 rounded border border-[var(--pd-border)] p-3 sm:grid-cols-2">
+                <div
+                  class="grid gap-2 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-3 sm:grid-cols-2">
                   <label class="flex flex-col gap-1">
                     Stored secret
                     <select
-                      class={inputClass}
+                      class={selectClass}
                       aria-label={`Stored secret ${index + 1}`}
                       bind:value={row.name}
                       aria-invalid={!!fieldErrors[`secretName${row.id}`]}>
@@ -590,8 +593,7 @@ function onDialogKeydown(event: KeyboardEvent): void {
                       >{/if}
                   </label>
                   <label class="flex flex-col gap-1">
-                    Secret target<input
-                      class={inputClass}
+                    Secret target<Input
                       aria-label={`Secret target ${index + 1}`}
                       bind:value={row.target}
                       aria-invalid={!!fieldErrors[`secretTarget${row.id}`]} />{#if fieldErrors[`secretTarget${row.id}`]}
@@ -610,21 +612,21 @@ function onDialogKeydown(event: KeyboardEvent): void {
           {/if}
 
           {#if capabilities?.volumes === true}
-            <fieldset class="mb-5 flex flex-col gap-3 rounded border border-[var(--pd-border)] p-4">
+            <fieldset
+              class="mb-5 flex flex-col gap-3 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
               <legend class="px-1 font-semibold">Storage volumes</legend>
               {#each volumeRows as row, index (row.id)}
-                <div class="grid gap-2 rounded border border-[var(--pd-border)] p-3 sm:grid-cols-2">
+                <div
+                  class="grid gap-2 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-3 sm:grid-cols-2">
                   <label class="flex flex-col gap-1">
-                    Host path<input
-                      class={inputClass}
+                    Host path<Input
                       aria-label={`Host path ${index + 1}`}
                       bind:value={row.host}
                       aria-invalid={!!fieldErrors[`volumeHost${row.id}`]} />{#if fieldErrors[`volumeHost${row.id}`]}
                       <span role="alert" class="text-sm text-red-600">{fieldErrors[`volumeHost${row.id}`]}</span>{/if}
                   </label>
                   <label class="flex flex-col gap-1">
-                    Container path<input
-                      class={inputClass}
+                    Container path<Input
                       aria-label={`Container path ${index + 1}`}
                       bind:value={row.container}
                       aria-invalid={!!fieldErrors[
@@ -635,7 +637,7 @@ function onDialogKeydown(event: KeyboardEvent): void {
                   </label>
                   <label class="flex flex-col gap-1">
                     Access mode<select
-                      class={inputClass}
+                      class={selectClass}
                       aria-label={`Access mode ${index + 1}`}
                       bind:value={row.accessMode}
                       ><option value="ro">Read-only</option><option value="rw">Read-write</option></select>
@@ -648,49 +650,45 @@ function onDialogKeydown(event: KeyboardEvent): void {
                 </div>
               {/each}
               {#if fieldErrors.volumes}<p role="alert" class="text-sm text-red-600">{fieldErrors.volumes}</p>{/if}
-              <button type="button" class="self-start text-teal-700 underline" onclick={addVolume}>Add volume</button>
+              <button
+                type="button"
+                class="self-start text-[var(--pd-default-text-link,#8e51ff)] underline"
+                onclick={addVolume}>Add volume</button>
             </fieldset>
           {/if}
 
-          <fieldset class="mb-5 flex flex-col gap-3 rounded border border-[var(--pd-border)] p-4">
+          <fieldset class="mb-5 flex flex-col gap-3 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
             <legend class="px-1 font-semibold">Network access</legend>
-            <label class="flex items-start gap-2">
-              <input type="checkbox" aria-label="Network isolation" bind:checked={networkIsolation} />
+            <Checkbox bind:checked={networkIsolation} title="Network isolation">
               <span
                 ><strong>Network isolation</strong><br /><span class={subtleText}
                   >Filter outbound traffic through ToolHive's proxy. This setting is always sent explicitly — a missing
                   value would re-enable isolation upstream.</span
                 ></span>
-            </label>
-            <label class="flex items-start gap-2">
-              <input
-                type="checkbox"
-                aria-label="Allow host machine access"
-                bind:checked={allowGateway}
-                disabled={capabilities?.podmanHostAccess !== true} />
+            </Checkbox>
+            <Checkbox
+              bind:checked={allowGateway}
+              title="Allow host machine access"
+              disabled={capabilities?.podmanHostAccess !== true}>
               <span
                 ><strong>Allow host machine access</strong><br /><span class={subtleText}
                   >{capabilities?.podmanHostAccess === true
                     ? 'Allow this server to reach services on the Podman host.'
                     : 'Requires ToolHive v0.80.0 or newer.'}</span
                 ></span>
-            </label>
+            </Checkbox>
           </fieldset>
 
           {#if capabilities?.groups === true}
-            <fieldset class="flex flex-col gap-2 rounded border border-[var(--pd-border)] p-4">
+            <fieldset class="flex flex-col gap-2 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
               <legend class="px-1 font-semibold">Group</legend>
-              <select class={inputClass} aria-label="Group" bind:value={group}>
+              <select class={selectClass} aria-label="Group" bind:value={group}>
                 {#each groupOptions as g (g.name)}<option value={g.name}>{g.name}</option>{/each}
               </select>
               <p class={subtleText}>The group must exist; unknown groups are rejected by ToolHive.</p>
               {#if newGroupOpen}
                 <div class="flex flex-wrap gap-2">
-                  <input
-                    class={inputClass}
-                    aria-label="New group name"
-                    placeholder="new-group"
-                    bind:value={newGroupName} />
+                  <Input aria-label="New group name" placeholder="new-group" bind:value={newGroupName} />
                   <button
                     type="button"
                     class="shrink-0 rounded border px-3 py-1"
@@ -698,8 +696,10 @@ function onDialogKeydown(event: KeyboardEvent): void {
                     onclick={() => void createNewGroup()}>Create group</button>
                 </div>
               {:else}
-                <button type="button" class="self-start text-teal-700 underline" onclick={() => (newGroupOpen = true)}
-                  >New group…</button>
+                <button
+                  type="button"
+                  class="self-start text-[var(--pd-default-text-link,#8e51ff)] underline"
+                  onclick={() => (newGroupOpen = true)}>New group…</button>
               {/if}
               {#if fieldErrors.group}<span role="alert" class="text-sm text-red-600">{fieldErrors.group}</span>{/if}
             </fieldset>
@@ -719,13 +719,12 @@ function onDialogKeydown(event: KeyboardEvent): void {
           {/if}
         </div>
 
-        <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--pd-border)] p-4">
-          <button type="button" class="rounded border border-[var(--pd-border)] px-4 py-2" onclick={close}
-            >Cancel</button>
+        <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--pd-content-table-border,#e4e4e4)] p-4">
+          <Button type="secondary" onclick={close}>Cancel</Button>
           <button
             type="submit"
             data-testid="edit-submit"
-            class="rounded bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50"
+            class="rounded-[6px] border border-[var(--pd-button-primary-border,transparent)] bg-[var(--pd-button-primary-bg,#8e51ff)] px-4 py-2 font-semibold text-[var(--pd-button-primary-text,#ffffff)] shadow-[0px_1px_4px_0px_var(--pd-shadow-color,rgba(0,0,0,0.14))] hover:bg-[var(--pd-button-primary-hover-bg,#9f78ff)] disabled:opacity-50"
             disabled={pending || loading || (requiresAcknowledgement && !acknowledged)}
             aria-busy={pending}>{pending ? 'Applying…' : 'Apply changes'}</button>
         </footer>

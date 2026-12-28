@@ -956,7 +956,10 @@ describe('Workloads table: selection model (F1-03)', () => {
 
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Select server a' }));
     await tick(0);
-    expect(selectAllBox().indeterminate).toBe(true);
+    // The library Checkbox renders the partial state as its indeterminate icon
+    // (it does not set the native input.indeterminate property).
+    const icon = selectAllBox().closest('label')?.querySelector('svg');
+    expect(icon).toHaveClass('text-[var(--pd-input-checkbox-indeterminate)]');
     expect(selectAllBox().checked).toBe(false);
     expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
   });

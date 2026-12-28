@@ -28,7 +28,6 @@
 :root {
   /* Accent: the host's accent roles (accent1-based; purple in the default theme). */
   --thv-accent: var(--pd-button-primary-bg, #8e51ff);
-  --thv-accent-strong: var(--pd-button-primary-hover-bg, #9f78ff);
   --thv-accent-soft: var(--pd-default-item-hover, color-mix(in srgb, var(--thv-accent) 10%, transparent));
 
   /* Lines and secondary text. */
@@ -38,7 +37,6 @@
   /* Status tones: host state/status roles. */
   --thv-success: var(--pd-status-running, #3c8d47);
   --thv-warning: var(--pd-state-warning, oklch(55.4% 0.135 66.442));
-  --thv-info: var(--pd-state-info, #8e51ff);
   --thv-danger: var(--pd-state-error, #b1380b);
   --thv-danger-text: var(--pd-state-error, #b1380b);
   /* Yellow is illegible as raw text on light surfaces; keep blending it into the
@@ -46,16 +44,14 @@
   --thv-warning-text: color-mix(in srgb, var(--thv-warning) 40%, var(--pd-default-text, #222222));
 
   /*
-   * Local aliases for --pd-* names no Podman Desktop release registers
-   * (verified against the v1.31.0 color registry): RunForm,
-   * EditConfigurationDialog, ReauthDialog and RegistryConfigureDialog reference
-   * them, and the inline style shims they used to carry were centralized here.
-   * Remove these together with the usages in Stage 2+.
+   * Local alias for a --pd-* name no Podman Desktop release registers (verified
+   * against the v1.31.0 color registry): AddServerDialog and
+   * RegistryConfigureDialog (the remote-installs worker's files) still reference
+   * it. RunForm, EditConfigurationDialog and ReauthDialog migrated to real host
+   * tokens in Stage 2; remove this alias together with those remaining usages in
+   * the follow-up that swaps their primitives.
    */
   --pd-border: var(--thv-border);
-  --pd-input-bg: var(--pd-content-bg, transparent);
-  --pd-input-text: var(--pd-default-text, inherit);
-  --pd-content-fg: var(--pd-default-text, inherit);
 }
 
 html,
@@ -119,44 +115,87 @@ textarea {
   padding: 1.25rem;
 }
 
+/*
+ * Buttons that cannot become library `Button` components yet (they carry a
+ * data-testid or type="submit" the library component drops/hardcodes) keep the
+ * .thv-button* classes, restyled here onto the library's own button language
+ * (same tokens, min-height, radius, shadow) so swapped and native buttons match.
+ */
 .thv-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  min-height: 2rem;
-  border: 1px solid var(--thv-border);
-  border-radius: 0.375rem;
-  padding: 0.375rem 0.75rem;
-  background: transparent;
-  color: inherit;
+  min-height: 28px;
+  min-width: 28px;
+  border: 1px solid var(--pd-button-secondary-border, #e4e4e4);
+  border-radius: 6px;
+  padding: 5px 16px;
+  background: var(--pd-button-secondary-bg, transparent);
+  color: var(--pd-button-secondary-text, inherit);
   font-weight: 500;
+  line-height: 15px;
   cursor: pointer;
 }
 
 .thv-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--pd-default-text, #777) 7%, transparent);
+  background: var(--pd-button-secondary-hover-bg, color-mix(in srgb, var(--pd-default-text, #777) 7%, transparent));
+}
+
+.thv-button:focus-visible {
+  outline: 2px solid var(--pd-button-focus-ring, var(--thv-accent));
+  outline-offset: 2px;
 }
 
 .thv-button:disabled {
+  border-color: transparent;
+  background: var(--pd-button-disabled-bg, #e5e5e5);
+  color: var(--pd-button-disabled-text, #9c9c9c);
   cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .thv-button-primary {
-  border-color: var(--thv-accent);
-  background: var(--thv-accent);
-  color: var(--pd-button-primary-text, white);
+  border-color: var(--pd-button-primary-border, var(--thv-accent));
+  background: var(--pd-button-primary-bg, #8e51ff);
+  color: var(--pd-button-primary-text, #ffffff);
+  box-shadow: 0 1px 4px 0 var(--pd-shadow-color, rgba(0, 0, 0, 0.14));
 }
 
 .thv-button-primary:hover:not(:disabled) {
-  border-color: var(--thv-accent-strong);
-  background: var(--thv-accent-strong);
+  background: var(--pd-button-primary-hover-bg, #9f78ff);
+}
+
+.thv-button-primary:focus-visible {
+  outline: 2px solid var(--pd-button-focus-ring, var(--thv-accent));
+  outline-offset: 2px;
+}
+
+.thv-button-primary:disabled {
+  border-color: transparent;
+  background: var(--pd-button-disabled-bg, #e5e5e5);
+  color: var(--pd-button-disabled-text, #9c9c9c);
+  box-shadow: none;
 }
 
 .thv-button-danger {
-  border-color: var(--thv-danger);
-  color: var(--thv-danger-text);
+  border-color: var(--pd-button-danger-border, var(--thv-danger));
+  background: var(--pd-button-danger-bg, #b1380b);
+  color: var(--pd-button-danger-text, #ffffff);
+}
+
+.thv-button-danger:hover:not(:disabled) {
+  background: var(--pd-button-danger-hover-bg, color-mix(in srgb, var(--thv-danger) 85%, #000000));
+}
+
+.thv-button-danger:focus-visible {
+  outline: 2px solid var(--pd-button-focus-ring-danger, var(--thv-danger));
+  outline-offset: 2px;
+}
+
+.thv-button-danger:disabled {
+  border-color: transparent;
+  background: var(--pd-button-disabled-bg, #e5e5e5);
+  color: var(--pd-button-disabled-text, #9c9c9c);
 }
 
 .thv-table-frame,
@@ -205,11 +244,6 @@ textarea {
   text-underline-offset: 0.15em;
 }
 
-.thv-button[aria-selected='true'] {
-  border-color: var(--thv-accent);
-  background: var(--thv-accent-soft);
-}
-
 .thv-alert-error {
   border-color: color-mix(in srgb, var(--thv-danger) 45%, transparent);
   background: color-mix(in srgb, var(--thv-danger) 9%, var(--pd-content-bg, transparent));
@@ -236,7 +270,7 @@ input[type='radio'] {
 
 .status-running {
   background: var(--pd-status-running-bg, color-mix(in srgb, var(--thv-success) 20%, transparent));
-  color: var(--thv-success);
+  color: var(--pd-status-running, #3c8d47);
 }
 
 .status-pending {
@@ -245,8 +279,8 @@ input[type='radio'] {
 }
 
 .status-spawned {
-  background: color-mix(in srgb, var(--thv-info) 20%, transparent);
-  color: var(--thv-info);
+  background: color-mix(in srgb, var(--pd-state-info, #8e51ff) 20%, transparent);
+  color: var(--pd-state-info, #8e51ff);
 }
 
 .status-grey {
@@ -272,19 +306,10 @@ input[type='radio'] {
   flex-wrap: wrap;
 }
 
-.registry-controls input[type='search'] {
+/* Width home for the library Input-based search field (locked mockup: 315px). */
+.registry-controls .registry-search {
   width: 315px;
   max-width: 100%;
-  border: 0;
-  border-bottom: 1px solid var(--thv-muted);
-  border-radius: 0;
-  padding: 6px 2px;
-  background: transparent;
-  color: var(--pd-default-text, inherit);
-}
-
-.registry-controls input[type='search']::placeholder {
-  color: var(--thv-muted);
 }
 
 .registry-controls select {
@@ -510,7 +535,7 @@ input[type='radio'] {
     grid-template-columns: 1fr;
   }
 
-  .registry-controls input[type='search'] {
+  .registry-controls .registry-search {
     width: 100%;
   }
 
