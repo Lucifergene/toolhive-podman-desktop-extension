@@ -290,7 +290,7 @@ function focusPageHeading(node: HTMLElement): void {
           <ErrorBanner error={error} onRetry={() => load(query.trim())} pending={loading} />
         {/if}
 
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="registry-toolbar-row flex flex-wrap items-center justify-between gap-3">
           <strong class="registry-count" aria-live="polite"
             >{visible.length}
             {visible.length === 1 ? 'entry' : 'entries'}
