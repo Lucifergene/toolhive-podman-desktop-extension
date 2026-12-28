@@ -193,11 +193,11 @@ describe('RegistryConfigureDialog', () => {
     expect(api.createWorkload).not.toHaveBeenCalled();
   });
 
-  test('self-defines the --pd-border alias (no Podman Desktop release registers that token)', () => {
+  test('no longer self-defines --pd-* aliases (app.css owns them since the ui-svelte Stage 1 token layer)', () => {
     renderDialog(local);
-    // Sibling dialogs (RunForm, EditConfigurationDialog, ReauthDialog) define this alias inline;
-    // without it input borders degrade to currentcolor on every host version.
-    expect(screen.getByRole('presentation').getAttribute('style')).toContain('--pd-border:');
+    // --pd-border and friends are not host registry tokens on any Podman Desktop release;
+    // app.css :root centralizes the aliases, so the dialog must not carry an inline shim.
+    expect(screen.getByRole('presentation').getAttribute('style')).toBeNull();
   });
 
   test('Escape closes and returns focus to the trigger that opened the dialog', async () => {
