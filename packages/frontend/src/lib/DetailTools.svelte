@@ -55,7 +55,7 @@ const hasFilter = $derived(filterEntries.length > 0);
 </script>
 
 <section class="detail-tools" data-testid="detail-tools">
-  <h2 class="text-lg font-semibold">Tools</h2>
+  <h2 class="thv-details-heading text-lg font-semibold">Tools</h2>
   {#if hasFilter}
     <p class="intro">ToolHive exposes only the tools named in this workload's configured filter to MCP clients:</p>
     <ul class="tool-filter" data-testid="tools-filter-list">

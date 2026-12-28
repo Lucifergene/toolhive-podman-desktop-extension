@@ -17,6 +17,7 @@
     "watch": "vite --mode development build -w"
   },
   "dependencies": {
+    "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "@podman-desktop/ui-svelte": "1.31.0",
     "svelte-fa": "^4.0.0",
     "tinro": "^0.6.12"

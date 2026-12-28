@@ -12,6 +12,11 @@
   --text-base: 12px;
   --text-lg: 14px;
   --text-xl: 16px;
+  /* D10 (S2): native titles pair 16px with a 24px line-height (Podman Desktop's
+     own tailwind config). Tailwind v4's default text-xl ratio computes 22.4px —
+     the 1.6px shortfall every NavPage title showed. The library's detail title
+     keeps its own 20px line-height through its explicit leading-tight. */
+  --text-xl--line-height: 24px;
   --text-2xl: 18px;
 }
 
@@ -194,6 +199,19 @@ label:has(input[type='checkbox']:focus-visible) {
   border: 1px solid var(--thv-border);
   border-radius: 0.5rem;
   background: var(--pd-content-bg, transparent);
+}
+
+/*
+ * D10 (S2): the detail page's section headings (Overview / Tools /
+ * Configuration) share the native DetailsTitle role — 14px/600 carried by the
+ * components' text-lg font-semibold, colored with the table's sub-secondary
+ * accent role instead of a per-page foreground default. Settings' own section
+ * headings deliberately stay on the page's default heading color: only the
+ * detail surfaces use this role. Fallback is the host's light-theme value
+ * (accent1) for the standalone webview.
+ */
+.thv-details-heading {
+  color: var(--pd-table-body-text-sub-secondary, #8e51ff);
 }
 
 .thv-link {
@@ -472,6 +490,13 @@ input[type='radio'] {
 
 .registry-card-foot .thv-link {
   white-space: nowrap;
+  /* Carryover from TERRA-1 (AC06 28px interactive minimum): the text-styled
+     More-details action measured ~18px tall in the single-column layout. The
+     link look and the foot's space-between placement are unchanged — only the
+     hit box grows to the native action minimum. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
 }
 
 .registry-badge {

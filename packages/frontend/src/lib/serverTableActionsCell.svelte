@@ -32,18 +32,20 @@
   cursor: not-allowed;
 }
 
-.icon-button svg {
-  width: 14px;
+/* D12: the host icon family (FontAwesome solid via svelte-fa — the same
+     faPlay/faStop glyphs native row actions use) replaces the hand-drawn
+     stroke-only SVGs. The svg element is svelte-fa's own, so the sizing rule
+     goes through :global; the FA path fills with currentColor, and the height
+     drives the width through the glyph's aspect ratio. */
+.icon-button :global(svg) {
+  width: auto;
   height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 </style>
 
 <script lang="ts">
+import { faPlay, faRotateRight, faStop } from '@fortawesome/free-solid-svg-icons';
+import { Fa } from 'svelte-fa';
 import { getContext } from 'svelte';
 import { serverTableContextKey, type ServerRow, type ServerTableContext } from './serverTableContext';
 import RowMenu from './RowMenu.svelte';
@@ -70,7 +72,7 @@ const locked = (): boolean => object.busy || object.deleting;
       title="Start {object.name}"
       disabled={locked()}
       onclick={() => ctx.runAction(object.name, 'start')}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 3 10 7-10 7Z"></path></svg>
+      <Fa icon={faPlay} />
     </button>
   {:else}
     <button
@@ -80,7 +82,7 @@ const locked = (): boolean => object.busy || object.deleting;
       title="Stop {object.name}"
       disabled={locked()}
       onclick={() => ctx.runAction(object.name, 'stop')}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12"></rect></svg>
+      <Fa icon={faStop} />
     </button>
   {/if}
   <button
@@ -90,9 +92,7 @@ const locked = (): boolean => object.busy || object.deleting;
     title="Restart server {object.name}"
     disabled={locked() || object.workload.status === 'stopped'}
     onclick={() => ctx.runAction(object.name, 'restart')}>
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M16 7a6.5 6.5 0 1 0 .3 5M16 3v4h-4"></path>
-    </svg>
+    <Fa icon={faRotateRight} />
   </button>
   <RowMenu
     name={object.name}

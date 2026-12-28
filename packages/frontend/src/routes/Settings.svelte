@@ -80,6 +80,70 @@
   margin: 18px 0;
 }
 
+/*
+ * D01: token-equivalent shells for the Registry tab's public form fields.
+ * The library Input component drops data-testid (no rest props) and the
+ * library Dropdown changes the select's DOM/keyboard semantics, so these
+ * mirror ui-svelte 1.31.0's Input.svelte affordance instead (AC06 documented
+ * equivalent): a transparent resting surface with a visible bottom stroke
+ * (S5), the host hover stroke/background, and the focus-within highlighted
+ * full border + rounded container + focused background (S8). Fallbacks are
+ * the host's own light-theme values so the standalone webview keeps the
+ * affordance. Bindings, labels, test ids and clearing semantics are
+ * untouched — only the field chrome changes.
+ */
+.field-shell {
+  display: flex;
+  align-items: center;
+  padding: 4px; /* px-1 py-1 */
+  background: var(--pd-input-field-bg, transparent);
+  border: 1px solid transparent;
+  border-bottom: 1px solid var(--pd-input-field-stroke, #aaabac);
+}
+
+.field-shell:hover {
+  background: var(--pd-input-field-hover-bg, transparent);
+  border-bottom-color: var(--pd-input-field-hover-stroke, #8e51ff);
+}
+
+.field-shell:focus-within {
+  background: var(--pd-input-field-focused-bg, #f6f6f6);
+  border: 1px solid var(--pd-input-field-hover-stroke, #8e51ff);
+  border-radius: 6px; /* rounded-md, on the focused container only */
+}
+
+.field-shell input,
+.field-shell select {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  padding: 0 2px; /* px-0.5 */
+  background: transparent;
+  color: var(--pd-input-field-focused-text, inherit);
+  font-size: 12px; /* S2: field values are body text, not the 11px label class */
+}
+
+.field-shell input::placeholder {
+  color: var(--pd-input-field-placeholder-text, #5c5c5c);
+  opacity: 1;
+}
+
+.field-shell select:disabled {
+  color: var(--pd-input-field-disabled-text, #aaabac);
+}
+
+/* The library Input rests disabled/readonly fields on the readonly stroke
+   with no hover/focus treatment; the source select mirrors that while an
+   apply is in flight. */
+.field-shell-disabled,
+.field-shell-disabled:hover,
+.field-shell-disabled:focus-within {
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 1px solid var(--pd-input-field-stroke-readonly, #707073);
+}
+
 /* Mockup .dialog-foot: right-aligned action row of the secrets modals. */
 .dialog-foot {
   display: flex;
@@ -92,7 +156,7 @@
 <script lang="ts">
 import { focusHeading } from '../lib/focusHeading';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
-import { Button, LinearProgress, Modal } from '@podman-desktop/ui-svelte';
+import { Button, Checkbox, LinearProgress, Modal } from '@podman-desktop/ui-svelte';
 import { onMount } from 'svelte';
 import { router } from 'tinro';
 import type { RegistryAuthStatus, RegistryOAuthConfig, ServerInfo, UpdateRegistryAuthConfig } from '/@shared/src/types';
@@ -244,8 +308,13 @@ async function download(): Promise<void> {
   }
 }
 
-async function onToggle(event: Event): Promise<void> {
-  const next = (event.currentTarget as HTMLInputElement).checked;
+/**
+ * D01: the connect-only checkbox is the library Checkbox (host family). The
+ * library input reports its new checked state through onclick; the optimistic
+ * set + revert-on-failure semantics are unchanged, and bind:checked keeps the
+ * rendered state driven by getConfiguration's report.
+ */
+async function onToggle(next: boolean): Promise<void> {
   const prev = connectOnly;
   connectOnly = next;
   try {
@@ -623,7 +692,7 @@ async function confirmDeleteSecret(): Promise<void> {
 </script>
 
 <div class="thv-page">
-  <h1 class="text-xl font-semibold outline-none" use:focusHeading>Settings</h1>
+  <h1 class="text-xl font-bold outline-none" use:focusHeading>Settings</h1>
   <!-- Shared ErrorBanner (PB): one error surface across Workloads/Registry/Detail/Settings.
        Settings has no dedicated retry action (Start server / Download thv already re-run
        the failed operation), so the banner renders without onRetry per its props. -->
@@ -730,10 +799,13 @@ async function confirmDeleteSecret(): Promise<void> {
       {/if}
     {/if}
     <div class="thv-card flex flex-col gap-3 p-4">
-      <label class="flex items-center gap-2">
-        <input type="checkbox" checked={connectOnly} onchange={onToggle} />
+      <Checkbox
+        class="text-sm"
+        bind:checked={connectOnly}
+        title="Connect only to an existing ToolHive server"
+        onclick={onToggle}>
         <span>Connect only to an existing ToolHive server</span>
-      </label>
+      </Checkbox>
       <p class="text-sm text-[var(--thv-muted)]">
         Takes effect after reloading the extension / restarting Podman Desktop
       </p>
@@ -768,62 +840,80 @@ async function confirmDeleteSecret(): Promise<void> {
       <div class="thv-card flex flex-col gap-3 p-4">
         <label class="flex flex-col gap-1 text-sm font-medium">
           Source type
-          <select data-testid="registry-source-select" bind:value={sourceKind} disabled={applying}>
-            <option value="default">ToolHive default</option>
-            <option value="url">Remote JSON URL</option>
-            <option value="file">Local JSON file</option>
-            <option value="api">Registry server API</option>
-          </select>
+          <span class="field-shell{applying ? ' field-shell-disabled' : ''}">
+            <select data-testid="registry-source-select" bind:value={sourceKind} disabled={applying}>
+              <option value="default">ToolHive default</option>
+              <option value="url">Remote JSON URL</option>
+              <option value="file">Local JSON file</option>
+              <option value="api">Registry server API</option>
+            </select>
+          </span>
         </label>
         {#if sourceKind === 'url'}
           <label class="flex flex-col gap-1 text-sm">
             Registry URL
-            <input
-              data-testid="registry-source-input"
-              bind:value={sourceInput}
-              placeholder="https://example.com/registry.json" />
+            <span class="field-shell">
+              <input
+                data-testid="registry-source-input"
+                bind:value={sourceInput}
+                placeholder="https://example.com/registry.json" />
+            </span>
           </label>
         {:else if sourceKind === 'file'}
           <label class="flex flex-col gap-1 text-sm">
             Local file path
-            <input data-testid="registry-source-input" bind:value={sourceInput} placeholder="/path/to/registry.json" />
+            <span class="field-shell">
+              <input
+                data-testid="registry-source-input"
+                bind:value={sourceInput}
+                placeholder="/path/to/registry.json" />
+            </span>
           </label>
         {:else if sourceKind === 'api'}
           <label class="flex flex-col gap-1 text-sm">
             Registry API URL
-            <input
-              data-testid="registry-source-input"
-              bind:value={sourceInput}
-              placeholder="https://registry.example.com" />
+            <span class="field-shell">
+              <input
+                data-testid="registry-source-input"
+                bind:value={sourceInput}
+                placeholder="https://registry.example.com" />
+            </span>
           </label>
         {/if}
         {#if sourceKind === 'url' || sourceKind === 'api'}
-          <label class="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              data-testid="registry-allow-private-ip"
-              bind:checked={allowPrivateIp}
-              disabled={applying} />
+          <Checkbox
+            class="text-sm"
+            bind:checked={allowPrivateIp}
+            disabled={applying}
+            title="Allow private IP addresses">
             <span>Allow private IP addresses</span>
-          </label>
+          </Checkbox>
         {/if}
 
         <h3 class="mt-2 text-base font-semibold">OAuth configuration</h3>
         <label class="flex flex-col gap-1 text-sm">
           Issuer
-          <input data-testid="registry-oauth-issuer" bind:value={issuer} placeholder="https://accounts.example.com" />
+          <span class="field-shell">
+            <input data-testid="registry-oauth-issuer" bind:value={issuer} placeholder="https://accounts.example.com" />
+          </span>
         </label>
         <label class="flex flex-col gap-1 text-sm">
           Client ID
-          <input data-testid="registry-oauth-client-id" bind:value={clientId} />
+          <span class="field-shell">
+            <input data-testid="registry-oauth-client-id" bind:value={clientId} />
+          </span>
         </label>
         <label class="flex flex-col gap-1 text-sm">
           Scopes
-          <input data-testid="registry-oauth-scopes" bind:value={scopesText} placeholder="openid, profile" />
+          <span class="field-shell">
+            <input data-testid="registry-oauth-scopes" bind:value={scopesText} placeholder="openid, profile" />
+          </span>
         </label>
         <label class="flex flex-col gap-1 text-sm">
           Audience
-          <input data-testid="registry-oauth-audience" bind:value={audience} />
+          <span class="field-shell">
+            <input data-testid="registry-oauth-audience" bind:value={audience} />
+          </span>
         </label>
         <p class="text-xs text-[var(--thv-muted)]">
           Public OAuth fields only — no client secret exists on this surface. Empty fields clear the configuration.

@@ -8,8 +8,11 @@ import type { ServerTableContext } from './serverTableContext';
 /**
  * The Name cell renders inside the library Table, so its spec mounts the real
  * adapter (which provides the row-scoped table context) and asserts per row:
- * the MCP glyph before the name link, green for the exact `running` status and
- * muted for every other status — including remote rows.
+ * the D06 status tile before the name link — green (filled) exactly for the
+ * `running` status, degraded for the warning statuses, a spinner for the
+ * transitions and a neutral outline for everything else — including remote
+ * rows. The tile is a visual mapping only: the exact backend status text and
+ * the warning text tone keep their own assertions below.
  */
 
 const w = (name: string, status = 'running', extra: Partial<Workload> = {}): Workload => ({
@@ -54,31 +57,77 @@ function iconOf(name: string): HTMLElement {
 
 afterEach(cleanup);
 
-describe('ServerTableNameCell MCP glyph', () => {
-  test('renders the decorative glyph before the name link in every row, remotes included', async () => {
+describe('ServerTableNameCell status tile (D06)', () => {
+  test('renders the tile before the name link in every row, remotes included', async () => {
     await mountTable([w('alpha'), w('bravo', 'stopped'), remote('charlie')]);
     for (const name of ['alpha', 'bravo', 'charlie']) {
       const row = rowOf(name);
       const icon = within(row).getByTestId('row-server-icon');
-      const link = within(row).getByRole('link', { name });
+      // The glyph the tile carries stays decorative; the status text carries the state.
       expect(icon.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
-      // The glyph precedes the detail link in the name line.
+      // The tile precedes the detail link in the name row.
+      const link = within(row).getByRole('link', { name });
       expect(icon.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
   });
 
-  test('the glyph is green exactly for the running status — local and remote alike', async () => {
+  test('running is a green filled tile with the exact status as its title — local and remote alike', async () => {
     await mountTable([w('alpha', 'running'), remote('bravo', 'running')]);
-    expect(iconOf('alpha')).toHaveClass('row-icon-running');
-    expect(iconOf('bravo')).toHaveClass('row-icon-running');
+    for (const name of ['alpha', 'bravo']) {
+      const icon = iconOf(name);
+      expect(icon).toHaveClass('status-tile-running');
+      expect(icon).toHaveClass('status-tile-solid');
+      expect(icon).not.toHaveClass('status-tile-degraded');
+      expect(icon).toHaveAttribute('title', 'running');
+    }
   });
 
-  test.each(['stopped', 'starting', 'unhealthy', 'error', 'unauthenticated', 'auth_retrying'])(
-    'the glyph stays muted (never green) for status %s',
+  test('warning statuses get the degraded filled tile, distinguishable from stopped', async () => {
+    await mountTable([
+      w('alpha', 'unhealthy'),
+      w('bravo', 'error'),
+      remote('charlie', 'unauthenticated'),
+      w('delta', 'unknown'),
+      w('echo', 'policy_stopped'),
+    ]);
+    for (const name of ['alpha', 'bravo', 'charlie', 'delta', 'echo']) {
+      const icon = iconOf(name);
+      expect(icon).toHaveClass('status-tile-degraded');
+      expect(icon).toHaveClass('status-tile-solid');
+      expect(icon).not.toHaveClass('status-tile-running');
+    }
+  });
+
+  test.each(['starting', 'stopping', 'removing'])(
+    'transition %s never presents as confirmed running: neutral outline with a spinner',
     async status => {
       await mountTable([w('alpha', status), remote('bravo', status)]);
-      expect(iconOf('alpha')).not.toHaveClass('row-icon-running');
-      expect(iconOf('bravo')).not.toHaveClass('row-icon-running');
+      for (const name of ['alpha', 'bravo']) {
+        const icon = iconOf(name);
+        expect(icon).toHaveClass('status-tile-outline');
+        expect(icon).not.toHaveClass('status-tile-running');
+        expect(icon).not.toHaveClass('status-tile-degraded');
+        // The native in-flight treatment: a spinner in place of the glyph.
+        expect(icon.querySelector('[role="status"]')).not.toBeNull();
+      }
     },
   );
+
+  test.each(['stopped', 'auth_retrying'])('inactive status %s is a neutral outline tile, never green', async status => {
+    await mountTable([w('alpha', status), remote('bravo', status)]);
+    for (const name of ['alpha', 'bravo']) {
+      const icon = iconOf(name);
+      expect(icon).toHaveClass('status-tile-outline');
+      expect(icon).not.toHaveClass('status-tile-running');
+      expect(icon).not.toHaveClass('status-tile-degraded');
+    }
+  });
+
+  test('the exact backend status text keeps its own tone beside the tile', async () => {
+    await mountTable([w('alpha', 'unhealthy'), w('bravo', 'auth_retrying')]);
+    expect(within(rowOf('alpha')).getByTestId('row-status')).toHaveClass('warning');
+    expect(within(rowOf('alpha')).getByTestId('row-status')).toHaveTextContent('unhealthy');
+    expect(within(rowOf('bravo')).getByTestId('row-status')).not.toHaveClass('warning');
+    expect(within(rowOf('bravo')).getByTestId('row-status')).toHaveTextContent('auth retrying');
+  });
 });

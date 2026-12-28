@@ -26,23 +26,34 @@
 
 .filters {
   display: flex;
-  gap: 5px;
   overflow: auto;
 }
 
+/* D11: the native detail-section tab roles (Tab.svelte consumes the
+   --pd-tab-* host tokens) — selected text/underline, hover underline on
+   unselected tabs only, and the native 16px horizontal text inset
+   (anchor px-4 py-2 + wrapper pb-1: 8px text inset, 12px above the 3px
+   underline). The buttons keep their local section-switch semantics;
+   the accent-colored resource FILTER buttons on the Servers page are a
+   different native pattern and stay untouched. Fallbacks are the host's
+   light-theme values for the standalone webview. */
 .tab {
   border: 0;
   border-bottom: 3px solid transparent;
   background: none;
-  color: var(--thv-muted);
-  padding: 8px 13px;
+  color: var(--pd-tab-text, var(--thv-muted));
+  padding: 8px 16px 12px;
   white-space: nowrap;
   cursor: pointer;
 }
 
+.tab:not([aria-pressed='true']):hover {
+  border-bottom-color: var(--pd-tab-hover, transparent);
+}
+
 .tab[aria-pressed='true'] {
-  border-bottom-color: var(--thv-accent);
-  color: var(--thv-accent);
+  border-bottom-color: var(--pd-tab-highlight, var(--thv-accent));
+  color: var(--pd-tab-text-highlight, #464649);
 }
 
 .toolbar {
@@ -113,17 +124,6 @@
 .log-toggle button[aria-pressed='true'] {
   background: color-mix(in srgb, var(--pd-default-text, #777) 12%, transparent);
   color: var(--pd-default-text, inherit);
-}
-
-/* The MCP glyph in the page header (next to the workload name): same
-   exact-status color rule as the Servers table rows. */
-.detail-icon {
-  display: inline-flex;
-  color: var(--thv-muted);
-}
-
-.detail-icon-running {
-  color: var(--thv-success);
 }
 
 .callout {
@@ -201,8 +201,8 @@ import DetailTools from '../lib/DetailTools.svelte';
 import EditConfigurationDialog from '../lib/EditConfigurationDialog.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import LogViewer from '../lib/LogViewer.svelte';
-import McpServerIcon from '../lib/McpServerIcon.svelte';
 import ReauthDialog from '../lib/ReauthDialog.svelte';
+import StatusTile from '../lib/StatusTile.svelte';
 
 /**
  * Server detail page (F4, locked mockup: docs/design/toolhive-ui/index.html).
@@ -553,11 +553,9 @@ onDestroy(() => {
 <div class="detail-page" {@attach focusPageHeading}>
   <DetailsPage title={name} breadcrumbLeftPart="MCP Servers" onbreadcrumbClick={backToList} onclose={closeDetail}>
     {#snippet iconSnippet()}
-      <span
-        class="detail-icon {displayStatus === 'running' ? 'detail-icon-running' : ''}"
-        data-testid="detail-server-icon">
-        <McpServerIcon />
-      </span>
+      <!-- D06: the native detail-header status tile (StatusIcon geometry at the
+           native detail size — a 24px glyph in the tile), exact-status driven. -->
+      <StatusTile status={displayStatus} size={24} data-testid="detail-server-icon" />
     {/snippet}
     {#snippet actionsSnippet()}
       <div class="actions">

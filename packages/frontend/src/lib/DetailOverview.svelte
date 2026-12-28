@@ -205,7 +205,7 @@ onDestroy(() => {
 </script>
 
 <section class="detail-summary" data-testid="detail-overview">
-  <h2 class="text-lg font-semibold">Overview</h2>
+  <h2 class="thv-details-heading text-lg font-semibold">Overview</h2>
   <dl class="meta">
     <dt>Endpoint</dt>
     <dd>

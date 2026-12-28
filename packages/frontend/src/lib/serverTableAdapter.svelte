@@ -75,10 +75,20 @@
   border-radius: 2px;
 }
 
-.sort-mark {
+/* D12: the native Table's sort marks — FontAwesome solid glyphs (faSort /
+   faSortUp / faSortDown) through svelte-fa — replace the 9px text arrows.
+   The svg is svelte-fa's own, so the rules go through :global; height drives
+   width through the glyph's aspect ratio. */
+.sort-button :global(.sort-mark) {
   margin-left: 3px;
-  font-size: 9px;
-  opacity: 0.65;
+  width: auto;
+  height: 11px;
+}
+
+/* Native Table: only the UNsorted column's mark takes the header-unsorted
+   role; the active mark keeps the header text color. */
+.sort-button :global(.sort-mark-unsorted) {
+  color: var(--pd-table-header-unsorted, #464649);
 }
 
 .srv-loading-row {
@@ -165,6 +175,9 @@
  * `selected` set unchanged.
  */
 import { setContext } from 'svelte';
+import { faSort, faSortDown, faSortUp } from '@fortawesome/free-solid-svg-icons';
+import type { IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { Fa } from 'svelte-fa';
 import { Checkbox, Spinner, Table, TableColumn, TableRow, TableSimpleColumn } from '@podman-desktop/ui-svelte';
 import type { Workload } from '/@shared/src/types';
 import { workloadType, type SortKey } from './serverTable';
@@ -245,10 +258,10 @@ const sortableColumns: Array<{ key: SortKey; label: string; className: string }>
   { key: 'image', label: 'Image / endpoint', className: 'col-image secondary-col' },
 ];
 
-/** The ▲/▼/↕ mark each column header shows (mockup). */
-function sortMark(key: SortKey): string {
-  if (sortBy !== key) return '↕';
-  return sortDir === 'asc' ? '▲' : '▼';
+/** The sort mark each column header shows (D12: the native Table icon family). */
+function sortIcon(key: SortKey): IconDefinition {
+  if (sortBy !== key) return faSort;
+  return sortDir === 'asc' ? faSortUp : faSortDown;
 }
 
 /** aria-sort for each column header. */
@@ -317,7 +330,7 @@ $effect(() => {
             aria-label="Sort by {col.key}; currently {sortBy === col.key ? sortDir : 'unsorted'}"
             onclick={() => onSort?.(col.key)}>
             {col.label}
-            <span class="sort-mark" aria-hidden="true">{sortMark(col.key)}</span>
+            <Fa icon={sortIcon(col.key)} class="sort-mark{sortBy === col.key ? '' : ' sort-mark-unsorted'}" />
           </button>
         {/if}
       </div>

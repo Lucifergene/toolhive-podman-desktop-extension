@@ -106,7 +106,7 @@ function secretRefText(ref: WorkloadSecretReference): string {
 </script>
 
 <section class="detail-configuration" data-testid="detail-configuration">
-  <h2 class="text-lg font-semibold">Configuration</h2>
+  <h2 class="thv-details-heading text-lg font-semibold">Configuration</h2>
   <dl class="meta">
     <dt>Source</dt>
     <dd class={source ? 'mono' : 'mono muted'} data-testid="config-source">{source || '—'}</dd>
