@@ -14,7 +14,7 @@ import type { ServerRow } from './serverTableContext';
 import { workloadImage } from './serverTable';
 
 /**
- * The Image / upstream cell of a Servers table row: containers show their
+ * The Image / endpoint cell of a Servers table row: containers show their
  * image (`package`), remotes the local proxy `url` (payload spike D1).
  */
 let { object }: { object: ServerRow } = $props();

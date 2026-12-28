@@ -69,7 +69,7 @@ export function workloadType(w: Workload): 'Local container' | 'Remote' {
 }
 
 /**
- * The Image / upstream column: containers show their image (`package`); remotes show the local
+ * The Image / endpoint column: containers show their image (`package`); remotes show the local
  * proxy `url` — the upstream remote URL is detail-page-only data (payload spike D1).
  */
 export function workloadImage(w: Workload): string {
@@ -111,7 +111,7 @@ export function filterWorkloads(workloads: Workload[], query: WorkloadQuery): Wo
   });
 }
 
-/** Sortable columns (mockup: Name, Type, Group, Image / upstream). */
+/** Sortable columns (mockup: Name, Type, Group, Image / endpoint). */
 export type SortKey = 'name' | 'source' | 'group' | 'image';
 export type SortDirection = 'asc' | 'desc';
 
