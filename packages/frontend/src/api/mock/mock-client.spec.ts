@@ -25,6 +25,8 @@ const FULL_SURFACE = [
   'searchRegistry',
   'refreshRegistry',
   'listSecretKeys',
+  'createOrUpdateSecret',
+  'deleteSecret',
   'createWorkload',
   'dismissCreate',
   'beginVolumePathSelection',
@@ -151,6 +153,39 @@ describe('mock lifecycle operations (kick-off + poll, like the real backend)', (
     await expect(client.getWorkloadStatus('playwright')).resolves.toEqual({ status: 'running' });
     await expect(client.getWorkloadStatus('new-server')).resolves.toEqual({ status: 'starting' });
     await expect(client.getWorkloadStatus('ghost')).rejects.toMatchObject({ status: 404 });
+  });
+
+  test('the default scenario scripts the mockup bulk-start example: one accepted, one failed', async () => {
+    // VP-B / visual-pass-1 MCP Servers #4: selecting atlassian + playwright must
+    // reproduce the locked mockup's outcome, not an all-success run.
+    const client = createMockToolHiveClient();
+    const results = await client.bulkStartWorkloads(['atlassian', 'playwright']);
+    expect(results).toEqual([
+      {
+        name: 'atlassian',
+        accepted: false,
+        error: { status: 400, message: 'Start request failed; server remains Unhealthy.' },
+      },
+      { name: 'playwright', accepted: true },
+    ]);
+    // The failed start left the workload untouched: still unhealthy, like the mockup.
+    await expect(client.getWorkloadStatus('atlassian')).resolves.toEqual({ status: 'unhealthy' });
+    // The single-start path rejects with the same scripted failure, hydrated into the
+    // typed REST error (method/path prefix + status + body).
+    await expect(client.startWorkload('atlassian')).rejects.toMatchObject({
+      name: 'ToolHiveApiError',
+      status: 400,
+      message: expect.stringContaining('Start request failed; server remains Unhealthy.'),
+    });
+  });
+
+  test('an explicit startFailures scenario replaces the mockup default', async () => {
+    const client = createMockToolHiveClient({ startFailures: {} });
+    const results = await client.bulkStartWorkloads(['atlassian', 'playwright']);
+    expect(results).toEqual([
+      { name: 'atlassian', accepted: true },
+      { name: 'playwright', accepted: true },
+    ]);
   });
 });
 
@@ -652,5 +687,37 @@ describe('mock logs and secrets', () => {
     expect((await client.getProxyLogs('github')).logs).toContain('proxy listening');
     await expect(client.getLogs('ghost')).rejects.toMatchObject({ status: 404 });
     await expect(client.listSecretKeys()).resolves.toEqual(['github']);
+  });
+
+  test('the secrets store is mutable: create, replace and delete round-trip key names only', async () => {
+    const client = createMockToolHiveClient();
+    expect(await client.listSecretKeys()).toEqual(['github']);
+    // Create: a new key appears in the list.
+    await client.createOrUpdateSecret('atlassian-token', 'value-one');
+    expect(await client.listSecretKeys()).toEqual(['github', 'atlassian-token']);
+    // Replace: the existing key is re-written WITHOUT a duplicate row.
+    await client.createOrUpdateSecret('github', 'value-two');
+    expect(await client.listSecretKeys()).toEqual(['github', 'atlassian-token']);
+    // Delete: the key disappears; deleting it again rejects 404 typed.
+    await client.deleteSecret('github');
+    expect(await client.listSecretKeys()).toEqual(['atlassian-token']);
+    await expect(client.deleteSecret('github')).rejects.toMatchObject({ status: 404 });
+    await expect(client.deleteSecret('github')).rejects.toBeInstanceOf(ToolHiveApiError);
+  });
+
+  test('each mock instance seeds a fresh secrets store (no leakage between clients)', async () => {
+    const first = createMockToolHiveClient();
+    const second = createMockToolHiveClient();
+    await first.createOrUpdateSecret('created-by-first', 'value');
+    expect(await second.listSecretKeys()).toEqual(['github']);
+  });
+
+  test('secret values never surface: only key names cross the read surface', async () => {
+    const client = createMockToolHiveClient();
+    const canary = 'raw-value-never-rendered';
+    await client.createOrUpdateSecret('github', canary);
+    const keys = await client.listSecretKeys();
+    expect(keys).toEqual(['github']);
+    expect(JSON.stringify(keys)).not.toContain(canary);
   });
 });

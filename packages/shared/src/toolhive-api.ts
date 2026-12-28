@@ -154,6 +154,28 @@ export interface ToolHiveRedesignApi extends ToolHiveApi {
    * or when the engine list / navigation call itself fails — never a silent no-op.
    */
   openContainerView(name: string, view: ContainerView): Promise<void>;
+  /**
+   * Stores a secret VALUE in the default store under `key`, creating or replacing it
+   * (Settings → ToolHive Secrets; the value is sent once and never read back —
+   * listSecretKeys stays the only read surface, names only).
+   *
+   * Upstream v0.80.0 has NO single upsert endpoint (pkg/api/v1/secrets.go): the POST
+   * rejects 409 when the key already exists (its existence check runs whenever the
+   * provider can read, which the encrypted default provider can), and the
+   * PUT /secrets/default/keys/{key} rejects 404 when the key does not — so the
+   * backend composes them: POST first, PUT on 409. Resolves once ToolHive accepted
+   * the write; a 404 from the fallback (key deleted concurrently) or any other
+   * typed rejection surfaces unchanged.
+   */
+  createOrUpdateSecret(key: string, value: string): Promise<void>;
+  /**
+   * Deletes a secret key from the default store — DELETE /secrets/default/keys/{key},
+   * verified present at thv v0.80.0 (204 No Content; 404 typed when the key is
+   * already gone). Workloads referencing the key keep their references and may fail
+   * until a replacement value is stored — the UI's confirmation states this; the
+   * extension never deletes secrets during workload cleanup (ADR 0003).
+   */
+  deleteSecret(key: string): Promise<void>;
 }
 
 /** Native Podman Desktop container destinations openContainerView can navigate to. */

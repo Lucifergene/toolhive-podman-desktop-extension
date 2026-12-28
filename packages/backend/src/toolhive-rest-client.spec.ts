@@ -109,6 +109,40 @@ describe('ToolHiveRestClient', () => {
     expect(recorded[0].method).toBe('POST');
   });
 
+  test('updateSecretKey puts the value under the key path with no key in the body', async () => {
+    reply(200, '{"key":"stored-token","message":"Secret updated successfully"}');
+    await expect(new ToolHiveRestClient(sock).updateSecretKey('token', 'test-secret-value')).resolves.toBeUndefined();
+    expect(recorded).toEqual([
+      { method: 'PUT', url: '/api/v1beta/secrets/default/keys/token', body: '{"value":"test-secret-value"}' },
+    ]);
+  });
+
+  test('updateSecretKey propagates a typed not-found without writing', async () => {
+    reply(404, 'secret not found');
+    await expect(new ToolHiveRestClient(sock).updateSecretKey('ghost', 'test-secret-value')).rejects.toMatchObject({
+      name: 'ToolHiveApiError',
+      status: 404,
+    });
+    expect(recorded).toHaveLength(1);
+  });
+
+  test('deleteSecretKey deletes the encoded key path and accepts no-content', async () => {
+    reply(204, '');
+    await expect(new ToolHiveRestClient(sock).deleteSecretKey('key with space')).resolves.toBeUndefined();
+    expect(recorded).toEqual([
+      { method: 'DELETE', url: '/api/v1beta/secrets/default/keys/key%20with%20space', body: '' },
+    ]);
+  });
+
+  test('deleteSecretKey propagates a typed not-found', async () => {
+    reply(404, 'secret not found');
+    await expect(new ToolHiveRestClient(sock).deleteSecretKey('ghost')).rejects.toMatchObject({
+      name: 'ToolHiveApiError',
+      status: 404,
+    });
+    expect(recorded).toHaveLength(1);
+  });
+
   test('refreshRegistry posts to the default registry and accepts empty success', async () => {
     reply(204, '');
     await expect(new ToolHiveRestClient(sock).refreshRegistry()).resolves.toBeUndefined();

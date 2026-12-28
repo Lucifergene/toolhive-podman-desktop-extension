@@ -22,12 +22,64 @@
   border-bottom-color: var(--thv-accent);
   color: var(--thv-accent);
 }
+
+/* Mockup .table + .callout, scoped to the Secrets section (the shared table adapter is
+   workload-specific; secrets rows are a plain two-column table). */
+.secrets-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 8px;
+  text-align: left;
+  table-layout: fixed;
+}
+
+.secrets-table th {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--thv-muted);
+  font-weight: 650;
+  padding: 0 12px;
+}
+
+.secrets-table td {
+  background: var(--pd-content-bg, transparent);
+  padding: 8px 12px;
+  border-top: 1px solid var(--thv-border);
+  border-bottom: 1px solid var(--thv-border);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.secrets-actions-col {
+  width: 45%;
+}
+
+.secrets-key {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
+.secrets-callout {
+  border-left: 2px solid var(--thv-accent);
+  background: var(--pd-content-bg, transparent);
+  padding: 12px 15px;
+  font-size: 11px;
+  color: var(--thv-muted);
+  margin: 18px 0;
+}
+
+/* Mockup .dialog-foot: right-aligned action row of the secrets modals. */
+.dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
 </style>
 
 <script lang="ts">
 import { focusHeading } from '../lib/focusHeading';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
-import { Button, LinearProgress } from '@podman-desktop/ui-svelte';
+import { Button, LinearProgress, Modal } from '@podman-desktop/ui-svelte';
 import { onMount } from 'svelte';
 import type { RegistryAuthStatus, RegistryOAuthConfig, ServerInfo, UpdateRegistryAuthConfig } from '/@shared/src/types';
 import { AUTH_POLL_ATTEMPTS, AUTH_POLL_INTERVAL_MS, type RegistryAuthUi } from '../lib/registryAuthFlow';
@@ -52,11 +104,13 @@ const POLL_MS = 1000;
 const FOLLOW_MAX_MS = 60_000;
 const FOLLOW_MAX_CONSECUTIVE_RPC_FAILURES = 3;
 
-// --- Settings sections (mockup tab nav: Connection & startup / Registry / Diagnostics) ----
-type SettingsTab = 'connection' | 'registry' | 'diagnostics';
+// --- Settings sections (mockup tab nav: Connection & startup / Registry / ToolHive Secrets / Diagnostics) ----
+type SettingsTab = 'connection' | 'registry' | 'secrets' | 'diagnostics';
 let activeTab = $state<SettingsTab>('connection');
 /** B3 capability gate: the whole Registry tab is absent unless advertised (same rule as the Registry page). */
 const registryAuthSupported = $derived(info?.capabilities?.registryAuth === true);
+/** Same capability gate for the Secrets tab: the store RPCs exist only on thv v0.79.0+. */
+const secretsSupported = $derived(info?.capabilities?.secrets === true);
 
 // --- Registry source + OAuth configuration (RG) -------------------------------------------
 /** The registry source kinds of the upstream RegistryType enum (CONTRACTS.registryTypes). */
@@ -445,6 +499,83 @@ async function signOut(): Promise<void> {
     signingOut = false;
   }
 }
+
+// --- ToolHive Secrets section (VP-B) --------------------------------------------------------
+
+/** Key NAMES only — raw values never cross the read RPC, never render, never persist here. */
+let secretKeys = $state<string[] | undefined>();
+/** The write dialog: 'new' takes a name + value; 'replace' fixes the key to re-write. */
+let secretDialog = $state<{ mode: 'new' } | { mode: 'replace'; key: string } | undefined>();
+let secretName = $state('');
+/** The value being written — lives only in this form field until submit, then is dropped. */
+let secretValue = $state('');
+let secretSaving = $state(false);
+/** The key whose Delete… confirmation is armed. */
+let secretDeleteKey = $state<string | undefined>();
+let secretDeleting = $state(false);
+
+/** Loads the key list (tab open and every post-write refresh). */
+async function loadSecretKeys(): Promise<void> {
+  try {
+    const keys = await toolhiveClient.listSecretKeys();
+    if (destroyed) return;
+    secretKeys = keys;
+  } catch (e) {
+    if (!destroyed) error = asBanner(e);
+  }
+}
+
+function openSecretDialog(mode: 'new' | 'replace', key?: string): void {
+  secretDialog = mode === 'replace' && key ? { mode: 'replace', key } : { mode: 'new' };
+  secretName = key ?? '';
+  secretValue = '';
+}
+
+/** Every close path (Cancel, Escape, submit) drops the value from form memory. */
+function closeSecretDialog(): void {
+  secretDialog = undefined;
+  secretName = '';
+  secretValue = '';
+}
+
+/**
+ * Create or replace a value (both flows are the same upstream write — the backend
+ * composes POST/PUT): the value is sent once and never read back; the refreshed key
+ * list is the only outcome this UI renders.
+ */
+async function saveSecret(): Promise<void> {
+  if (!secretDialog || secretSaving) return;
+  const key = secretDialog.mode === 'replace' ? secretDialog.key : secretName.trim();
+  if (!key || !secretValue) return; // upstream rejects both-missing with 400; gate locally
+  secretSaving = true;
+  try {
+    await toolhiveClient.createOrUpdateSecret(key, secretValue);
+    if (destroyed) return;
+    closeSecretDialog();
+    await loadSecretKeys();
+  } catch (e) {
+    if (!destroyed) error = asBanner(e);
+  } finally {
+    secretSaving = false;
+  }
+}
+
+/** Confirms the armed delete; the refreshed list is the proof, never a local mutation. */
+async function confirmDeleteSecret(): Promise<void> {
+  const key = secretDeleteKey;
+  if (!key || secretDeleting) return;
+  secretDeleting = true;
+  try {
+    await toolhiveClient.deleteSecret(key);
+    if (destroyed) return;
+    secretDeleteKey = undefined;
+    await loadSecretKeys();
+  } catch (e) {
+    if (!destroyed) error = asBanner(e);
+  } finally {
+    secretDeleting = false;
+  }
+}
 </script>
 
 <div class="thv-page">
@@ -467,6 +598,17 @@ async function signOut(): Promise<void> {
         data-testid="settings-tab-registry"
         aria-pressed={activeTab === 'registry'}
         onclick={() => (activeTab = 'registry')}>Registry</button>
+    {/if}
+    {#if secretsSupported}
+      <button
+        type="button"
+        class="tab"
+        data-testid="settings-tab-secrets"
+        aria-pressed={activeTab === 'secrets'}
+        onclick={() => {
+          activeTab = 'secrets';
+          void loadSecretKeys();
+        }}>ToolHive Secrets</button>
     {/if}
     <button
       type="button"
@@ -546,7 +688,7 @@ async function signOut(): Promise<void> {
     <div class="thv-card flex flex-col gap-3 p-4">
       <label class="flex items-center gap-2">
         <input type="checkbox" checked={connectOnly} onchange={onToggle} />
-        <span>Connect only (never spawn thv)</span>
+        <span>Connect only to an existing ToolHive server</span>
       </label>
       <p class="text-sm text-[var(--thv-muted)]">
         Takes effect after reloading the extension / restarting Podman Desktop
@@ -750,6 +892,65 @@ async function signOut(): Promise<void> {
         </div>
       {/if}
     </section>
+  {:else if activeTab === 'secrets' && secretsSupported}
+    <!-- VP-B: the mockup's ToolHive Secrets section. Key NAMES only cross the read
+         RPC; values live in the write dialog's form field alone and are dropped the
+         moment the write resolves (ADR 0003's invariant, applied to Settings). -->
+    <section data-testid="secrets-settings">
+      <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">ToolHive Secrets</h2>
+          <p class="text-sm text-[var(--thv-muted)]">
+            Manage secret names and replace values without revealing stored credentials.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="thv-button thv-button-primary"
+          data-testid="secret-new"
+          onclick={() => openSecretDialog('new')}>New secret</button>
+      </div>
+
+      <table class="secrets-table" data-testid="secrets-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th class="secrets-actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#if secretKeys?.length === 0}
+            <tr>
+              <td colspan="2" class="text-[var(--thv-muted)]">No secrets stored yet.</td>
+            </tr>
+          {/if}
+          {#each secretKeys ?? [] as key (key)}
+            <tr data-testid="secret-row">
+              <td class="secrets-key">{key}</td>
+              <td>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    class="thv-button"
+                    aria-label="Replace value for {key}"
+                    onclick={() => openSecretDialog('replace', key)}>Replace value</button>
+                  <button
+                    type="button"
+                    class="thv-button"
+                    aria-label="Delete {key}"
+                    onclick={() => (secretDeleteKey = key)}>Delete…</button>
+                </div>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+
+      <p class="secrets-callout">
+        ToolHive secrets and Podman container-engine secrets are separate stores. Deleting a workload must not silently
+        delete shared secrets.
+      </p>
+    </section>
   {:else}
     <!-- F1-07: the community/not-endorsed statement, exactly as the mockup's Diagnostics
          section shows it. Understated — a plain metadata row, no banner. -->
@@ -764,5 +965,74 @@ async function signOut(): Promise<void> {
         </dl>
       </div>
     </section>
+  {/if}
+
+  {#if secretDialog}
+    <!-- The mockup's "Write a secret" modal: masked value input, value sent once and
+         never read back. Replace mode fixes the key (re-naming would create a different
+         secret, not replace this one). -->
+    <Modal
+      name={secretDialog.mode === 'new' ? 'Write a secret' : `Replace ${secretDialog.key}`}
+      focusContainer
+      ignoreFocusOut
+      onclose={closeSecretDialog}>
+      <div class="p-5" data-testid="secret-dialog">
+        <h2 class="mb-3 text-base font-semibold">
+          {secretDialog.mode === 'new' ? 'Write a secret' : `Replace ${secretDialog.key}`}
+        </h2>
+        {#if secretDialog.mode === 'new'}
+          <label class="mb-3 flex flex-col gap-1 text-sm font-medium">
+            Secret name
+            <input data-testid="secret-name-input" bind:value={secretName} placeholder="api-token" />
+          </label>
+        {:else}
+          <p class="mb-3 text-sm">
+            Secret name <span class="secrets-key">{secretDialog.key}</span>
+          </p>
+        {/if}
+        <label class="mb-3 flex flex-col gap-1 text-sm font-medium">
+          New value
+          <input data-testid="secret-value-input" bind:value={secretValue} type="password" autocomplete="off" />
+        </label>
+        <p class="mb-1 text-xs text-[var(--thv-muted)]">
+          The value is sent to ToolHive once and never read back — stored values are never retrieved for display.
+        </p>
+        <div class="dialog-foot">
+          <Button type="secondary" aria-label="Cancel secret" onclick={closeSecretDialog}>Cancel</Button>
+          <Button type="primary" disabled={secretSaving} onclick={saveSecret}>
+            {secretDialog.mode === 'new' ? 'Create secret' : 'Replace value'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  {/if}
+
+  {#if secretDeleteKey}
+    <!-- Honest confirmation: deleting a shared secret is a cross-workload blast-radius
+         action (ADR 0003: references survive, values do not). -->
+    <Modal
+      name={`Delete ${secretDeleteKey}?`}
+      focusContainer
+      ignoreFocusOut
+      onclose={() => (secretDeleteKey = undefined)}>
+      <div class="p-5" data-testid="secret-delete-dialog">
+        <h2 class="mb-2 text-base font-semibold">Delete {secretDeleteKey}?</h2>
+        <p class="mb-1 text-sm">
+          Remove this secret from ToolHive's default store? Workloads referencing it keep the reference and may fail
+          until a replacement value is stored.
+        </p>
+        <div class="dialog-foot">
+          <Button
+            type="secondary"
+            aria-label="Cancel delete {secretDeleteKey}"
+            onclick={() => (secretDeleteKey = undefined)}>Cancel</Button>
+          <Button
+            type="danger"
+            aria-label="Confirm delete {secretDeleteKey}"
+            disabled={secretDeleting}
+            onclick={confirmDeleteSecret}>Delete secret</Button>
+        </div>
+      </div>
+    </Modal>
   {/if}
 </div>

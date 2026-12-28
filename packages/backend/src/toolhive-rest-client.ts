@@ -268,9 +268,29 @@ export class ToolHiveRestClient {
     return (data.keys ?? []).map(({ key }) => key);
   }
 
-  async createSecretKey(key: string, value: string): Promise<string> {
-    const data = this.json<{ key: string }>(await this.request('POST', `${BASE}/secrets/default/keys`, { key, value }));
+  async createSecretKey(key: string, value: string, timeoutMs?: number): Promise<string> {
+    const data = this.json<{ key: string }>(
+      await this.request('POST', `${BASE}/secrets/default/keys`, { key, value }, timeoutMs),
+    );
     return data.key;
+  }
+
+  /**
+   * PUT /secrets/default/keys/{key} — the replace path of the default store (upstream
+   * v0.80.0 pkg/api/v1/secrets.go): body is ONLY {value} (the key lives in the path),
+   * 200 with {key, message} on success, 404 typed when the key does not exist. The
+   * caller (api-impl.createOrUpdateSecret) owns the POST-409 fallback composition.
+   */
+  async updateSecretKey(key: string, value: string, timeoutMs?: number): Promise<void> {
+    await this.request('PUT', `${BASE}/secrets/default/keys/${enc(key)}`, { value }, timeoutMs);
+  }
+
+  /**
+   * DELETE /secrets/default/keys/{key} — verified present at upstream v0.80.0: 204
+   * No Content on success, 404 typed when the key does not exist.
+   */
+  async deleteSecretKey(key: string, timeoutMs?: number): Promise<void> {
+    await this.request('DELETE', `${BASE}/secrets/default/keys/${enc(key)}`, undefined, timeoutMs);
   }
 
   async createWorkload(request: ToolHiveCreateWorkloadRequest): Promise<{ name: string; port: number }> {

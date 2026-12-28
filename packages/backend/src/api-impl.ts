@@ -531,6 +531,39 @@ export class ToolHiveApiImpl implements ToolHiveRedesignApi {
     return withClient(this.manager, c => c.listSecretKeys());
   }
 
+  /**
+   * Create-or-replace a secret value (Settings → ToolHive Secrets): upstream v0.80.0
+   * has NO single upsert endpoint (pkg/api/v1/secrets.go) — the POST rejects 409 when
+   * the key already exists (the existence check runs whenever the provider can read)
+   * and the PUT /secrets/default/keys/{key} rejects 404 when it does not — so this
+   * composes them: POST first, PUT on the typed 409. Two serial requests share one
+   * REST deadline so the pair still settles inside the RPC timeout (the same pattern
+   * as deleteWorkload). The value is written once and never read back; any other
+   * typed rejection (including the fallback's 404 for a key deleted concurrently)
+   * surfaces unchanged.
+   */
+  createOrUpdateSecret(key: string, value: string): Promise<void> {
+    return withClient(this.manager, async c => {
+      const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+      const remaining = (): number => Math.max(deadline - Date.now(), 1);
+      try {
+        await c.createSecretKey(key, value, remaining());
+      } catch (err) {
+        if (!(err instanceof ToolHiveApiError) || err.status !== 409) throw err;
+        await c.updateSecretKey(key, value, remaining());
+      }
+    });
+  }
+
+  /**
+   * Deletes a secret key (DELETE /secrets/default/keys/{key}, present at v0.80.0).
+   * Workloads referencing the key keep their references — the UI's confirmation
+   * states the blast radius; the extension never deletes secrets on its own.
+   */
+  deleteSecret(key: string): Promise<void> {
+    return withClient(this.manager, c => c.deleteSecretKey(key));
+  }
+
   async searchRegistry(query: string): Promise<RegistryServer[]> {
     const all = await this.listRegistry();
     const q = query.toLowerCase();
