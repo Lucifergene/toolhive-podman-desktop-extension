@@ -21,19 +21,10 @@
   flex-wrap: wrap;
 }
 
-.toolbar input[type='search'] {
+/* Width home for the library Input-based search field (mockup: 288px). */
+.search-wrap {
   width: 288px;
   max-width: 100%;
-  border: 0;
-  border-bottom: 1px solid var(--thv-muted);
-  border-radius: 0;
-  padding: 6px 2px;
-  background: transparent;
-  color: var(--pd-default-text, inherit);
-}
-
-.toolbar input[type='search']::placeholder {
-  color: var(--thv-muted);
 }
 
 .toolbar select {
@@ -56,21 +47,6 @@
   gap: 5px;
   border-bottom: 1px solid var(--thv-border);
   overflow: auto;
-}
-
-.tab {
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: none;
-  color: var(--thv-muted);
-  padding: 8px 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.tab[aria-pressed='true'] {
-  border-bottom-color: var(--thv-accent);
-  color: var(--thv-accent);
 }
 
 .srv-table-frame {
@@ -161,18 +137,6 @@
 
 .selection-cell {
   text-align: center;
-}
-
-.select-box {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--thv-accent);
-  vertical-align: middle;
-  cursor: pointer;
-}
-
-.select-box:disabled {
-  cursor: not-allowed;
 }
 
 .name-cell {
@@ -315,6 +279,7 @@ import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
 import type { BulkStartResult, ServerInfo, Workload } from '/@shared/src/types';
 import { ToolHiveDeleteTimeoutError, WARNING_STATUSES } from '/@shared/src/types';
+import { Button, Checkbox, Input, Spinner } from '@podman-desktop/ui-svelte';
 import { toolhiveClient } from '../api/client';
 import AddServerDialog from '../lib/AddServerDialog.svelte';
 import BulkStartDialog from '../lib/BulkStartDialog.svelte';
@@ -751,8 +716,7 @@ function onSort(key: SortKey) {
   }
 }
 
-function onSelectAllChange(e: Event) {
-  const checked = (e.currentTarget as HTMLInputElement).checked;
+function onSelectAllChange(checked: boolean) {
   const next = new Set(selected);
   for (const w of visible) {
     if (checked) next.add(w.name);
@@ -761,8 +725,7 @@ function onSelectAllChange(e: Event) {
   selected = next;
 }
 
-function onSelectRowChange(e: Event, name: string) {
-  const checked = (e.currentTarget as HTMLInputElement).checked;
+function onSelectRowChange(checked: boolean, name: string) {
   const next = new Set(selected);
   if (checked) next.add(name);
   else next.delete(name);
@@ -874,14 +837,13 @@ $effect(() => {
       <div class="flex-1">
         ToolHive {serverInfo.thvVersion ?? ''} is older than the supported minimum (v0.79.0). Some features may not work.
       </div>
-      <button
-        type="button"
-        class="thv-button"
+      <Button
+        type="secondary"
         aria-label="Dismiss version warning"
         onclick={() => {
           dismissVersionWarning();
           versionDismissed = true;
-        }}>Dismiss</button>
+        }}>Dismiss</Button>
     </div>
   {/if}
 
@@ -896,11 +858,8 @@ $effect(() => {
         onclick={() => onBulkStart(eligibleSelection)}>
         Start selected ({eligibleSelection.length})
       </button>
-      <button
-        type="button"
-        class="thv-button thv-button-primary"
-        disabled={noServer || recovering}
-        onclick={() => (addOpen = true)}>Add server <span aria-hidden="true">▾</span></button>
+      <Button type="primary" disabled={noServer || recovering} onclick={() => (addOpen = true)}
+        >Add server <span aria-hidden="true">▾</span></Button>
     </div>
   </div>
 
@@ -910,11 +869,8 @@ $effect(() => {
         <div class="font-semibold" data-alert-title>Could not create {c.name}</div>
         <div class="text-sm opacity-80">{c.error ?? 'Unknown error'}</div>
       </div>
-      <button
-        type="button"
-        class="thv-button"
-        aria-label="Dismiss create error for {c.name}"
-        onclick={() => dismissCreate(c.name)}>Dismiss</button>
+      <Button type="secondary" aria-label="Dismiss create error for {c.name}" onclick={() => dismissCreate(c.name)}
+        >Dismiss</Button>
     </div>
   {/each}
   {#each pendingCreates as c (c.name)}
@@ -944,8 +900,8 @@ $effect(() => {
       {/if}
       {#if serverInfo?.lastError}<div class="text-sm text-[var(--thv-muted)]">{serverInfo.lastError}</div>{/if}
       {#if recoverError}<div role="alert" class="thv-error-text text-sm">{recoverError}</div>{/if}
-      <button type="button" class="thv-button thv-button-primary" disabled={recovering} onclick={recover}
-        >{recovering ? 'Starting…' : 'Start server'}</button>
+      <Button type="primary" disabled={recovering} onclick={recover}
+        >{recovering ? 'Starting…' : 'Start server'}</Button>
       {#if serverInfo?.noBinary}
         <a href="/settings" class="underline" onclick={e => go(e, '/settings')}>Open Settings to install thv</a>
       {/if}
@@ -971,7 +927,13 @@ $effect(() => {
           </tr>
         </thead>
         <tbody>
-          <tr><td colspan="6"><div role="status">Loading MCP servers…</div></td></tr>
+          <tr>
+            <td colspan="6">
+              <div role="status" class="flex items-center gap-2">
+                <Spinner size="1em" label="Loading MCP servers" />Loading MCP servers…
+              </div>
+            </td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -980,19 +942,37 @@ $effect(() => {
       <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="no-workloads">
         <div class="text-lg font-semibold">No MCP servers running yet</div>
         <div class="text-sm opacity-80">Pick one from the registry to get started.</div>
-        <button type="button" class="thv-button thv-button-primary" onclick={() => router.goto('/registry')}
-          >Browse registry</button>
+        <Button type="primary" onclick={() => router.goto('/registry')}>Browse registry</Button>
       </div>
     {/if}
   {:else}
     <div class="toolbar">
       <div class="toolbar-left">
-        <input
-          type="search"
-          aria-label="Search MCP servers"
-          placeholder="Search..."
-          value={searchValue}
-          oninput={onSearchInput} />
+        <div class="search-wrap">
+          <Input
+            type="search"
+            aria-label="Search MCP servers"
+            placeholder="Search..."
+            value={searchValue}
+            oninput={onSearchInput}
+            clearable>
+            {#snippet left()}
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                class="w-4 h-4 mx-1 text-(--pd-input-field-icon)"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                role="img">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+              </svg>
+            {/snippet}
+          </Input>
+        </div>
         <label class="small muted">
           Type
           <select bind:value={typeFilter} onchange={onFilterChange}>
@@ -1025,8 +1005,8 @@ $effect(() => {
 
     <div class="filters" role="group" aria-label="Server status filters">
       {#each STATUS_FILTERS as f (f)}
-        <button type="button" class="tab" aria-pressed={query.status === f} onclick={() => setStatusFilter(f)}
-          >{STATUS_FILTER_LABELS[f]}</button>
+        <Button type="tab" selected={query.status === f} pressed={query.status === f} onclick={() => setStatusFilter(f)}
+          >{STATUS_FILTER_LABELS[f]}</Button>
       {/each}
     </div>
 
@@ -1035,14 +1015,13 @@ $effect(() => {
         <thead>
           <tr>
             <th class="selection-heading">
-              <input
-                type="checkbox"
-                class="select-box"
-                aria-label="Select all visible MCP servers"
+              <Checkbox
+                class="justify-center"
+                title="Select all visible MCP servers"
                 checked={allVisibleSelected}
                 indeterminate={someVisibleSelected}
                 disabled={visible.length === 0}
-                onchange={onSelectAllChange} />
+                onclick={checked => onSelectAllChange(checked)} />
             </th>
             {#each sortableColumns as col (col.key)}
               <th class={col.className} aria-sort={ariaSortFor(col.key)}>
@@ -1064,12 +1043,11 @@ $effect(() => {
             {@const row = rows[w.name] ?? {}}
             <tr data-testid="workload-row" data-name={w.name}>
               <td class="selection-cell">
-                <input
-                  type="checkbox"
-                  class="select-box"
-                  aria-label="Select server {w.name}"
+                <Checkbox
+                  class="justify-center"
+                  title="Select server {w.name}"
                   checked={selected.has(w.name)}
-                  onchange={e => onSelectRowChange(e, w.name)} />
+                  onclick={checked => onSelectRowChange(checked, w.name)} />
               </td>
               <td class="name-cell">
                 <a class="server-name" href="/workloads/{w.name}" onclick={e => go(e, `/workloads/${w.name}`)}

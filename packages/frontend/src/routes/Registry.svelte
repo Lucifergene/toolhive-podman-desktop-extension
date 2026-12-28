@@ -1,6 +1,7 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
+import { Button, Spinner } from '@podman-desktop/ui-svelte';
 import { focusHeading } from '../lib/focusHeading';
 import { toolhiveClient } from '../api/client';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
@@ -239,8 +240,7 @@ onDestroy(() => {
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-2xl font-semibold outline-none" {@attach focusHeading}>Registry</h1>
     <div class="flex flex-wrap items-center gap-2">
-      <button type="button" class="thv-button thv-button-primary" onclick={() => onAddServer()}
-        >Add custom server</button>
+      <Button type="primary" onclick={() => onAddServer()}>Add custom server</Button>
     </div>
   </div>
 
@@ -278,7 +278,9 @@ onDestroy(() => {
   </div>
 
   {#if loading && servers.length === 0}
-    <div role="status">Loading…</div>
+    <div role="status" class="flex items-center gap-2">
+      <Spinner size="1em" label="Loading catalog" />Loading…
+    </div>
   {:else if visible.length === 0}
     <div class="registry-callout registry-empty" role="status" data-testid="registry-empty">
       {#if filtering}

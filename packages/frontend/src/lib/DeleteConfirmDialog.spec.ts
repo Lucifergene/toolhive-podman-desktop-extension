@@ -22,7 +22,10 @@ describe('DeleteConfirmDialog', () => {
 
     const buttons = within(dialog).getAllByRole('button');
     expect(buttons).toHaveLength(2);
-    expect(within(dialog).getByRole('button', { name: 'Confirm delete alpha' })).toHaveClass('thv-button-danger');
+    // Library Button: the danger styling rides on the danger token classes.
+    expect(within(dialog).getByRole('button', { name: 'Confirm delete alpha' })).toHaveClass(
+      'bg-[var(--pd-button-danger-bg)]',
+    );
     expect(within(dialog).getByRole('button', { name: 'Cancel delete alpha' })).toBeInTheDocument();
   });
 

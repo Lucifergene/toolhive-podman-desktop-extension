@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { RegistryAuthStatus } from '/@shared/src/types';
+import { Button } from '@podman-desktop/ui-svelte';
 import type { RegistryAuthBannerState } from './registryAuthFlow';
 
 /**
@@ -77,7 +78,7 @@ const title = $derived(TITLE[state.mode]);
   </div>
   <div class="flex shrink-0 flex-wrap items-center gap-2">
     {#if state.mode === 'required'}
-      <button type="button" class="thv-button" onclick={onRetryCatalog}>Retry</button>
+      <Button type="secondary" onclick={onRetryCatalog}>Retry</Button>
       <button type="button" class="thv-button thv-button-primary" data-testid="registry-auth-sign-in" onclick={onSignIn}
         >Sign in to registry</button>
     {:else if state.mode === 'pending'}
@@ -94,7 +95,7 @@ const title = $derived(TITLE[state.mode]);
         data-testid="registry-auth-retry-sign-in"
         onclick={onSignIn}>Try sign-in again</button>
     {:else if state.mode === 'timeout'}
-      <button type="button" class="thv-button" onclick={onRetryCatalog}>Reload catalog</button>
+      <Button type="secondary" onclick={onRetryCatalog}>Reload catalog</Button>
       <button
         type="button"
         class="thv-button thv-button-primary"

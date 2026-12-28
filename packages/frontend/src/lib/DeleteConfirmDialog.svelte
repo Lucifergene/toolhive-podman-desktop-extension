@@ -43,6 +43,7 @@
 
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { Button } from '@podman-desktop/ui-svelte';
 import { dialogFocus } from './dialogFocus';
 
 /**
@@ -123,9 +124,8 @@ function onWindowKeydown(e: KeyboardEvent) {
     <h2 id="delete-confirm-dialog-title">Delete {name}?</h2>
     <p class="delete-dialog-intro">Remove this MCP server through ToolHive?</p>
     <div class="dialog-foot">
-      <button type="button" class="thv-button" aria-label="Cancel delete {name}" onclick={onCancel}>Cancel</button>
-      <button type="button" class="thv-button thv-button-danger" aria-label="Confirm delete {name}" onclick={onConfirm}
-        >Confirm</button>
+      <Button type="secondary" aria-label="Cancel delete {name}" onclick={onCancel}>Cancel</Button>
+      <Button type="danger" aria-label="Confirm delete {name}" onclick={onConfirm}>Confirm</Button>
     </div>
   </div>
 </div>

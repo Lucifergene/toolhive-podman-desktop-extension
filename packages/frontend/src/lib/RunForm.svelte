@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { Button, Checkbox, Input } from '@podman-desktop/ui-svelte';
 import { focusHeading } from './focusHeading';
 import { toolhiveClient } from '../api/client';
 import {
@@ -78,8 +79,12 @@ let nextRowId = 1;
 const pickerOperations = new Map<string, number>();
 let pickerBusyId = $state<number | undefined>();
 
-const inputClass =
-  'w-full rounded border border-[var(--pd-border)] bg-[var(--pd-input-bg)] px-2 py-1.5 text-[var(--pd-input-text)]';
+// Selects stay native <select> controls (the library Dropdown replaces them with a
+// button/popup that changes DOM semantics and keyboard behavior); they keep the
+// boxed look on real host tokens. Same for the secret-value input, which must keep
+// autocomplete="new-password" (the library Input has no autocomplete prop).
+const selectClass =
+  'w-full rounded border border-[var(--pd-content-table-border,#e4e4e4)] bg-[var(--pd-content-bg)] px-2 py-1.5 text-[var(--pd-default-text,inherit)]';
 const subtleText = 'text-sm opacity-75';
 const maxErrorLength = 300;
 
@@ -435,9 +440,10 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
     aria-modal="true"
     aria-labelledby="run-form-title"
     tabindex="-1"
-    class="flex max-h-[min(92vh,900px)] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[var(--pd-border)] bg-[var(--pd-content-bg)] text-[var(--pd-content-fg)] shadow-xl"
+    class="flex max-h-[min(92vh,900px)] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[var(--pd-content-table-border,#e4e4e4)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
     onkeydown={onDialogKeydown}>
-    <header class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-border)] p-5">
+    <header
+      class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-content-table-border,#e4e4e4)] p-5">
       <div>
         <h1 id="run-form-title" class="text-xl font-semibold outline-none" use:focusHeading>Add local MCP server</h1>
         <p class={subtleText}>Configure a local server to add it to MCP Servers.</p>
@@ -446,7 +452,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
         >×</button>
     </header>
 
-    <div class="shrink-0 border-b border-[var(--pd-border)] px-5">
+    <div class="shrink-0 border-b border-[var(--pd-content-table-border,#e4e4e4)] px-5">
       <div role="tablist" tabindex="-1" aria-label="Server configuration" class="flex gap-5" onkeydown={onTabKeydown}>
         <button
           id="configuration-tab"
@@ -456,7 +462,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
           aria-selected={activeTab === 'configuration'}
           aria-controls="configuration-panel"
           class="border-b-2 px-1 py-3 {activeTab === 'configuration'
-            ? 'border-teal-600 font-semibold'
+            ? 'border-[var(--pd-button-tab-border-selected,#8e51ff)] font-semibold'
             : 'border-transparent opacity-75'}"
           onclick={() => (activeTab = 'configuration')}>Configuration</button>
         <button
@@ -467,7 +473,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
           aria-selected={activeTab === 'network'}
           aria-controls="network-panel"
           class="border-b-2 px-1 py-3 {activeTab === 'network'
-            ? 'border-teal-600 font-semibold'
+            ? 'border-[var(--pd-button-tab-border-selected,#8e51ff)] font-semibold'
             : 'border-transparent opacity-75'}"
           onclick={() => (activeTab = 'network')}>Network access</button>
       </div>
@@ -520,8 +526,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
             {#if serverType === 'docker'}
               <label class="flex flex-col gap-1">
                 Image *
-                <input
-                  class={inputClass}
+                <Input
                   aria-label="Image"
                   bind:value={wImage}
                   aria-invalid={!!fieldErrors.image}
@@ -534,14 +539,13 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
               <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_2fr]">
                 <label class="flex flex-col gap-1">
                   Package protocol
-                  <select class={inputClass} aria-label="Package protocol" bind:value={packageProtocol}>
+                  <select class={selectClass} aria-label="Package protocol" bind:value={packageProtocol}>
                     <option value="npx">npx</option><option value="uvx">uvx</option><option value="go">go</option>
                   </select>
                 </label>
                 <label class="flex flex-col gap-1">
                   Package *
-                  <input
-                    class={inputClass}
+                  <Input
                     aria-label="Package"
                     bind:value={packageName}
                     aria-invalid={!!fieldErrors.image}
@@ -556,8 +560,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
             <div class="grid gap-4 sm:grid-cols-2">
               <label class="flex flex-col gap-1">
                 Name *
-                <input
-                  class={inputClass}
+                <Input
                   aria-label="Name"
                   bind:value={wName}
                   aria-invalid={!!fieldErrors.name}
@@ -566,15 +569,14 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                     >{fieldErrors.name}</span
                   >{/if}
               </label>
-              <label class="flex flex-col gap-1"
-                >Group<input class={inputClass} aria-label="Group" bind:value={group} /></label>
+              <label class="flex flex-col gap-1">Group<Input aria-label="Group" bind:value={group} /></label>
             </div>
 
-            <fieldset class="flex flex-col gap-3 rounded border border-[var(--pd-border)] p-4">
+            <fieldset class="flex flex-col gap-3 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
               <legend class="px-1 font-semibold">Transport and proxy</legend>
               <label class="flex flex-col gap-1">
                 Transport
-                <select class={inputClass} aria-label="Transport" bind:value={transport}>
+                <select class={selectClass} aria-label="Transport" bind:value={transport}>
                   <option value="stdio">stdio</option><option value="sse">SSE</option><option value="streamable-http"
                     >Streamable HTTP</option>
                 </select>
@@ -582,10 +584,8 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
               {#if transport !== 'stdio'}
                 <label class="flex flex-col gap-1">
                   Target port *
-                  <input
-                    class={inputClass}
+                  <Input
                     type="text"
-                    inputmode="numeric"
                     aria-label="Target port"
                     bind:value={targetPort}
                     aria-invalid={!!fieldErrors.targetPort}
@@ -598,7 +598,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
               <label class="flex flex-col gap-1">
                 Proxy mode {#if transport !== 'stdio'}<span class={subtleText}>Derived from transport</span>{/if}
                 <select
-                  class={inputClass}
+                  class={selectClass}
                   aria-label="Proxy mode"
                   bind:value={stdioProxyMode}
                   disabled={transport !== 'stdio'}>
@@ -607,10 +607,8 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
               </label>
               <label class="flex flex-col gap-1">
                 Proxy port
-                <input
-                  class={inputClass}
+                <Input
                   type="text"
-                  inputmode="numeric"
                   aria-label="Proxy port"
                   bind:value={proxyPort}
                   aria-invalid={!!fieldErrors.proxyPort}
@@ -622,11 +620,11 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
               </label>
             </fieldset>
 
-            <fieldset class="flex flex-col gap-2 rounded border border-[var(--pd-border)] p-4">
+            <fieldset class="flex flex-col gap-2 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
               <legend class="px-1 font-semibold">Command arguments</legend>
               {#each argumentRows as row, index (row.id)}
                 <div class="flex gap-2">
-                  <input class={inputClass} aria-label={`Command argument ${index + 1}`} bind:value={row.value} />
+                  <Input aria-label={`Command argument ${index + 1}`} bind:value={row.value} />
                   <button
                     type="button"
                     aria-label={`Remove command argument ${index + 1}`}
@@ -634,24 +632,25 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                     onclick={() => (argumentRows = argumentRows.filter(item => item.id !== row.id))}>Remove</button>
                 </div>
               {/each}
-              <button type="button" class="self-start text-teal-700 underline" onclick={addArgument}
-                >Add command argument</button>
+              <button
+                type="button"
+                class="self-start text-[var(--pd-default-text-link,#8e51ff)] underline"
+                onclick={addArgument}>Add command argument</button>
             </fieldset>
 
-            <fieldset class="flex flex-col gap-2 rounded border border-[var(--pd-border)] p-4">
+            <fieldset class="flex flex-col gap-2 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
               <legend class="px-1 font-semibold">Environment variables</legend>
               {#each envRows as row, index (row.id)}
                 <div class="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
                   <label class="flex flex-col gap-1"
-                    ><span class="sr-only">Env key {index + 1}</span><input
-                      class={inputClass}
+                    ><span class="sr-only">Env key {index + 1}</span><Input
                       aria-label={`Env key ${index + 1}`}
                       bind:value={row.key}
                       aria-invalid={!!fieldErrors[`envKey${row.id}`]} />{#if fieldErrors[`envKey${row.id}`]}<span
                         role="alert"
                         class="text-sm text-red-600">{fieldErrors[`envKey${row.id}`]}</span
                       >{/if}</label>
-                  <input class={inputClass} aria-label={`Env value ${index + 1}`} bind:value={row.value} />
+                  <Input aria-label={`Env value ${index + 1}`} bind:value={row.value} />
                   <button
                     type="button"
                     aria-label={`Remove env ${index + 1}`}
@@ -660,10 +659,13 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                 </div>
               {/each}
               {#if fieldErrors.env}<p role="alert" class="text-sm text-red-600">{fieldErrors.env}</p>{/if}
-              <button type="button" class="self-start text-teal-700 underline" onclick={addEnv}>Add env var</button>
+              <button
+                type="button"
+                class="self-start text-[var(--pd-default-text-link,#8e51ff)] underline"
+                onclick={addEnv}>Add env var</button>
             </fieldset>
 
-            <fieldset class="flex flex-col gap-3 rounded border border-[var(--pd-border)] p-4">
+            <fieldset class="flex flex-col gap-3 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
               <legend class="px-1 font-semibold">Secrets</legend>
               {#if !available('secrets')}
                 <p class={subtleText}>{unavailableMessage('secrets')}</p>
@@ -673,11 +675,11 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                     Existing secrets could not be loaded. You can still add a new secret.
                   </p>{/if}
                 {#each secretRows as row, index (row.id)}
-                  <div class="grid gap-2 rounded border border-[var(--pd-border)] p-3 sm:grid-cols-2">
+                  <div
+                    class="grid gap-2 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-3 sm:grid-cols-2">
                     {#if row.kind === 'new'}
                       <label class="flex flex-col gap-1"
-                        >New secret name<input
-                          class={inputClass}
+                        >New secret name<Input
                           aria-label={`New secret name ${index + 1}`}
                           bind:value={row.name}
                           aria-invalid={!!fieldErrors[
@@ -687,7 +689,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                           >{/if}</label>
                       <label class="flex flex-col gap-1"
                         >Secret value<input
-                          class={inputClass}
+                          class={selectClass}
                           type="password"
                           autocomplete="new-password"
                           aria-label={`New secret value ${index + 1}`}
@@ -704,7 +706,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                       <label class="flex flex-col gap-1">
                         Stored secret
                         <select
-                          class={inputClass}
+                          class={selectClass}
                           aria-label={`Stored secret ${index + 1}`}
                           bind:value={row.name}
                           aria-invalid={!!fieldErrors[`secretStored${row.id}`]}>
@@ -717,8 +719,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                       </label>
                     {/if}
                     <label class="flex flex-col gap-1"
-                      >Secret target<input
-                        class={inputClass}
+                      >Secret target<Input
                         aria-label={`Secret target ${index + 1}`}
                         bind:value={row.target}
                         aria-invalid={!!fieldErrors[
@@ -750,19 +751,19 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
               {/if}
             </fieldset>
 
-            <fieldset class="flex flex-col gap-3 rounded border border-[var(--pd-border)] p-4">
+            <fieldset class="flex flex-col gap-3 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
               <legend class="px-1 font-semibold">Storage volumes</legend>
               {#if !available('volumes')}
                 <p class={subtleText}>{unavailableMessage('volumes')}</p>
                 <button type="button" class="self-start rounded border px-3 py-1" disabled>Add volume</button>
               {:else}
                 {#each volumeRows as row, index (row.id)}
-                  <div class="grid gap-2 rounded border border-[var(--pd-border)] p-3 sm:grid-cols-2">
+                  <div
+                    class="grid gap-2 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-3 sm:grid-cols-2">
                     <label class="flex flex-col gap-1">
                       Host path
                       <span class="flex gap-2"
-                        ><input
-                          class={inputClass}
+                        ><Input
                           aria-label={`Host path ${index + 1}`}
                           bind:value={row.host}
                           aria-invalid={!!fieldErrors[`volumeHost${row.id}`]} /><button
@@ -778,8 +779,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                         >{/if}
                     </label>
                     <label class="flex flex-col gap-1"
-                      >Container path<input
-                        class={inputClass}
+                      >Container path<Input
                         aria-label={`Container path ${index + 1}`}
                         bind:value={row.container}
                         aria-invalid={!!fieldErrors[
@@ -790,7 +790,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                         >{/if}</label>
                     <label class="flex flex-col gap-1"
                       >Access mode<select
-                        class={inputClass}
+                        class={selectClass}
                         aria-label={`Access mode ${index + 1}`}
                         bind:value={row.accessMode}
                         ><option value="ro">Read-only</option><option value="rw">Read-write</option></select
@@ -807,7 +807,10 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                 <p class={subtleText}>
                   Paths are mounted as provided; the extension does not copy host files or grant broader host access.
                 </p>
-                <button type="button" class="self-start text-teal-700 underline" onclick={addVolume}>Add volume</button>
+                <button
+                  type="button"
+                  class="self-start text-[var(--pd-default-text-link,#8e51ff)] underline"
+                  onclick={addVolume}>Add volume</button>
               {/if}
             </fieldset>
           </div>
@@ -823,7 +826,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                 {unavailableMessage('networkProfiles')}
               </div>
             {/if}
-            <fieldset class="flex flex-col gap-4 rounded border border-[var(--pd-border)] p-4">
+            <fieldset class="flex flex-col gap-4 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
               <legend class="px-1 font-semibold">Network mode</legend>
               <label class="flex gap-2"
                 ><input
@@ -863,7 +866,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
             </fieldset>
 
             {#if networkMode === 'proxy'}
-              <fieldset class="flex flex-col gap-4 rounded border border-[var(--pd-border)] p-4">
+              <fieldset class="flex flex-col gap-4 rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
                 <legend class="px-1 font-semibold">Allowed destinations</legend>
                 <label class="flex gap-2"
                   ><input
@@ -891,8 +894,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                     {#each allowedHosts as host, index (host.id)}
                       <div class="flex gap-2">
                         <label class="flex-1"
-                          >Allowed host<input
-                            class={inputClass}
+                          >Allowed host<Input
                             aria-label={`Allowed host ${index + 1}`}
                             bind:value={host.value}
                             aria-invalid={!!fieldErrors[`allowedHost${host.id}`] ||
@@ -908,17 +910,17 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                           >Remove</button>
                       </div>
                     {/each}
-                    <button type="button" class="self-start text-teal-700 underline" onclick={addHost}
-                      >Add allowed host</button>
+                    <button
+                      type="button"
+                      class="self-start text-[var(--pd-default-text-link,#8e51ff)] underline"
+                      onclick={addHost}>Add allowed host</button>
                   </div>
                   <div class="flex flex-col gap-2">
                     {#each allowedPorts as port, index (port.id)}
                       <div class="flex gap-2">
                         <label class="flex-1"
-                          >Allowed port<input
-                            class={inputClass}
+                          >Allowed port<Input
                             type="text"
-                            inputmode="numeric"
                             aria-label={`Allowed port ${index + 1}`}
                             bind:value={port.value}
                             aria-invalid={!!fieldErrors[
@@ -935,25 +937,25 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
                           >Remove</button>
                       </div>
                     {/each}
-                    <button type="button" class="self-start text-teal-700 underline" onclick={addPort}
-                      >Add allowed port</button>
+                    <button
+                      type="button"
+                      class="self-start text-[var(--pd-default-text-link,#8e51ff)] underline"
+                      onclick={addPort}>Add allowed port</button>
                   </div>
                 {/if}
               </fieldset>
-              <div class="rounded border border-[var(--pd-border)] p-4">
-                <label class="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    aria-label="Allow host machine access"
-                    bind:checked={allowHostAccess}
-                    disabled={!available('podmanHostAccess')} />
+              <div class="rounded border border-[var(--pd-content-table-border,#e4e4e4)] p-4">
+                <Checkbox
+                  bind:checked={allowHostAccess}
+                  title="Allow host machine access"
+                  disabled={!available('podmanHostAccess')}>
                   <span
                     ><strong>Allow host machine access</strong><br /><span class={subtleText}
                       >Allow this server to reach services on the Podman host.</span
                     >{#if !available('podmanHostAccess')}<br /><span class="text-sm text-amber-700"
                         >{unavailableMessage('podmanHostAccess')}</span
                       >{/if}</span>
-                </label>
+                </Checkbox>
               </div>
             {/if}
             {#if fieldErrors.network}<p role="alert" class="text-sm text-red-600">{fieldErrors.network}</p>{/if}
@@ -963,8 +965,7 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
         {#if unavailable}
           <div role="alert" class="mt-4 flex items-center gap-3 rounded border border-red-600 bg-red-600/10 p-3">
             <span class="flex-1">Server unavailable</span>
-            <button type="button" class="rounded border px-3 py-1" disabled={pending} onclick={() => submit()}
-              >Retry</button>
+            <Button type="secondary" disabled={pending} onclick={() => submit()}>Retry</Button>
           </div>
         {/if}
         {#if fieldError}<div
@@ -975,11 +976,11 @@ function goNetworkMode(value: WorkloadNetworkAccess['mode']): void {
           </div>{/if}
       </div>
 
-      <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--pd-border)] p-4">
-        <button type="button" class="rounded border border-[var(--pd-border)] px-4 py-2" onclick={close}>Cancel</button>
+      <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--pd-content-table-border,#e4e4e4)] p-4">
+        <Button type="secondary" onclick={close}>Cancel</Button>
         <button
           type="submit"
-          class="rounded bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50"
+          class="rounded-[6px] border border-[var(--pd-button-primary-border,transparent)] bg-[var(--pd-button-primary-bg,#8e51ff)] px-4 py-2 font-semibold text-[var(--pd-button-primary-text,#ffffff)] shadow-[0px_1px_4px_0px_var(--pd-shadow-color,rgba(0,0,0,0.14))] hover:bg-[var(--pd-button-primary-hover-bg,#9f78ff)] disabled:opacity-50"
           disabled={pending || capabilityLoading || !available('packages')}
           aria-busy={pending}>{pending ? 'Installing…' : 'Install'}</button>
       </footer>

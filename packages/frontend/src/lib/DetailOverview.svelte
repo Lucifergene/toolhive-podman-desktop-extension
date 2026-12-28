@@ -95,6 +95,7 @@
 
 <script lang="ts">
 import { onDestroy } from 'svelte';
+import { Button } from '@podman-desktop/ui-svelte';
 import type { Workload } from '/@shared/src/types';
 import { formatStatus, workloadType } from './serverTable';
 import {
@@ -218,7 +219,7 @@ onDestroy(() => {
             class="mono endpoint-input"
             value={workload.url}
             onfocus={event => event.currentTarget.select()} />
-          <button type="button" class="thv-button shrink-0" aria-label="Copy URL" onclick={copyUrl}>Copy</button>
+          <Button type="secondary" class="shrink-0" aria-label="Copy URL" onclick={copyUrl}>Copy</Button>
           {#if copied}<span role="status" class="copy-note">Copied</span>{/if}
           {#if copyFailed}<span role="status" class="copy-note muted">Press Ctrl/Cmd+C to copy the selected URL</span
             >{/if}

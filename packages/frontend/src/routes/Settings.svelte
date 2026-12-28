@@ -1,6 +1,7 @@
 <script lang="ts">
 import { focusHeading } from '../lib/focusHeading';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
+import { Button, LinearProgress } from '@podman-desktop/ui-svelte';
 import { onMount } from 'svelte';
 import type { ServerInfo } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
@@ -157,6 +158,9 @@ async function start(): Promise<void> {
       <div data-testid="install-state">
         {#if info.installState === 'downloading'}Downloading thv…{/if}
         {#if info.installState === 'verifying'}Verifying thv…{/if}
+        {#if info.installState === 'downloading' || info.installState === 'verifying'}
+          <div class="mt-1 max-w-sm"><LinearProgress /></div>
+        {/if}
         {#if info.installState === 'done'}thv installed.{/if}
         {#if info.installState === 'failed'}<span role="alert" class="thv-error-text"
             >Install failed: {info.installError}</span
@@ -164,7 +168,7 @@ async function start(): Promise<void> {
       </div>
     {/if}
     {#if info.noBinary && info.installState !== 'done'}
-      <button class="thv-button thv-button-primary" onclick={download} disabled={installing}>Download thv…</button>
+      <Button type="primary" onclick={download} disabled={installing}>Download thv…</Button>
     {/if}
     {#if info.mode === 'none' && info.starting && !starting}
       <div role="status" data-testid="server-starting">Starting ToolHive server…</div>
@@ -189,8 +193,7 @@ async function start(): Promise<void> {
           </div>
         {/if}
       {/if}
-      <button class="thv-button thv-button-primary" onclick={start} disabled={starting}
-        >{starting ? 'Starting…' : 'Start server'}</button>
+      <Button type="primary" onclick={start} disabled={starting}>{starting ? 'Starting…' : 'Start server'}</Button>
     {/if}
   {/if}
   <div class="thv-card flex flex-col gap-3 p-4">

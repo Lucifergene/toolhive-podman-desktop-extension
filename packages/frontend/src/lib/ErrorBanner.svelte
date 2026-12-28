@@ -23,6 +23,9 @@ let {
     <div class="text-sm opacity-80">{error.message}</div>
   </div>
   {#if onRetry}
+    <!-- Kept native (library-styled via .thv-button-primary): the library Button's
+         inProgress spinner adds an aria-labelled element that changes the button's
+         accessible name, which the tests select on. -->
     <button
       type="button"
       class="thv-button thv-button-primary"
