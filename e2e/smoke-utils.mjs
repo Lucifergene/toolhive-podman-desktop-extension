@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { withOwnedRunDialog } from './create-workloads-utils.mjs';
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export const SMOKE_SETTLE_TIMEOUT_MS = 45_000;
 export const SMOKE_CREATE_TIMEOUT_MS = 300_000;
@@ -149,12 +149,17 @@ export function workloadsViewReady(document) {
 export async function runSmokeFormCheck(session) {
   let openedBySmoke = false;
   const result = await withOwnedRunDialog(session, async markOpened => {
+    // Guard first: a pre-existing dialog must be rejected before ANY other UI
+    // action (including navigation) so a retained draft is never disturbed.
+    const guarded = await session.eval(
+      `document.querySelector('[role="dialog"]') !== null ? 'DIALOG_ALREADY_OPEN' : 'OK'`,
+    );
+    if (guarded !== 'OK') return { formOpened: false, detail: guarded };
     // The "Add server ▾" CTA lives on the Servers page heading; return there
     // first (the registry check leaves the session on #/registry).
     await session.eval(`location.hash = '#/'; 1`);
     await sleep(500);
     const opened = await session.eval(`(() => {
-      if (document.querySelector('[role="dialog"]')) return 'DIALOG_ALREADY_OPEN';
       // F7: the header CTA is "Add server ▾" (glyph aria-hidden) opening the
       // shared source dialog; the legacy "Enter image manually" button is gone.
       const button = [...document.querySelectorAll('button')]
