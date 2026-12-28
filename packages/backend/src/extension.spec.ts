@@ -9,8 +9,13 @@ const hoisted = vi.hoisted(() => ({
   ensureServer: vi.fn(),
   shutdown: vi.fn(),
   managerOpts: [] as unknown[],
-  apiOpts: [] as { pickHostPath: () => Promise<string | undefined> }[],
+  apiOpts: [] as Record<string, unknown>[],
   showOpenDialog: vi.fn(),
+  listContainers: vi.fn(),
+  navigateToContainer: vi.fn(),
+  navigateToContainerLogs: vi.fn(),
+  navigateToContainerInspect: vi.fn(),
+  navigateToContainerTerminal: vi.fn(),
 }));
 
 vi.mock('@podman-desktop/api', () => ({
@@ -21,6 +26,13 @@ vi.mock('@podman-desktop/api', () => ({
   },
   commands: { registerCommand: hoisted.registerCommand },
   configuration: { getConfiguration: () => ({ get: () => true }) },
+  containerEngine: { listContainers: hoisted.listContainers },
+  navigation: {
+    navigateToContainer: hoisted.navigateToContainer,
+    navigateToContainerLogs: hoisted.navigateToContainerLogs,
+    navigateToContainerInspect: hoisted.navigateToContainerInspect,
+    navigateToContainerTerminal: hoisted.navigateToContainerTerminal,
+  },
   Uri: { joinPath: (_b: unknown, ...p: string[]) => ({ fsPath: '/ext/' + p.join('/'), toString: () => p.join('/') }) },
 }));
 vi.mock('node:fs', () => ({
@@ -76,7 +88,7 @@ describe('extension', () => {
     hoisted.showOpenDialog.mockResolvedValue([{ fsPath: '/Users/test/data' }]);
     await activate(ctx as never);
 
-    const { pickHostPath } = hoisted.apiOpts[0];
+    const { pickHostPath } = hoisted.apiOpts[0] as { pickHostPath: () => Promise<string | undefined> };
     await expect(pickHostPath()).resolves.toBe('/Users/test/data');
     expect(hoisted.showOpenDialog).toHaveBeenCalledExactlyOnceWith({ selectors: ['openFile', 'openDirectory'] });
   });
@@ -85,8 +97,27 @@ describe('extension', () => {
     hoisted.showOpenDialog.mockResolvedValue(undefined);
     await activate(ctx as never);
 
-    const { pickHostPath } = hoisted.apiOpts[0];
+    const { pickHostPath } = hoisted.apiOpts[0] as { pickHostPath: () => Promise<string | undefined> };
     await expect(pickHostPath()).resolves.toBeUndefined();
+  });
+
+  test('injects container navigation wired to the Podman Desktop engine and navigation APIs', async () => {
+    hoisted.listContainers.mockResolvedValue([]);
+    await activate(ctx as never);
+
+    const { containerNavigation } = hoisted.apiOpts[0] as {
+      containerNavigation: Record<string, (arg?: unknown) => Promise<unknown>>;
+    };
+    await containerNavigation.listContainers();
+    expect(hoisted.listContainers).toHaveBeenCalledOnce();
+    await containerNavigation.navigateToContainer('id-1');
+    expect(hoisted.navigateToContainer).toHaveBeenCalledExactlyOnceWith('id-1');
+    await containerNavigation.navigateToContainerLogs('id-2');
+    expect(hoisted.navigateToContainerLogs).toHaveBeenCalledExactlyOnceWith('id-2');
+    await containerNavigation.navigateToContainerInspect('id-3');
+    expect(hoisted.navigateToContainerInspect).toHaveBeenCalledExactlyOnceWith('id-3');
+    await containerNavigation.navigateToContainerTerminal('id-4');
+    expect(hoisted.navigateToContainerTerminal).toHaveBeenCalledExactlyOnceWith('id-4');
   });
 
   test('activate creates panel before awaiting server', async () => {

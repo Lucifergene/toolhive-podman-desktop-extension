@@ -1128,7 +1128,10 @@ $effect(() => {
                   <RowMenu
                     name={w.name}
                     onDelete={() => requestDelete(w.name)}
-                    onEdit={canEditWorkload ? () => openEdit(w) : undefined} />
+                    onEdit={canEditWorkload ? () => openEdit(w) : undefined}
+                    onOpenContainer={w.remote === true
+                      ? undefined
+                      : view => runAction(w.name, () => toolhiveClient.openContainerView(w.name, view))} />
                 </div>
               </td>
             </tr>

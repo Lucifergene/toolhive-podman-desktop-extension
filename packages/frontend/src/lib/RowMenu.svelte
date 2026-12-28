@@ -81,14 +81,18 @@ import { router } from 'tinro';
  * `workloadEdit` capability is on, so an unsupported edit surface is absent, never
  * disabled-and-confusing.
  *
- * The mockup's native "Open container" / "Container logs" entries need a backend-resolved
- * container id (Podman Desktop navigation API) and are deferred to the integration wave.
+ * CL adds the mockup's native "Open container" / "Container logs" entries behind a divider
+ * after View logs: they navigate Podman Desktop to the workload's container via the
+ * openContainerView RPC. They render only when the caller passes `onOpenContainer` — the
+ * Workloads route passes it exactly when the workload is container-backed (not `remote`),
+ * so a remote row never offers container links it cannot honor.
  */
 let {
   name,
   onDelete,
   onEdit = undefined,
   onLogs = undefined,
+  onOpenContainer = undefined,
 }: {
   name: string;
   /** Ask the parent to open its delete confirmation for this row. */
@@ -97,6 +101,8 @@ let {
   onEdit?: () => void;
   /** Override the View logs navigation (tests); defaults to the detail page. */
   onLogs?: () => void;
+  /** Open a native Podman Desktop view of this row's container (CL); absent ⇒ the menuitems are not rendered. */
+  onOpenContainer?: (view: 'container' | 'logs') => void;
 } = $props();
 
 let open = $state(false);
@@ -122,6 +128,11 @@ function viewLogs() {
 function editConfiguration() {
   close();
   onEdit?.();
+}
+
+function openContainer(view: 'container' | 'logs') {
+  close();
+  onOpenContainer?.(view);
 }
 
 function requestDelete() {
@@ -221,6 +232,11 @@ $effect(() => {
       <button type="button" role="menuitem" onclick={editConfiguration}>Edit configuration…</button>
     {/if}
     <button type="button" role="menuitem" onclick={viewLogs}>View logs</button>
+    {#if onOpenContainer}
+      <hr />
+      <button type="button" role="menuitem" onclick={() => openContainer('container')}>Open container</button>
+      <button type="button" role="menuitem" onclick={() => openContainer('logs')}>Container logs</button>
+    {/if}
     <hr />
     <button type="button" role="menuitem" class="danger" aria-label="Delete {name}" onclick={requestDelete}
       >Delete server…</button>

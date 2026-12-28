@@ -1,4 +1,4 @@
-import type { ToolHiveRedesignApi } from '/@shared/src/toolhive-api';
+import type { ContainerView, ToolHiveRedesignApi } from '/@shared/src/toolhive-api';
 import {
   ToolHiveApiError,
   ToolHiveNoServerError,
@@ -10,6 +10,7 @@ import {
   type RegistryGroup,
   type RegistryServer,
   type ServerInfo,
+  type SerializedToolHiveError,
   type UpdateWorkloadRequest,
   type VolumePathSelectionResult,
   type Workload,
@@ -19,6 +20,128 @@ import type { ServerManager } from './server-manager';
 import type { InstallPhase } from './thv-installer';
 import { getToolHiveCapabilities, prepareNewSecrets, safeCreateError } from './create-workload';
 import { REQUEST_TIMEOUT_MS, toToolHiveCreateWorkloadRequest, type ToolHiveRestClient } from './toolhive-rest-client';
+
+/**
+ * The matching-relevant subset of Podman Desktop's ContainerInfo (verified against the
+ * v1.12.0 extension-api.d.ts, the support floor): `Names` is Dockerode-style (entries carry a
+ * leading '/'; Podman Desktop normalizes podman names to that form too), `Labels` is a plain
+ * string map and `State` is the engine state ('running', 'exited', ...). Kept local so the
+ * backend never imports @podman-desktop/api outside extension.ts (vitest aliases it away).
+ */
+export interface ContainerInfoLike {
+  engineId: string;
+  engineName: string;
+  Id: string;
+  Names: string[];
+  Labels: { [label: string]: string };
+  State: string;
+}
+
+/** Podman Desktop container-engine + navigation surface openContainerView needs; wired in extension.ts. */
+export interface ContainerNavigation {
+  listContainers(): Promise<ContainerInfoLike[]>;
+  navigateToContainer(id: string): Promise<void>;
+  navigateToContainerLogs(id: string): Promise<void>;
+  navigateToContainerInspect(id: string): Promise<void>;
+  navigateToContainerTerminal(id: string): Promise<void>;
+}
+
+/** Which navigation method each ContainerView maps to on the injected Podman Desktop API. */
+const CONTAINER_VIEW_NAVIGATION: Record<
+  ContainerView,
+  'navigateToContainer' | 'navigateToContainerLogs' | 'navigateToContainerInspect' | 'navigateToContainerTerminal'
+> = {
+  container: 'navigateToContainer',
+  logs: 'navigateToContainerLogs',
+  inspect: 'navigateToContainerInspect',
+  terminal: 'navigateToContainerTerminal',
+};
+
+/**
+ * ToolHive's own labels on managed containers (pkg/labels/labels.go at thv v0.80.0):
+ * `toolhive=true` marks every container ToolHive manages, `toolhive-basename` carries the base
+ * name — the workload name the API reports — and `toolhive-auxiliary-workload=true` marks the
+ * runtime sidecars (dns/egress/ingress, named <workload>-<suffix>) that thv's own lister skips
+ * and that must never be navigation targets. (Distinct from `toolhive-auxiliary`, which marks
+ * auxiliary *workloads* like inspector and is deliberately NOT excluded here.)
+ */
+const TOOLHIVE_MANAGED_LABEL = 'toolhive';
+const TOOLHIVE_BASENAME_LABEL = 'toolhive-basename';
+const TOOLHIVE_AUXILIARY_WORKLOAD_LABEL = 'toolhive-auxiliary-workload';
+
+/** Typed rejection of openContainerView: no unique container, or the Podman Desktop calls failed. */
+export class ToolHiveContainerNavigationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ToolHiveContainerNavigationError';
+  }
+  toJSON(): SerializedToolHiveError {
+    return { name: this.name, message: this.message };
+  }
+}
+
+/** Outcome of matching a workload name against the container engine's containers. */
+export type ContainerMatch =
+  { state: 'matched'; container: ContainerInfoLike } | { state: 'not-found' } | { state: 'ambiguous'; count: number };
+
+/**
+ * Resolves a workload's primary container the same way thv itself does (inspectContainerByName at
+ * v0.80.0): only ToolHive-managed containers (toolhive=true), never auxiliary sidecars
+ * (toolhive-auxiliary-workload=true), matched by the toolhive-basename label first with exact
+ * container name as the pre-label fallback. Label matching keeps working regardless of which
+ * provider (podman or docker) runs the container, and a same-named unmanaged container is never
+ * matched. Multiple matches resolve to the single running container (thv's own tie-break);
+ * anything less unique is ambiguous — the caller must withhold navigation, never pick the first.
+ */
+export function findWorkloadContainer(containers: ContainerInfoLike[], name: string): ContainerMatch {
+  const candidates = containers.filter(
+    container =>
+      container.Labels?.[TOOLHIVE_MANAGED_LABEL] === 'true' &&
+      container.Labels?.[TOOLHIVE_AUXILIARY_WORKLOAD_LABEL] !== 'true',
+  );
+  const matches = candidates.filter(
+    container =>
+      container.Labels?.[TOOLHIVE_BASENAME_LABEL] === name || container.Names?.some(n => n.replace(/^\//, '') === name),
+  );
+  if (matches.length === 0) return { state: 'not-found' };
+  if (matches.length === 1) return { state: 'matched', container: matches[0] };
+  const running = matches.filter(container => container.State === 'running');
+  if (running.length === 1) return { state: 'matched', container: running[0] };
+  return { state: 'ambiguous', count: matches.length };
+}
+
+/**
+ * Module-level (not a class method) so RpcExtension.registerInstance, which exposes every
+ * prototype method as an RPC channel, does not publish it.
+ */
+async function openContainerViewIn(navigation: ContainerNavigation, name: string, view: ContainerView): Promise<void> {
+  let containers: ContainerInfoLike[];
+  try {
+    containers = await navigation.listContainers();
+  } catch (err) {
+    throw new ToolHiveContainerNavigationError(
+      `listing containers from Podman Desktop failed for workload ${name}: ${errMessage(err)}`,
+    );
+  }
+  const match = findWorkloadContainer(containers, name);
+  if (match.state === 'not-found') {
+    throw new ToolHiveContainerNavigationError(
+      `workload ${name} has no matching container in Podman Desktop — it may be remote, or its container is not visible to the container engine`,
+    );
+  }
+  if (match.state === 'ambiguous') {
+    throw new ToolHiveContainerNavigationError(
+      `workload ${name} matches ${match.count} containers in Podman Desktop — no unique container to open`,
+    );
+  }
+  try {
+    await navigation[CONTAINER_VIEW_NAVIGATION[view]](match.container.Id);
+  } catch (err) {
+    throw new ToolHiveContainerNavigationError(
+      `opening the ${view} view of workload ${name} failed: ${errMessage(err)}`,
+    );
+  }
+}
 
 export interface ToolHiveApiImplOptions {
   manager: ServerManager;
@@ -31,6 +154,11 @@ export interface ToolHiveApiImplOptions {
   installer?: { install(onPhase?: (phase: InstallPhase) => void): Promise<string> };
   /** Opens the host's native path picker; absent in tests/headless contexts, where selection cancels. */
   pickHostPath?: () => Promise<string | undefined>;
+  /**
+   * Podman Desktop containerEngine.listContainers + navigation (both present since v1.12.0, the
+   * support floor); absent in tests/headless contexts, where openContainerView rejects typed.
+   */
+  containerNavigation?: ContainerNavigation;
 }
 
 /** MessageProxy flattens Error instances to strings, so reject with the plain serializable envelope. */
@@ -134,6 +262,8 @@ export class ToolHiveApiImpl implements ToolHiveRedesignApi {
   /** Native user-waiting path selection is independent of create progress and never enters ServerInfo. */
   private readonly volumePickerOperations = new Map<string, VolumePickerOperation>();
   private readonly pickHostPath: ToolHiveApiImplOptions['pickHostPath'];
+  /** Podman Desktop containerEngine + navigation, wired in extension.ts; absent in tests/headless. */
+  private readonly containerNavigation: ToolHiveApiImplOptions['containerNavigation'];
   private volumePickerOperationSequence = 0;
 
   constructor(options: ToolHiveApiImplOptions) {
@@ -141,6 +271,7 @@ export class ToolHiveApiImpl implements ToolHiveRedesignApi {
     this.manager = options.manager;
     this.configProvider = options.configProvider;
     this.pickHostPath = options.pickHostPath;
+    this.containerNavigation = options.containerNavigation;
   }
 
   getWorkloads(): Promise<Workload[]> {
@@ -272,6 +403,27 @@ export class ToolHiveApiImpl implements ToolHiveRedesignApi {
   /** Clears cached registry tokens; resolves once logged out. */
   registryLogout(): Promise<{ status: 'logged_out' }> {
     return withClient(this.manager, c => c.registryLogout());
+  }
+
+  /**
+   * Native Podman Desktop navigation (⋮ menu): resolves the workload's container via
+   * containerEngine.listContainers() — no ToolHive server round-trip, so this works even while
+   * the workload list is being fetched — and calls navigation.navigateToContainer* with the
+   * container id. Rejects with a typed ToolHiveContainerNavigationError envelope whenever the
+   * workload has no unique container (remote workloads never have one) or the Podman Desktop
+   * calls fail — never a silent no-op.
+   */
+  async openContainerView(name: string, view: ContainerView): Promise<void> {
+    try {
+      if (!this.containerNavigation) {
+        throw new ToolHiveContainerNavigationError(
+          `opening the ${view} view for workload ${name} is not available: Podman Desktop container APIs are not wired`,
+        );
+      }
+      await openContainerViewIn(this.containerNavigation, name, view);
+    } catch (err) {
+      throw toEnvelope(err);
+    }
   }
 
   deleteWorkload(name: string): Promise<{ stopIssued: boolean }> {

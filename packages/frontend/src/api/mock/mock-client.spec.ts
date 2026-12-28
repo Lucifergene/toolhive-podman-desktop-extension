@@ -45,6 +45,7 @@ const FULL_SURFACE = [
   'getRegistryAuthStatus',
   'registryLogin',
   'registryLogout',
+  'openContainerView',
 ];
 
 describe('createMockToolHiveClient — surface', () => {

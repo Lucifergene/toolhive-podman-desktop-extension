@@ -116,4 +116,20 @@ export interface ToolHiveRedesignApi extends ToolHiveApi {
   registryLogin(): Promise<{ status: 'authenticated' }>;
   /** Clears cached registry tokens; resolves once logged out. */
   registryLogout(): Promise<{ status: 'logged_out' }>;
+  /**
+   * Native Podman Desktop navigation to a workload's container (the ⋮ menu's "Open
+   * container" / "Container logs"). The backend resolves the container id by matching
+   * the workload name against containerEngine.listContainers() — the `toolhive=true`
+   * + `toolhive-basename=<name>` labels first, exact container name as fallback, the
+   * same resolver order thv itself uses — then calls navigation.navigateToContainer*
+   * with the container id. Both Podman Desktop APIs exist since v1.12.0 (the support
+   * floor; verified against the v1.12.0 extension-api.d.ts). Rejects with a typed
+   * ToolHiveContainerNavigationError when no unique container matches (remote
+   * workloads never have one; the frontend also hides the entries for remote rows)
+   * or when the engine list / navigation call itself fails — never a silent no-op.
+   */
+  openContainerView(name: string, view: ContainerView): Promise<void>;
 }
+
+/** Native Podman Desktop container destinations openContainerView can navigate to. */
+export type ContainerView = 'container' | 'logs' | 'inspect' | 'terminal';
