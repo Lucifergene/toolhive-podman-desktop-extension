@@ -51,7 +51,6 @@
    * tokens in Stage 2; remove this alias together with those remaining usages in
    * the follow-up that swaps their primitives.
    */
-  --pd-border: var(--thv-border);
 }
 
 html,

@@ -77,15 +77,11 @@ test('the font stack is local; --pd-font-family is not pretended to be a host to
 
 /**
  * `--pd-border` is not registered by any Podman Desktop release (verified against the
- * v1.31.0 color registry). Stage 2 migrated RunForm, EditConfigurationDialog and
- * ReauthDialog off it; AddServerDialog and RegistryConfigureDialog (owned by the
- * remote-installs worker) still reference it, so the alias stays until their
- * follow-up swap — then it must be deleted together with this guard.
+/**
+ * Stage 2b complete: --pd-border had zero consumers after the RI dialogs
+ * adopted the library primitives, so the alias and its keep-alive guard
+ * were retired together (this comment records the removal).
  */
-test('app.css still defines the --pd-border alias for the RI-owned dialogs', () => {
-  const definition = /--pd-border:\s/.exec(css);
-  expect(definition, '--pd-border must be defined in :root while the RI dialogs consume it').not.toBeNull();
-});
 
 const DIALOGS_WITH_SHIMS = [
   'lib/RunForm.svelte',
