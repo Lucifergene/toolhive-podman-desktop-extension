@@ -269,18 +269,6 @@
   stroke-linejoin: round;
 }
 
-.confirm-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.confirm-text {
-  color: var(--thv-muted);
-  font-size: 11px;
-}
-
 .row-error {
   display: flex;
   align-items: baseline;
@@ -331,6 +319,7 @@ import { toolhiveClient } from '../api/client';
 import AddServerDialog from '../lib/AddServerDialog.svelte';
 import BulkStartDialog from '../lib/BulkStartDialog.svelte';
 import BulkStartFeedback from '../lib/BulkStartFeedback.svelte';
+import DeleteConfirmDialog from '../lib/DeleteConfirmDialog.svelte';
 import EditConfigurationDialog from '../lib/EditConfigurationDialog.svelte';
 import GroupsDialog from '../lib/GroupsDialog.svelte';
 import StatusBadge from '../lib/StatusBadge.svelte';
@@ -379,7 +368,6 @@ const RECOVER_MAX_CONSECUTIVE_RPC_FAILURES = 3;
 const ACTION_ERROR_TTL_MS = 10_000;
 
 interface RowState {
-  confirming?: boolean;
   busy?: boolean;
   deleting?: boolean;
   error?: string;
@@ -423,6 +411,10 @@ interface EditTarget {
 }
 let editTarget = $state<EditTarget | undefined>();
 let groupsOpen = $state(false);
+
+// --- Delete confirmation (PA, locked mockup modal) -------------------------------------------
+/** The workload name whose delete-confirmation modal is open; one confirmation at a time. */
+let deleteTarget = $state<string | undefined>();
 
 // --- Add server (F7) ------------------------------------------------------------------------
 /** The shared "Add server ▾" dialog state; the continuation hands the reference to onAddServer. */
@@ -497,6 +489,8 @@ async function refresh() {
       for (const n of [...deletedLocally]) if (!names.has(n)) deletedLocally.delete(n);
       workloads = list.filter(w => !deletedLocally.has(w.name)).sort((a, b) => a.name.localeCompare(b.name));
       for (const n of Object.keys(rows)) if (!names.has(n)) delete rows[n];
+      // A confirmation whose workload vanished externally is void: close the modal.
+      if (deleteTarget !== undefined && !names.has(deleteTarget)) deleteTarget = undefined;
       // Selection must never outlive the workload it points at.
       if (selected.size) {
         const present = new Set(workloads.map(w => w.name));
@@ -615,7 +609,7 @@ const isNotFound = (e: unknown): boolean =>
   errName(e) === 'ToolHiveApiError' && (e as { status?: number }).status === 404;
 
 async function confirmDelete(name: string) {
-  patchRow(name, { confirming: false, deleting: true, error: undefined });
+  patchRow(name, { deleting: true, error: undefined });
   try {
     const res = await toolhiveClient.deleteWorkload(name);
     if (res?.stopIssued === false) {
@@ -781,7 +775,29 @@ function clearTextFilter() {
 }
 
 function requestDelete(name: string) {
-  patchRow(name, { confirming: true, error: undefined });
+  // H1-C: picking Delete unmounts the ⋮ menu's focused menu item, which would strand
+  // keyboard focus on <body>. Focus the row's ⋮ trigger BEFORE the modal mounts so the
+  // modal's dialogFocus capture records it and every close path (Confirm, Cancel,
+  // Escape) restores focus there.
+  document
+    .querySelector(`[data-testid="workload-row"][data-name="${CSS.escape(name)}"]`)
+    ?.querySelector<HTMLElement>('button[aria-haspopup="menu"]')
+    ?.focus();
+  deleteTarget = name;
+  patchRow(name, { error: undefined });
+}
+
+/** Cancel (and Escape) close the modal; the row keeps its actions untouched. */
+function cancelDelete(): void {
+  deleteTarget = undefined;
+}
+
+/** Confirm hands the row to the delete flow; unmounting the modal restores focus. */
+function confirmPendingDelete(): void {
+  const name = deleteTarget;
+  if (name === undefined) return;
+  deleteTarget = undefined;
+  void confirmDelete(name);
 }
 
 // --- Bulk start (F2) ------------------------------------------------------------------------
@@ -1077,69 +1093,45 @@ $effect(() => {
               </td>
               <td class="actions-cell">
                 <div class="row-actions">
-                  {#if row.confirming}
-                    <!-- The confirmation row below owns the actions while confirming. -->
-                  {:else}
-                    {#if w.status === 'stopped'}
-                      <button
-                        type="button"
-                        class="icon-button"
-                        aria-label="Start {w.name}"
-                        title="Start {w.name}"
-                        disabled={locked(row)}
-                        onclick={() => runAction(w.name, () => toolhiveClient.startWorkload(w.name))}>
-                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 3 10 7-10 7Z"></path></svg>
-                      </button>
-                    {:else}
-                      <button
-                        type="button"
-                        class="icon-button"
-                        aria-label="Stop {w.name}"
-                        title="Stop {w.name}"
-                        disabled={locked(row)}
-                        onclick={() => runAction(w.name, () => toolhiveClient.stopWorkload(w.name))}>
-                        <svg viewBox="0 0 20 20" aria-hidden="true"
-                          ><rect x="4" y="4" width="12" height="12"></rect></svg>
-                      </button>
-                    {/if}
+                  {#if w.status === 'stopped'}
                     <button
                       type="button"
                       class="icon-button"
-                      aria-label="Restart server {w.name}"
-                      title="Restart server {w.name}"
-                      disabled={locked(row) || w.status === 'stopped'}
-                      onclick={() => runAction(w.name, () => toolhiveClient.restartWorkload(w.name))}>
-                      <svg viewBox="0 0 20 20" aria-hidden="true">
-                        <path d="M16 7a6.5 6.5 0 1 0 .3 5M16 3v4h-4"></path>
-                      </svg>
+                      aria-label="Start {w.name}"
+                      title="Start {w.name}"
+                      disabled={locked(row)}
+                      onclick={() => runAction(w.name, () => toolhiveClient.startWorkload(w.name))}>
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 3 10 7-10 7Z"></path></svg>
                     </button>
-                    <RowMenu
-                      name={w.name}
-                      onDelete={() => requestDelete(w.name)}
-                      onEdit={canEditWorkload ? () => openEdit(w) : undefined} />
+                  {:else}
+                    <button
+                      type="button"
+                      class="icon-button"
+                      aria-label="Stop {w.name}"
+                      title="Stop {w.name}"
+                      disabled={locked(row)}
+                      onclick={() => runAction(w.name, () => toolhiveClient.stopWorkload(w.name))}>
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12"></rect></svg>
+                    </button>
                   {/if}
+                  <button
+                    type="button"
+                    class="icon-button"
+                    aria-label="Restart server {w.name}"
+                    title="Restart server {w.name}"
+                    disabled={locked(row) || w.status === 'stopped'}
+                    onclick={() => runAction(w.name, () => toolhiveClient.restartWorkload(w.name))}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                      <path d="M16 7a6.5 6.5 0 1 0 .3 5M16 3v4h-4"></path>
+                    </svg>
+                  </button>
+                  <RowMenu
+                    name={w.name}
+                    onDelete={() => requestDelete(w.name)}
+                    onEdit={canEditWorkload ? () => openEdit(w) : undefined} />
                 </div>
               </td>
             </tr>
-            {#if row.confirming}
-              <tr data-testid="confirm-row">
-                <td colspan="6">
-                  <div role="group" aria-label="Delete {w.name} confirmation" class="confirm-group">
-                    <span class="confirm-text">Remove this MCP server through ToolHive?</span>
-                    <button
-                      type="button"
-                      class="thv-button thv-button-danger"
-                      aria-label="Confirm delete {w.name}"
-                      onclick={() => confirmDelete(w.name)}>Delete server</button>
-                    <button
-                      type="button"
-                      class="thv-button"
-                      aria-label="Cancel delete {w.name}"
-                      onclick={() => patchRow(w.name, { confirming: false })}>Cancel</button>
-                  </div>
-                </td>
-              </tr>
-            {/if}
             {#if row.error}
               <tr>
                 <td colspan="6">
@@ -1196,6 +1188,10 @@ $effect(() => {
       status={editTarget.status}
       onClose={closeEdit}
       onSubmitted={editSubmitted} />
+  {/if}
+
+  {#if deleteTarget !== undefined}
+    <DeleteConfirmDialog name={deleteTarget} onConfirm={confirmPendingDelete} onCancel={cancelDelete} />
   {/if}
 
   {#if groupsOpen}
