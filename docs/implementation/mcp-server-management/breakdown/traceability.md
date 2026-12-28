@@ -76,6 +76,7 @@ implementation) and its *Test* column is filled when the test exists.
 | I1-01 | I1 | live runtime verification vs real Podman Desktop + real ToolHive | `e2e/smoke.mjs` — **all checks pass**: 9 workload rows, 109 registry entries, Add server→RunForm hand-off | **done** — e2e selectors updated for the redesign (`40cd8ba`) |
 | PA | polish | delete-confirm modal + keyboard focus (H1-C finding) | `DeleteConfirmDialog.spec.ts` (5) + `Workloads.spec.ts` (2) | **done** — merged in `8e4d267` |
 | PB | polish | View-logs deep link, aria-controls, live region, Settings banner | RowMenu/StatusInfo/WorkloadDetail/Settings specs (+9) | **done** — merged in `c17ae5f` |
+| CL | feature | native container links (1.12-verified APIs; thv-label id resolution) | `api-impl.spec.ts` (+17 backend), `RowMenu`/`Workloads` specs (+9) | **done** — merged in `15bf256` |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
