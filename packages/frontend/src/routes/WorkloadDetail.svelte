@@ -195,7 +195,7 @@ function openEdit(): void {
 function closeEdit(): void {
   editing = false;
 }
-/** ACCEPTED only: close and return to the table, whose poll shows starting → running. */
+/** Kick-off only: close and return to the table, whose edit-pending banner and poll show editing → running. */
 function editSubmitted(): void {
   editing = false;
   router.goto('/');
