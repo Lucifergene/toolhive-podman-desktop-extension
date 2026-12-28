@@ -21,6 +21,7 @@ import {
 } from '/@shared/src/types';
 import {
   LIVE_WORKLOAD_CONFIGS,
+  MOCKUP_WORKLOAD_CONFIGS,
   LIVE_WORKLOAD_EXPORTS,
   MOCK_GROUPS,
   MOCK_LOGS,
@@ -219,9 +220,13 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
     if (existing) return existing;
     const workload = find(name);
     if (!workload) throw notFound(name);
-    const synthesized = synthesizeConfig(name, workload);
-    state.configs[name] = synthesized;
-    return synthesized;
+    // VP-A wiring: the mockup fixture echoes are authoritative for the
+    // mockup-dataset workloads (edit round-trips, Configuration tab); anything
+    // else (creates, live-dataset names) falls back to synthesis.
+    const fixtureEcho = MOCKUP_WORKLOAD_CONFIGS[name];
+    const resolved = fixtureEcho ?? synthesizeConfig(name, workload);
+    state.configs[name] = resolved;
+    return resolved;
   };
 
   const throwIfRegistryError = (): void => {

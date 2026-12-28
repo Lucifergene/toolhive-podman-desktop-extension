@@ -284,6 +284,7 @@ export const LIVE_WORKLOADS: Workload[] = [
     proxy_mode: 'streamable-http',
     status: 'running',
     created_at: '2026-12-01T13:47:12.645811+05:30',
+    tools: ['search_issues', 'get_issue', 'create_issue', 'get_confluence_page'],
     labels: {
       'org.opencontainers.image.description': 'MCP server for Atlassian tools (Confluence, Jira)',
       'org.opencontainers.image.licenses': 'MIT',

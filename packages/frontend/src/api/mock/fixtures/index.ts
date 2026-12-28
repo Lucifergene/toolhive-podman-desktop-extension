@@ -7,7 +7,7 @@ import {
   MOCK_REGISTRY_SERVERS,
 } from './registry';
 import { MOCK_LOGS, MOCK_PROXY_LOGS, MOCK_SECRET_KEYS, MOCK_SERVER_INFO, type MockLogs } from './server';
-import { LIVE_WORKLOAD_CONFIGS, LIVE_WORKLOAD_EXPORTS } from './workload-configs';
+import { LIVE_WORKLOAD_CONFIGS, LIVE_WORKLOAD_EXPORTS, MOCKUP_WORKLOAD_CONFIGS } from './workload-configs';
 
 export type { MockLogs };
 
@@ -32,4 +32,5 @@ export {
   MOCK_SERVER_INFO,
   MOCKUP_REMOTE_UPSTREAM_URLS,
   MOCKUP_WORKLOADS,
+  MOCKUP_WORKLOAD_CONFIGS,
 };
