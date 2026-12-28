@@ -1,0 +1,22 @@
+{
+  "appearance_mode": "system (shown in appearance-restored-system-final-native.png)",
+  "host_after_playwright_disconnect": {
+    "width": 1753,
+    "height": 958,
+    "dpr": 1.095445156097412,
+    "sidebar": 186.9958953857422
+  },
+  "guest": {
+    "url": "http://cc505430-7583-4437-880d-9e8c522fbf42.webview.localhost:44000/?webviewId=0#/",
+    "assets": [
+      "http://cc505430-7583-4437-880d-9e8c522fbf42.webview.localhost:44000/media/index--0hufMTT.js"
+    ],
+    "selectedRoute": [
+      "MCP Servers"
+    ],
+    "selectedFilters": [
+      "All"
+    ],
+    "dialogs": 0
+  }
+}

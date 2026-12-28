@@ -1,0 +1,9 @@
+{
+  "appearance": "system",
+  "host": {
+    "width": 1315,
+    "height": 822,
+    "dpr": 1.095445156097412
+  },
+  "guest": "http://cc505430-7583-4437-880d-9e8c522fbf42.webview.localhost:44000/?webviewId=0#/workloads/atlassian"
+}

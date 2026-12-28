@@ -1,0 +1,30 @@
+9:03:02 PM [vite-plugin-svelte] !!! Support for vite 8 beta in vite-plugin-svelte is experimental (rolldown: 1.5.1, vite: 8.4.4) !!!
+	See https://github.com/sveltejs/vite-plugin-svelte/issues/1143 for a list of known issues and to report feedback.
+9:03:02 PM [vite-plugin-svelte] The following packages have a svelte field in their package.json but no exports condition for svelte.
+
+tinro@0.6.12
+
+Please see https://github.com/sveltejs/vite-plugin-svelte/blob/main/docs/faq.md#missing-exports-condition for details.
+
+ RUN  v5.1.2 /Users/akundu/Desktop/AIOpenShift/toolhive-podman-desktop-extension/packages/frontend
+
+9:03:04 PM [vite-plugin-svelte] packages/frontend/src/lib/RunForm.svelte:435:75 Actions (`use:`) are deprecated. Use attachments (`{@attach ...}`) instead
+https://svelte.dev/e/action_deprecated
+9:03:04 PM [vite-plugin-svelte] packages/frontend/src/routes/Settings.svelte:713:45 Actions (`use:`) are deprecated. Use attachments (`{@attach ...}`) instead
+https://svelte.dev/e/action_deprecated
+9:03:05 PM [vite-plugin-svelte] packages/frontend/src/App.svelte:56:61 `let:` directives are deprecated. Use snippet parameters instead
+https://svelte.dev/e/let_directive_deprecated
+9:03:05 PM [vite-plugin-svelte] packages/frontend/src/lib/Route.svelte:42:2 Using `<slot>` to render parent content is deprecated. Use `{@render ...}` tags instead
+https://svelte.dev/e/slot_element_deprecated
+9:03:05 PM [vite-plugin-svelte] packages/frontend/src/lib/Route.svelte:8:0 Legacy mode is deprecated. Declare props with `$props()` instead of exporting variables
+https://svelte.dev/e/legacy_mode_deprecated
+
+ Test Files  37 passed (37)
+      Tests  683 passed (683)
+   Start at  21:03:02
+   Duration  7.00s (transform 34%, environment 33%, tests 23%, import 10%)
+
+Environment  jsdom was created 37 times · 19.47s total, 33% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

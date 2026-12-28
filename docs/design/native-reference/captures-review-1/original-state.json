@@ -1,0 +1,10 @@
+{
+  "host": {
+    "url": "file:///Applications/Podman%20Desktop.app/Contents/Resources/app.asar/packages/renderer/dist/index.html",
+    "width": 1753,
+    "height": 958,
+    "dpr": 1.095445156097412
+  },
+  "appearance": "system",
+  "guest": "http://cc505430-7583-4437-880d-9e8c522fbf42.webview.localhost:44000/?webviewId=0#/"
+}

@@ -1,0 +1,267 @@
+[
+  {
+    "name": "io.github.stacklok/plotting",
+    "text": "\u25a3\nPlotting\n\nProvides plotting capabilities for visualizing data in various formats.\n\nLocal\nMore details \u2192",
+    "height": 80.61791229248047,
+    "width": 346.14923095703125,
+    "children": [
+      {
+        "text": "Plotting",
+        "x": 72.90129852294922,
+        "y": 303.13018798828125,
+        "w": 184.42845153808594,
+        "h": 17.986408233642578,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Provides plotting capabilities for visualizing data in various formats.",
+        "x": 72.90129852294922,
+        "y": 323.1134948730469,
+        "w": 184.42845153808594,
+        "h": 14.834152221679688,
+        "line": "14.85px",
+        "padding": "0px"
+      },
+      {
+        "text": "",
+        "x": 269.325439453125,
+        "y": 305.04150390625,
+        "w": 30.99481964111328,
+        "h": 30.99481964111328,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Local",
+        "x": 72.90129852294922,
+        "y": 345.4503173828125,
+        "w": 184.42845153808594,
+        "h": 20.981767654418945,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "More details \u2192",
+        "x": 269.325439453125,
+        "y": 341.94146728515625,
+        "w": 83.91280364990234,
+        "h": 27.999462127685547,
+        "line": "18px",
+        "padding": "0px"
+      }
+    ]
+  },
+  {
+    "name": "io.github.stacklok/sentry",
+    "text": "\u25a3\nSentry\n\nSentry MCP service for human-in-the-loop coding agents and developer workflow debugging\n\nLocal\nMore details \u2192",
+    "height": 80.61791229248047,
+    "width": 346.14923095703125,
+    "children": [
+      {
+        "text": "Sentry",
+        "x": 72.90129852294922,
+        "y": 391.7357177734375,
+        "w": 184.42845153808594,
+        "h": 17.986408233642578,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Sentry MCP service for human-in-the-loop coding agents and developer workflow debugging",
+        "x": 72.90129852294922,
+        "y": 411.7190246582031,
+        "w": 184.42845153808594,
+        "h": 14.834152221679688,
+        "line": "14.85px",
+        "padding": "0px"
+      },
+      {
+        "text": "",
+        "x": 269.325439453125,
+        "y": 393.64703369140625,
+        "w": 30.99481964111328,
+        "h": 30.99481964111328,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Local",
+        "x": 72.90129852294922,
+        "y": 434.05584716796875,
+        "w": 184.42845153808594,
+        "h": 20.981767654418945,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "More details \u2192",
+        "x": 269.325439453125,
+        "y": 430.5469970703125,
+        "w": 83.91280364990234,
+        "h": 27.999462127685547,
+        "line": "18px",
+        "padding": "0px"
+      }
+    ]
+  },
+  {
+    "name": "io.github.stacklok/terraform",
+    "text": "\u25a3\nTerraform\n\nTerraform registry and Cloud/Enterprise integration for providers, modules, policies, and workspaces\n\nLocal\nMore details \u2192",
+    "height": 80.61791229248047,
+    "width": 346.14923095703125,
+    "children": [
+      {
+        "text": "Terraform",
+        "x": 72.90129852294922,
+        "y": 480.34124755859375,
+        "w": 184.42845153808594,
+        "h": 17.986408233642578,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Terraform registry and Cloud/Enterprise integration for providers, modules, policies, and workspaces",
+        "x": 72.90129852294922,
+        "y": 500.3245544433594,
+        "w": 184.42845153808594,
+        "h": 14.834152221679688,
+        "line": "14.85px",
+        "padding": "0px"
+      },
+      {
+        "text": "",
+        "x": 269.325439453125,
+        "y": 482.2525634765625,
+        "w": 30.99481964111328,
+        "h": 30.99481964111328,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Local",
+        "x": 72.90129852294922,
+        "y": 522.661376953125,
+        "w": 184.42845153808594,
+        "h": 20.981767654418945,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "More details \u2192",
+        "x": 269.325439453125,
+        "y": 519.1525268554688,
+        "w": 83.91280364990234,
+        "h": 27.999462127685547,
+        "line": "18px",
+        "padding": "0px"
+      }
+    ]
+  },
+  {
+    "name": "io.github.stacklok/toolhive-doc-mcp",
+    "text": "\u25a3\nToolHive Docs\n\nSearch ToolHive docs for help with using and contributing to the project (local version)\n\nLocal\nMore details \u2192",
+    "height": 80.61791229248047,
+    "width": 346.14923095703125,
+    "children": [
+      {
+        "text": "ToolHive Docs",
+        "x": 72.90129852294922,
+        "y": 568.94677734375,
+        "w": 184.42845153808594,
+        "h": 17.986408233642578,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Search ToolHive docs for help with using and contributing to the project (local version)",
+        "x": 72.90129852294922,
+        "y": 588.9301147460938,
+        "w": 184.42845153808594,
+        "h": 14.834152221679688,
+        "line": "14.85px",
+        "padding": "0px"
+      },
+      {
+        "text": "",
+        "x": 269.325439453125,
+        "y": 570.8580932617188,
+        "w": 30.99481964111328,
+        "h": 30.99481964111328,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Local",
+        "x": 72.90129852294922,
+        "y": 611.2669067382812,
+        "w": 184.42845153808594,
+        "h": 20.981767654418945,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "More details \u2192",
+        "x": 269.325439453125,
+        "y": 607.758056640625,
+        "w": 83.91280364990234,
+        "h": 27.999462127685547,
+        "line": "18px",
+        "padding": "0px"
+      }
+    ]
+  },
+  {
+    "name": "io.github.stacklok/notion",
+    "text": "\u25a3\nNotion\n\nProvides integration with Notion APIs through a local Notion MCP Server.\n\nLocal\nMore details \u2192",
+    "height": 80.61791229248047,
+    "width": 346.14923095703125,
+    "children": [
+      {
+        "text": "Notion",
+        "x": 72.90129852294922,
+        "y": 657.5523071289062,
+        "w": 184.42845153808594,
+        "h": 17.986408233642578,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Provides integration with Notion APIs through a local Notion MCP Server.",
+        "x": 72.90129852294922,
+        "y": 677.53564453125,
+        "w": 184.42845153808594,
+        "h": 14.834152221679688,
+        "line": "14.85px",
+        "padding": "0px"
+      },
+      {
+        "text": "",
+        "x": 269.325439453125,
+        "y": 659.463623046875,
+        "w": 30.99481964111328,
+        "h": 30.99481964111328,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "Local",
+        "x": 72.90129852294922,
+        "y": 699.8724365234375,
+        "w": 184.42845153808594,
+        "h": 20.981767654418945,
+        "line": "18px",
+        "padding": "0px"
+      },
+      {
+        "text": "More details \u2192",
+        "x": 269.325439453125,
+        "y": 696.3635864257812,
+        "w": 83.91280364990234,
+        "h": 27.999462127685547,
+        "line": "18px",
+        "padding": "0px"
+      }
+    ]
+  }
+]

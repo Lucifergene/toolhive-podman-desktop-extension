@@ -1,0 +1,720 @@
+{
+  "required_app_pairs": 20,
+  "native_pairs": 6,
+  "matrix_pngs": 52,
+  "pngs": {
+    "ac01-stale-build-after-reload.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "47c79f5cc5868ddc268898cdf627b00e42a9c932efa8760d2c26423403616bc5"
+    },
+    "appearance-restored-system-final-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "4baf1df9e27c20ec0f5bf59f3f678b0a4e9f2d260fb5a8a756ec31cb130f37bd"
+    },
+    "appearance-restored-system-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "4baf1df9e27c20ec0f5bf59f3f678b0a4e9f2d260fb5a8a756ec31cb130f37bd"
+    },
+    "container-detail-dark-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "467a68e8d95dbaf18b2dd8d2b76517b8036f15d5294936f5742363906f9d298b"
+    },
+    "container-detail-light-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "3942e8796e05234bc42ea043fd3e60842561274857431ee1fd9e7a225aee6a25"
+    },
+    "containers-dark-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "ed3ac6bccf4e8d2d8acb24871e069a21f658f885b38d5d74aeec90cac716a1d8"
+    },
+    "containers-light-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "6c8ef84fa6d1bb2b18d13e39c7b8c41c67f63ae0bf9be11775d6b5bf26feadd6"
+    },
+    "detail-configuration-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "b7dcb018bc9cd541b6096e8dee5afa89a8a16821a948e3d1be16c78a2300444a"
+    },
+    "detail-configuration-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "e0c57cfa5fd3c1dbfa22264cd6f97ac538dfb14d98c2446f0e12f15a52d3a666"
+    },
+    "detail-configuration-short-scroll-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "a2ac7ccd312bf78fff259afbbac15bd46eacaae81e7f532e079050241039d1a9"
+    },
+    "detail-configuration-short-scroll-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "cc9f2414d747c9a86c3a8467ed874f5459aad13f09d75e95818bc309932f0d11"
+    },
+    "detail-logs-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "e41887782e17b7cc7cd893d56be215a6584c08a0200b6b25dcb3785f7284e765"
+    },
+    "detail-logs-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "120c1543bde0ec51e1d6177984ec4764ae87d9cc15494701e0a766a9dc5e441e"
+    },
+    "detail-logs-short-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "85318ae75d1fed3d6db63b6ca07af03aface614730d3a7e31e2d3cf0aaf23437"
+    },
+    "detail-logs-short-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "362615b52b6fef654ac94482205381d7933ad8cc4f77f19ef520cda0e1ebc2d2"
+    },
+    "detail-overview-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "314f3bdfc33dacf9643fa3e5b772fdde615a5f701f675218740c351e89295902"
+    },
+    "detail-overview-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "bd5f09a30fe9bacc14598ef5176e8b56352d5609da46c43d4a581a4b05a23813"
+    },
+    "detail-tools-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "f31ff1dc5de3236ae0b81cae7e734a907f60653d94dd4c6fe4858853ebbb2150"
+    },
+    "detail-tools-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "010b5522cb827aec9c25f26273374bd26cc428a1370d057c59a07c448b983fc5"
+    },
+    "edit-dialog-native-selects-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "faaed8e5f11cdea17b0150c2912b6af140ae61157a6cd7f30e817396978d06d3"
+    },
+    "edit-dialog-native-selects-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "26375c82c406212253e1f6b1a70fb47fd6aea8ebf0502816106331ded0b24c5d"
+    },
+    "focus-detail-tab-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "045540ca6de92d03894be4ae7a6829640fa3ca1025bc94e5f89dc7063c78332d"
+    },
+    "focus-detail-tab-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "f990092769d0721965ddb987a68ec9a0b1267798ed845e0daee1b5a9d02a9575"
+    },
+    "focus-dialog-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "0a6a471c7d5efcde5cfe2150351470b33aeaa360052ecd56f933b5f6e782857a"
+    },
+    "focus-dialog-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "ee490d877da33f872b0721a32c69cdfbfe2e7e7b3ed77676b17e90b1723f2f47"
+    },
+    "focus-filter-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "04be4cb3020425b9ad5a7307b98aa0bda36338e2dd98ba56a9b65987064145a2"
+    },
+    "focus-filter-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "e3c45e83316561840af657e4a90069ae3c2df060f8b1e45db87be5743fa1e857"
+    },
+    "focus-oauth-input-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "52ecc8efdf244370679b1226efbcb43b4600b8d69d13cc7ba376fd85d3129bb4"
+    },
+    "focus-oauth-input-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "34ebbdb605403895beb76487700c69fc6e44f2e05084a88ccc72696322418d46"
+    },
+    "focus-route-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "c48c35ece19fa30fa33b56f5a2fe3cc55f1edd0c2619d48aecbbb2209eea87eb"
+    },
+    "focus-route-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "126d4bb2ee47293cdfe31ce0fb0732fa846f2ab7e5d501dae94eebe6734fb47c"
+    },
+    "focus-rowaction-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "2041001dfab526d2abad796172989effe45f0b20019c892dfd740ebf1bf313d6"
+    },
+    "focus-rowaction-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "83b435a64eba88b960643cf834a7cccf0818dcbc638ca642634eece9f6faa6b3"
+    },
+    "focus-selection-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "6f404de0db670f227db42d6c2d97606fb367d8259dd1cacebc5ae99b303f3a89"
+    },
+    "focus-selection-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "3c71eeecccdcfe899c9b149a199298e3a74f317538b9d856ef135ab8e5ccead4"
+    },
+    "focus-sort-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "e06b99c32eca69195c8b361a045195122027bf0e92b2129c2cc5b1f031c3c9c9"
+    },
+    "focus-sort-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "fd1fb642a7d195d68215c3d7395fb927590acdf0469b010d0a10b6f96ed4b342"
+    },
+    "hover-oauth-field-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "7f39bd9b83b0d7b470e18ed8f8b2079846b60384d42e17f381f019b4d09fd111"
+    },
+    "hover-oauth-field-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "f14a1b52c220165369b21337a6dd56d34bd35206e42b7eece79e3a49fbff013d"
+    },
+    "hover-rowaction-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "208766e605bf288c4f92e5153f961823caef60123c581dbbbd1ef41b969504fb"
+    },
+    "hover-rowaction-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "ad17c9c3cd871bf082579c72585c22551fdd113308b1b59d09ff1d3c385e0f21"
+    },
+    "images-dark-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "16aac2630c0b8b0dfebe7f10022911cb69716f6950be7042e6bc4c7cd950830c"
+    },
+    "images-light-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "da691b8799862ffe7feeaa27f5c602fda8c8f5e0ec75b19f84e5a1dcfbe49e48"
+    },
+    "keyboard-selection-checked-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "07767aa61b4a49ec02ac0caa9a4148e4b99424e41fa374815ed8b10779913d7b"
+    },
+    "keyboard-selection-checked-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "1a978d7364fad782c984a7fbc3dbc3b45a78654e90b108dbc3e6cc180cc5a6df"
+    },
+    "keyboard-sort-descending-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "74cb139a5e35f0ae9a1cfa03096ae90ee00eeec60076e21d5f02e20270607884"
+    },
+    "keyboard-sort-descending-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "7cc0a98c2dd43593d6fd89aeb96c5f4d9807efb09366d615f76ee1f6cba204f3"
+    },
+    "pods-dark-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "e024ce4296e2cd85a0a433bf6b0895a92c7c89268021c12cad3d0644ef10a910"
+    },
+    "pods-light-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "c1a40bce6bbfb8ea5a765b4598a6e4686a682d91cbc3afe1f96462a3007288ca"
+    },
+    "preferences-appearance-dark-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "5929f6f2b5870382c4252c1b8a6d0f4fd1f9197427209b064d22b8ae7723c2f3"
+    },
+    "preferences-appearance-light-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "d2620b79a4a91fadbbb6cb00576972c0360eb0f7a84bc03b2abf5be80f4d0725"
+    },
+    "registry-cards-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "a4481b2ccb2746e77ebd680eb8d413e03404a3fb02c78b26b26a682dc62370d7"
+    },
+    "registry-cards-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "41dcb933dbef1d4a411b751ca9716a373c8f8de69d36b4c20a12fb4343567090"
+    },
+    "registry-details-dialog-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "a0357cc3ee6f7ed83e9da521d6e8ea3e4349f51e680553168ee64e99f8f8e77b"
+    },
+    "registry-details-dialog-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "5470c3c2713e0fc1fd4e458546cfca02c4a4e5930649b6064d04cbea55fe8a95"
+    },
+    "registry-list-400-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "ac8aff33710610553ad1b0d30925f01305e15ba5fe67a65ec5b742014418ea93"
+    },
+    "registry-list-400-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "b90c40a2065c34b9b6e28ec4d7ac34a7d0024fa76e995983a13c0ace2be8508f"
+    },
+    "registry-list-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "205b326f3dd8e9e0286545f0b7a36173102f19ed65740ffb39e1ea22f9f3837d"
+    },
+    "registry-list-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "8a5aee6e266bb1cac35562879c5b0a679501210f52ff842fbe27943f66ef845e"
+    },
+    "registry-type-local-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "e6210b6273edcbef6e458f218dfab1a5c3b4881152597cfbb8360ecb2106aa1d"
+    },
+    "registry-type-local-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "0d38167026403ea70c0ae5fecb43c9aaae6c065c03ef505282180d159cd67494"
+    },
+    "registry-type-remote-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "a53e33243da8244fe95127b4062c93b7633199cb60c884e78840c79b59cd49e5"
+    },
+    "registry-type-remote-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "d022d87fd73fb5eb1d981e6f6fa8ddb054a5f8d1bd01f4aa1483d8902b769dfe"
+    },
+    "row-menu-keyboard-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "d569def8e20272163dae99db6ba7b02d466476bef71e84eb25139d6a33beda81"
+    },
+    "row-menu-keyboard-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "fb5d09aef7c82b5b2b22cf99caa465c603ac34918c059624f9c90f96a76074d7"
+    },
+    "servers-all-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "be5b8bf1f758b73d0bffcbd4c4ce3d946b1f018448993478e78a6cddffc8f50a"
+    },
+    "servers-all-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "85d555263368a08fdc47aaeb5b64d92a2484324dae79fc902cf42e2914a63039"
+    },
+    "servers-attention-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "68b38669b26193bc7f3078d84d1ff6f8257461c700779948d06b6a812c474507"
+    },
+    "servers-attention-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "b5e0818fb12634c7b2ab5988b1c2d79fbfd442af295dacb60b47e9c7a6040f40"
+    },
+    "servers-cleared-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "998168706ff933cd6590dceb4e70bd402864722c945c46e86041dc2301392345"
+    },
+    "servers-cleared-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "149714f85b04722cb69fe731ac6e00307a5d2164dad1ee7810704468e1fcbc0a"
+    },
+    "servers-group-default-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "1f93b0dd246b984a6e679c9cbc7001c821293305e30ed3c04925e07963c028b6"
+    },
+    "servers-group-default-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "a1f7ebec50ef8fe60abc5f0ef77a5f283916d424c9040cf01c933d40be4a7625"
+    },
+    "servers-running-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "ed057415b4093daf3929821d2cadcf22483d6ad231ca4502f10bdd2281867263"
+    },
+    "servers-running-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "15415abb5ca7dec543d8cc7e5a8bb75b5366cb0b77e0bf9cf97287cf47dce6ae"
+    },
+    "servers-stopped-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "2a415d4083bf172ed5bbc8c4dd1a10debac2721b93a618cffd3cf918118f1ca0"
+    },
+    "servers-stopped-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "bdbc4c652163051e051a7092e3061bf3033a373f2ba24d263b90a8f654fb2986"
+    },
+    "servers-transitioning-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "fd7b6f3f12f51c62fa79c1fb1c810eb0c0c8eb172192d4a1c0da2a91824da696"
+    },
+    "servers-transitioning-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "f448b6771051deee3674ff707bbe6d39dd63caf27589da0606280bd4f41af206"
+    },
+    "servers-type-local-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "949c3fef543ad8ab0c6570379eaf6a28ac33a11ea32aeb0e246d9120d3be0cf7"
+    },
+    "servers-type-local-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "ebad59276ad75f9de6fc3fe8f76cf5924b578c345220ac15911c59191bf41cec"
+    },
+    "servers-type-remote-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "9f354abe2939ba9966f12a11ec0418d303dc92a82ba169a3f3e0da825521e527"
+    },
+    "servers-type-remote-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "a038d6571a2bc89fe1d76835504554104d66e6a1d115d6cde781f88e2ea5d7e6"
+    },
+    "settings-connection-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "ba331adc7716a9e4dc3cdf30a5828e1263f96cbbfc7b04a1e1100ec91863894b"
+    },
+    "settings-connection-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "478607c50220ec7147192830c6b163387ec1bc742845e311e2ff752cd6ba042d"
+    },
+    "settings-diagnostics-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "f7536e568ec3aee5717e002752b7467e6b31071de1452981a61c22bc09ac74aa"
+    },
+    "settings-diagnostics-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "f981c23a3d5d256faa688774f212fecb2adba76c3b206c80ad71545d9a539583"
+    },
+    "settings-registry-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "a522f8409c0df5b2b106c897008407e328ff7a901f2735baaebd2f4735dbb976"
+    },
+    "settings-registry-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "5a03047971cd0687571f38bde413c23d13909a18b6e244e8f974aea1cd8aabe6"
+    },
+    "settings-secrets-dark-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "0a66d7e56506b96b019e7489dfc7928f3dd19e1a35ed712314e56a9482779e61"
+    },
+    "settings-secrets-light-app.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "85990fdb32811c6bb796bcef98d6a542ed9957c4ed18d5744c9cf24994e2fef3"
+    },
+    "volumes-dark-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "b95cfb5f76f405d1c93641019aeeed0a07ff2c5ae31f01877623fc4f7e9fc472"
+    },
+    "volumes-light-native.png": {
+      "dimensions": [
+        1440,
+        900
+      ],
+      "sha256": "7db16ab8b9f07045eef689301b321b7d80b12bcf8a42ec716c7ffc1490dc9b07"
+    }
+  },
+  "geometry": {
+    "servers-all": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "servers-running": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "servers-transitioning": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "servers-stopped": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "servers-attention": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "servers-type-local": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "servers-type-remote": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "servers-group-default": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "registry-cards": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "registry-list": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "registry-type-local": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "registry-type-remote": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "settings-connection": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "settings-registry": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "settings-secrets": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "settings-diagnostics": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "detail-overview": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "detail-tools": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "detail-configuration": {
+      "max_stable_shell_delta_css_px": 0.0
+    },
+    "detail-logs": {
+      "max_stable_shell_delta_css_px": 0.0
+    }
+  }
+}

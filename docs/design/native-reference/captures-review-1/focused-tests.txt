@@ -1,0 +1,479 @@
+9:12:24 PM [vite-plugin-svelte] !!! Support for vite 8 beta in vite-plugin-svelte is experimental (rolldown: 1.5.1, vite: 8.4.4) !!!
+	See https://github.com/sveltejs/vite-plugin-svelte/issues/1143 for a list of known issues and to report feedback.
+9:12:24 PM [vite-plugin-svelte] The following packages have a svelte field in their package.json but no exports condition for svelte.
+
+tinro@0.6.12
+
+Please see https://github.com/sveltejs/vite-plugin-svelte/blob/main/docs/faq.md#missing-exports-condition for details.
+
+ RUN  v5.1.2 /Users/akundu/Desktop/AIOpenShift/toolhive-podman-desktop-extension/packages/frontend
+
+ ✓ src/lib/serverTable.spec.ts > parseServerQuery > empty and plain text parse to the All tab with text preserved 1ms
+ ✓ src/lib/serverTable.spec.ts > parseServerQuery > extracts a recognized token and strips it from the text 0ms
+ ✓ src/lib/serverTable.spec.ts > parseServerQuery > recognizes uppercase tokens case-insensitively 0ms
+ ✓ src/lib/serverTable.spec.ts > parseServerQuery > does not treat partial or unknown tokens as status tokens 0ms
+ ✓ src/lib/serverTable.spec.ts > parseServerQuery > contradictory tokens keep only the last as status and count all of them 0ms
+ ✓ src/lib/serverTable.spec.ts > parseServerQuery > token only matches on word boundaries, not inside longer words 0ms
+ ✓ src/lib/serverTable.spec.ts > searchValueForStatus > selecting a tab adds its token while preserving ordinary text 0ms
+ ✓ src/lib/serverTable.spec.ts > searchValueForStatus > selecting All removes the token but keeps ordinary text 0ms
+ ✓ src/lib/serverTable.spec.ts > taxonomy via filterWorkloads > running tab matches exactly running 0ms
+ ✓ src/lib/serverTable.spec.ts > taxonomy via filterWorkloads > transitioning tab covers starting, stopping and removing 0ms
+ ✓ src/lib/serverTable.spec.ts > taxonomy via filterWorkloads > stopped tab is exactly stopped — policy_stopped is excluded 0ms
+ ✓ src/lib/serverTable.spec.ts > taxonomy via filterWorkloads > attention tab covers error, unhealthy, unknown, unauthenticated, auth_retrying and policy_stopped 0ms
+ ✓ src/lib/serverTable.spec.ts > taxonomy via filterWorkloads > type filter uses the remote flag only 0ms
+ ✓ src/lib/serverTable.spec.ts > taxonomy via filterWorkloads > group filter matches the exact group name 0ms
+ ✓ src/lib/serverTable.spec.ts > taxonomy via filterWorkloads > text search matches name, group, type and image/upstream and ignores status tokens 0ms
+ ✓ src/lib/serverTable.spec.ts > display helpers > workloadType derives Local container vs Remote from the remote flag only 0ms
+ ✓ src/lib/serverTable.spec.ts > display helpers > workloadImage shows package for containers and the proxy url for remotes 0ms
+ ✓ src/lib/serverTable.spec.ts > display helpers > formatStatus only replaces underscores; it never remaps values 0ms
+ ✓ src/lib/serverTable.spec.ts > display helpers > status filter labels match the mockup copy 0ms
+ ✓ src/lib/serverTable.spec.ts > sortWorkloads > sorts by name ascending by default and is case-insensitive 4ms
+ ✓ src/lib/serverTable.spec.ts > sortWorkloads > descending reverses the order 0ms
+ ✓ src/lib/serverTable.spec.ts > sortWorkloads > sorts by type, group and image columns 0ms
+ ✓ src/lib/serverTable.spec.ts > sortWorkloads > does not mutate the input list 0ms
+ ✓ src/lib/serverTable.spec.ts > bulkStartEligible > selects every workload except Running and Starting, including Unhealthy and Unauthenticated 0ms
+ ✓ src/lib/serverTable.spec.ts > bulkStartEligible > only counts workloads that are actually selected 0ms
+ ✓ src/lib/serverTable.spec.ts > bulkStartEligible > ignores selected names that no longer exist 0ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders the container source, transport, proxy mode, ports and group 22ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders the upstream URL as the source for remote echoes 3ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders BOTH ports for a remote echo where proxy and target differ 2ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders environment variable KEYS ONLY — never their values 2ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders secret REFERENCES ONLY (store name and target) with the never-displayed note 2ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders volumes in the thv wire form 1ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders network isolation with the omitted-means-on upstream default, plus the profile 2ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders the permission profile name when present 2ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders honest None placeholders for empty collections instead of inventing entries 3ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > renders no Edit button without the gated action 2ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > the gated Edit configuration action fires when provided 3ms
+ ✓ src/lib/DetailConfiguration.spec.ts > DetailConfiguration > duplicate secret references and volumes render without crashing (keyed by position) 6ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > trigger exposes menu semantics and starts collapsed 60ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > opens a labelled menu with the details link and the separated delete action 14ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > aria-controls tracks the menu state: present and matching when open, absent when closed 6ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > each menu instance gets a unique id, so aria-controls never collides across rows 13ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > with onEdit wired, Edit configuration… is the FIRST item (locked mockup order) 5ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > without onEdit the Edit configuration entry is absent (F5 capability gate) 21ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > with onOpenContainer wired, the native entries follow View logs behind a divider (CL, locked mockup order) 7ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > full container-row order with every capability wired 7ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > without onOpenContainer the native entries are absent (remote rows, CL gate) 4ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > Open container closes the menu and asks the parent to open the container view 4ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > Container logs closes the menu and asks the parent to open the logs view 3ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > Edit configuration closes the menu and notifies the parent 3ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > delete request closes the menu and notifies the parent 4ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > View logs deep-links to the detail page with the Logs section preselected 4ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > the onLogs override replaces the deep-link navigation (test seam) 3ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > escape closes and restores focus to the trigger 6ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > arrow keys move focus between items; Tab closes 4ms
+ ✓ src/lib/RowMenu.spec.ts > RowMenu > clicking outside closes the menu; clicking the trigger toggles it 3ms
+ ✓ src/routes/Settings.spec.ts > Settings > renders discovered server info 99ms
+ ✓ src/lib/RegistryDetailsDialog.spec.ts > RegistryDetailsDialog > shows every real payload field of a local entry 96ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > meta fields (F4-01) > renders the full context for a local workload 32ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > meta fields (F4-01) > renders the Reason fallback copy when status_context is absent 3ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > meta fields (F4-01) > renders muted placeholders for absent optional fields instead of inventing values 3ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > meta fields (F4-01) > never displays started_at (zero-time sentinel) 4ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > meta fields (F4-01) > renders no Upstream row for local workloads 2ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > meta fields (F4-01) > shows the upstream URL from the config echo for remotes 3ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > meta fields (F4-01) > shows Unavailable for a remote whose config echo failed 2ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > meta fields (F4-01) > collapses the transport row when proxy_mode equals transport_type 1ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > prefills the sanitized workload name and shows the entry source 96ms
+ ✓ src/lib/RegistryDetailsDialog.spec.ts > RegistryDetailsDialog > shows a remote entry with its URL reference and omits absent fields 19ms
+ ✓ src/lib/RegistryDetailsDialog.spec.ts > RegistryDetailsDialog > Configure installation hands the entry to the configure flow; Close and Escape close the dialog 20ms
+ ✓ src/lib/RegistryDetailsDialog.spec.ts > RegistryDetailsDialog > Escape closes and returns focus to the trigger that opened the dialog 4ms
+ ✓ src/routes/Settings.spec.ts > Settings > renders version warning when versionBelowFloor is true 6ms
+ ✓ src/routes/Settings.spec.ts > Settings > toggle updates configuration via api 32ms
+ ✓ src/routes/Settings.spec.ts > Settings > shows start button when no server 31ms
+ ✓ src/routes/Settings.spec.ts > Settings > polls server info after start until mode leaves none 26ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > unhealthy local: restart action guidance with a View logs button 65ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > unhealthy remote: wait guidance (self-recovery) with a proxy-logs pointer, no restart nudge 6ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > unauthenticated: guidance plus status_context; the re-auth action stays a seam 4ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > unauthenticated: renders the Review authentication action when F6 wires the seam 38ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > auth_retrying: transient auto-retry guidance pointing at proxy logs 4ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > error: context-forward guidance pointing at logs 4ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > loads the config echo and prefills every editable field 105ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > secrets stay store references — no raw-value inputs exist 32ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > states the stop-delete-recreate downtime plainly 12ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > requires the downtime acknowledgement before submit for running workloads 40ms
+ ✓ src/routes/Registry.spec.ts > Registry > renders the catalog as cards with kind badges and the live count 83ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > requires a workload name before reviewing 51ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > review summarizes the configuration, then installs through the create pipeline 16ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > unknown: context-forward guidance pointing at logs 49ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > policy_stopped: policy guidance; the Review configuration action stays a seam 3ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > policy_stopped: renders the Review configuration action when F5 wires the seam 4ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > starting: wait guidance with NO action button 20ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > stopping: wait guidance with NO action button 3ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > removing: wait guidance with NO action button 2ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > ordinary stopped: neutral guidance with NO action button and NO policy copy 2ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > recovery callouts (F4-02) > running: neutral guidance with a logs pointer 3ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > callout actions navigate the page > View logs asks the page to show MCP logs 3ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > callout actions navigate the page > View proxy logs asks the page to show proxy logs 3ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > endpoint copy affordance (research release gate) > renders the URL in a selectable readonly input with a Copy button 10ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > endpoint copy affordance (research release gate) > Copy uses the async clipboard API and flashes Copied 5ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > endpoint copy affordance (research release gate) > falls back to select-and-copy when the clipboard API is unavailable 11ms
+ ✓ src/lib/DetailOverview.spec.ts > DetailOverview > endpoint copy affordance (research release gate) > when even the fallback fails, the URL stays selected with a Ctrl/Cmd+C hint 20ms
+ ✓ src/routes/Settings.spec.ts > Settings > toggle reflects saved config even if getServerInfo fails 17ms
+ ✓ src/routes/Settings.spec.ts > Settings > settings shows download hint when no binary 64ms
+ ✓ src/routes/Settings.spec.ts > Settings > hides download hint when binary exists 26ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > submits createWorkload with form values 228ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > blocks submission until capability results resolve and preserves network access 86ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > loads the workload and renders exact status with full context 180ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > formats exact multi-word statuses with spaces, never remapping them 58ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > ordinary stopped renders the neutral guidance and the muted tone 8ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > prefers the status endpoint over the list field 6ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > never displays started_at (zero-time sentinel) 6ms
+ ✓ src/routes/Registry.spec.ts > Registry > toggles the Cards/List view and keeps it independent of filtering 176ms
+ ✓ src/routes/Registry.spec.ts > Registry > type filter offers All/Local/Remote only and filters client-side 39ms
+ ✓ src/routes/Registry.spec.ts > Registry > debounces search and shows the no-match copy 24ms
+ ✓ src/routes/Registry.spec.ts > Registry > shows the empty-catalog copy when nothing is loaded and nothing is filtered 6ms
+ ✓ src/routes/Registry.spec.ts > Registry > load failure renders ErrorBanner 22ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > no acknowledgement is required for stopped workloads 56ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > the current-status line formats underscores like every other surface 10ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > submits the FULL config: pass-through fields ride along and the name never does 33ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > a Windows drive-letter host path parses whole: host, container and access mode stay intact 27ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > volume /srv/data:/data:ro round-trips untouched through parse and format 11ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > sends the group only when set; Back returns to the form 147ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > maps a streamable-http entry onto the create request transport 28ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > create failures surface the typed error and stay in the dialog 10ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > connection failures show the unavailable state with a retry 27ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > blocks review until the packages capability resolves 13ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > remote entries: prefill the URL and install through a url-based create (RI) 13ms
+ ✓ src/routes/Settings.spec.ts > Settings > shows install error on failure 42ms
+ ✓ src/routes/Settings.spec.ts > Settings > start stops polling on a fast failure and renders lastError with reason 27ms
+ ✓ src/routes/Settings.spec.ts > Settings > start releases a stale starting state after a status RPC failure 18ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > blocks Docker create below v0.79.0 and explains the minimum version 37ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > shows error when create rejects (Review Focus 4) 17ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > truncates long error bodies 37ms
+ ✓ src/lib/BulkStartDialog.spec.ts > BulkStartDialog > renders a named modal with the eligible/skipped split and exact statuses 141ms
+ ✓ src/lib/BulkStartDialog.spec.ts > BulkStartDialog > hides the skipped section when nothing is skipped; singular copy for one target 3ms
+ ✓ src/lib/BulkStartDialog.spec.ts > BulkStartDialog > exactly one confirm action: Start (primary) plus Cancel 32ms
+ ✓ src/lib/BulkStartDialog.spec.ts > BulkStartDialog > Start confirms once; Cancel cancels; neither triggers the other 40ms
+ ✓ src/lib/BulkStartDialog.spec.ts > BulkStartDialog > Escape cancels 2ms
+ ✓ src/lib/BulkStartDialog.spec.ts > BulkStartDialog > Tab wraps inside the modal (focus trap like the mockup native dialog) 13ms
+ ✓ src/routes/Registry.spec.ts > Registry > search results are not clobbered by a late list response 12ms
+ ✓ src/lib/serverTableNameCell.spec.ts > ServerTableNameCell status tile (D06) > renders the tile before the name link in every row, remotes included 243ms
+ ✓ src/lib/serverTableNameCell.spec.ts > ServerTableNameCell status tile (D06) > running is a green filled tile with the exact status as its title — local and remote alike 63ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > fetches the upstream URL from the run-config echo for remotes only 48ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > does not fetch the run-config echo for local workloads 7ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > degrades the Upstream row to Unavailable when the config echo fails, without a page error 16ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > presents the route with the mockup table columns 302ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > remote entries without a declared transport default to streamable-http 29ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > entries with no reference at all stay uninstallable: Close instead of Install 40ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > Escape and Cancel close the dialog without creating anything 9ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > no longer self-defines --pd-* aliases (app.css owns them since the ui-svelte Stage 1 token layer) 2ms
+ ✓ src/lib/RegistryConfigureDialog.spec.ts > RegistryConfigureDialog > Escape closes and returns focus to the trigger that opened the dialog 20ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > volume /srv/data:/data round-trips untouched through parse and format 54ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > volume C:\host:/container:ro round-trips untouched through parse and format 9ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > volume C:\host:/container round-trips untouched through parse and format 35ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > editing an unrelated field adds no phantom volume errors on a Windows drive-letter row 25ms
+ ✓ src/routes/Settings.spec.ts > Settings > keeps following a server start until retries settle after 20 seconds 48ms
+ ✓ src/routes/Settings.spec.ts > Settings > settings tolerates intermittent status RPC failures while following a start 17ms
+ ✓ src/routes/Registry.spec.ts > Registry > refreshes once, reloads the active query and updates the count 113ms
+ ✓ src/routes/Registry.spec.ts > Registry > applies the latest query after a pending search debounce overlaps refresh 28ms
+ ✓ src/routes/Registry.spec.ts > Registry > refresh failure keeps the last good results and shows the typed registry error 56ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > renders each attention class with its recovery guidance 131ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > remote attention classes get the remote guidance variants 52ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > the unauthenticated re-auth action is gated on the remoteAuth capability (F6) 14ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > shows a not-found callout when the list no longer reports the workload 5ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > header shows the D06 status tile next to the workload name, green for exact running 22ms
+ ✓ src/lib/serverTableNameCell.spec.ts > ServerTableNameCell status tile (D06) > warning statuses get the degraded filled tile, distinguishable from stopped 120ms
+ ✓ src/lib/serverTableNameCell.spec.ts > ServerTableNameCell status tile (D06) > transition starting never presents as confirmed running: neutral outline with a spinner 44ms
+ ✓ src/lib/serverTableNameCell.spec.ts > ServerTableNameCell status tile (D06) > transition stopping never presents as confirmed running: neutral outline with a spinner 46ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > network_isolation is ALWAYS explicit: toggling on sends true 68ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > network_isolation is ALWAYS explicit: toggling off sends false 22ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > network_isolation is ALWAYS explicit: an omitted echo value is sent as true 60ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > a cleared proxy port keeps the current port (the key is omitted) 14ms
+ ✓ src/routes/Settings.spec.ts > Settings > releases a stuck starting state after the status deadline 95ms
+ ✓ src/routes/Settings.spec.ts > Settings > runtime-unavailable: shows the recovery checklist alongside the raw error 24ms
+ ✓ src/routes/Settings.spec.ts > Settings > a different failure reason keeps the single-line rendering, no checklist 5ms
+ ✓ src/routes/Settings.spec.ts > Settings > mounted mid-spawn shows a transitional state and follows it to the outcome 25ms
+ ✓ src/routes/Settings.spec.ts > Settings > errors render through the shared ErrorBanner without a retry action (PB) 4ms
+ ✓ src/routes/Settings.spec.ts > Settings > focuses the screen heading on mount 4ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > the Registry tab is absent when the registryAuth capability is not advertised 8ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > the Registry tab is absent when capabilities are not advertised at all 4ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > submit disabled while pending 61ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > distinguishes connection errors from 4xx 33ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Overview (F4-01) > header tile takes the degraded role for warning statuses, never green (no inference) 14ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · edit configuration (F5) > renders no Edit configuration button when the workloadEdit capability is off 23ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · edit configuration (F5) > renders no Edit configuration button when no capabilities are advertised 41ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · edit configuration (F5) > the seam prop cannot bypass the capability gate 30ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > renders workloads from api 95ms
+ ✓ src/lib/serverTableNameCell.spec.ts > ServerTableNameCell status tile (D06) > transition removing never presents as confirmed running: neutral outline with a spinner 32ms
+ ✓ src/lib/serverTableNameCell.spec.ts > ServerTableNameCell status tile (D06) > inactive status stopped is a neutral outline tile, never green 93ms
+ ✓ src/routes/Registry.spec.ts > Registry > failed refresh releases loading and allows retry after preempting the initial load 39ms
+ ✓ src/routes/Registry.spec.ts > Registry > Add custom server opens the existing manual create flow without prefill 11ms
+ ✓ src/routes/Registry.spec.ts > Registry > Configure source sits beside Add custom server and navigates to Settings (the Registry tab) 35ms
+ ✓ src/routes/Registry.spec.ts > Registry > without the registryAuth capability the Configure source shortcut stays absent 33ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > shows the current registry source state and prefills the OAuth form from the envelope 79ms
+ ✓ src/lib/serverTableNameCell.spec.ts > ServerTableNameCell status tile (D06) > inactive status auth_retrying is a neutral outline tile, never green 32ms
+ ✓ src/lib/serverTableNameCell.spec.ts > ServerTableNameCell status tile (D06) > the exact backend status text keeps its own tone beside the tile 33ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · edit configuration (F5) > fires the onEditConfiguration seam override from the header action 12ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · edit configuration (F5) > opens the edit dialog in place when the capability is on and no override is passed 44ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > builds Docker and package-manager image references with selected configuration 207ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > maps transport-dependent ports and proxy modes 47ms
+ ✓ src/routes/Registry.spec.ts > Registry > card Configure opens the configure flow prefilled from the entry 65ms
+ ✓ src/routes/Registry.spec.ts > Registry > More details shows the entry, and Configure installation continues into the configure flow 27ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > renders every mockup lifecycle/attention example with its exact backend status 224ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > renders remote vs local treatment: proxy url for remotes, package for containers 70ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > edits apply: env vars, arguments and the group picker 28ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > form → review → apply round-trip sends the typed request and confirms from the envelope 85ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > review states the reset-to-default and auth-clear overwrite semantics 33ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > apply surfaces typed rejections through the shared ErrorBanner 27ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · edit configuration (F5) > an accepted edit closes the dialog and returns to the table (the poll shows starting → running) 57ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · edit configuration (F5) > Escape in the edit dialog closes the dialog without leaving the page 21ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · edit configuration (F5) > the policy-stopped recovery action opens the edit dialog when supported 22ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · edit configuration (F5) > the policy-stopped recovery action is absent when the workloadEdit capability is off 9ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · re-authenticate (F6) > no Review authentication button when the remoteAuth capability is off 14ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · re-authenticate (F6) > the seam prop cannot bypass the capability gate 8ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · re-authenticate (F6) > Review authentication opens the re-auth dialog when the capability is on 16ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > requires name, image, and a package name before dispatch 84ms
+ ✓ src/routes/Registry.spec.ts > Registry > installing from the configure flow uses the create pipeline and follows progress to MCP Servers 84ms
+ ✓ src/routes/Registry.spec.ts > Registry > remote cards install through a url-based create and follow progress to MCP Servers (RI) 73ms
+ ✓ src/routes/Registry.spec.ts > Registry · registry auth (F6) > a typed registry_auth_required error shows the sign-in banner instead of the generic error banner 11ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > create-on-demand: a new group is created and immediately selected 239ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > keeps workload rows alphabetically ordered across refreshes 80ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > shows loading indicator, not empty state, while first fetch pending 9ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > renders the exact backend status text on each row 37ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · re-authenticate (F6) > the seam override fires instead of the built-in dialog 14ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · re-authenticate (F6) > an accepted restart issues restartWorkload and returns to the polling table 17ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · re-authenticate (F6) > a rejected restart keeps the dialog open with the typed error and no navigation 24ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · re-authenticate (F6) > Cancel closes the re-auth dialog without issuing a restart 28ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · re-authenticate (F6) > auth_retrying stays actionless: no re-auth action even when the capability is on 15ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs (F4-03) > fetches MCP logs when entering the Logs section 8ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > an apply that never confirms ends in the honest not-confirmed state 105ms
+ ✓ src/routes/Registry.spec.ts > Registry · registry auth (F6) > signing in is kick-off + poll: pending never claims signed-in; confirmation reloads the catalog 37ms
+ ✓ src/lib/RegistryCard.spec.ts > RegistryCard > renders a local card: title, description, Local badge, configure and details actions 125ms
+ ✓ src/lib/RegistryCard.spec.ts > RegistryCard > renders a remote card: Remote badge and the remote symbol 2ms
+ ✓ src/lib/RegistryCard.spec.ts > RegistryCard > falls back to the entry name when no title is present 4ms
+ ✓ src/lib/RegistryCard.spec.ts > RegistryCard > flags a Deprecated entry with a badge; Active entries get none 3ms
+ ✓ src/lib/RegistryCard.spec.ts > RegistryCard > invokes the configure and details callbacks with the entry 5ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > maps new and reused secrets and read-only/read-write volumes 127ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > maps network mode Anywhere 28ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > maps network mode No isolation 35ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > maps network mode Host networking 11ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > group creation conflict surfaces the typed error 127ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > oidc.client_secret is never echoed back (write-only upstream) 8ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > validation: invalid ports and empty env keys block the submit 28ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > non-stdio transports require a target port 39ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > a kicked-off edit hands off to the parent with the name — never claims more 7ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > styles attention statuses in the warning tone; auth retrying stays muted (mockup fidelity) 68ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > stop button calls stopWorkload 40ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > start button calls startWorkload for stopped row 58ms
+ ✓ src/routes/Registry.spec.ts > Registry · registry auth (F6) > an unconfirmed sign-in times out honestly and offers to try again or reload 92ms
+ ✓ src/routes/Registry.spec.ts > Registry · registry auth (F6) > the typed 400 (OAuth not configured) surfaces its message plus the honest configuration pointer 12ms
+ ✓ src/routes/Registry.spec.ts > Registry · registry auth (F6) > signing out refreshes the reported state and the catalog; the banner follows the outcome 24ms
+ ✓ src/routes/Registry.spec.ts > Registry · registry auth (F6) > signing out with a working catalog shows the signed-out strip with an honest state report 8ms
+ ✓ src/routes/Registry.spec.ts > Registry · registry auth (F6) > the registryAuth capability gate keeps the auth UI absent for the typed error 8ms
+ ✓ src/routes/Registry.spec.ts > Registry · registry auth (F6) > no auth chrome when nothing is actionable, even when already authenticated 20ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > a same-bucket source change must not confirm from the stale pre-change envelope (FR-B blocker) 97ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > sign-in wiring: kick-off, then confirmed only by reported authenticated 35ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > sign-in surfaces the typed failure when the kick-off rejects 15ms
+ ✓ src/routes/Settings.spec.ts > Settings — Registry tab (RG) > sign out clears the reported state and refreshes the envelope 9ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > renders the fourth section between Registry and Diagnostics when the secrets capability is advertised 4ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > the tab is absent without the secrets capability 8ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > the tab is absent when capabilities are not advertised at all 18ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs (F4-03) > switches to proxy logs 35ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs (F4-03) > switching back to MCP logs refetches the workload log 10ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs (F4-03) > renders empty-logs placeholder 5ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs (F4-03) > renders an error banner when the log fetch fails; Retry re-fetches 28ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs (F4-03) > keeps working when the overview fails but logs succeed 32ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · tab strip (VP-A) > renders Overview, Tools, Configuration and Logs in the mockup order 7ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · tab strip (VP-A) > switching sections moves the pressed state; Overview stays reachable again 7ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Tools tab (VP-A) > shows the honest empty state when the workload has no tools filter 5ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > no RPC-timeout special case remains: an untyped rejection is a plain error, never a progress claim 37ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > a typed 400 (unknown group) surfaces as an error and keeps the dialog open 8ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > connection failures show the unavailable banner, not a field error 21ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > a config-load failure shows an error with Retry 11ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > the secrets editor is absent when the secrets capability is off (pass-through) 15ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > the group picker is absent when the groups capability is off (group passes through) 9ms
+ ✓ src/lib/EditConfigurationDialog.spec.ts > EditConfigurationDialog (F5-01) > Escape closes and returns focus to the trigger that opened the dialog 7ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > maps selected network destinations, ports, and host access 63ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > warns that an empty selected-destination allowlist blocks outbound traffic 13ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > blocks duplicate env/secret targets and malformed ports without losing input 57ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > disables only capabilities unavailable on the connected ToolHive version 21ms
+ ✓ src/lib/serverTableActionsCell.spec.ts > ServerTableActionsCell glyphs and semantics (D12) > stopped rows show a solid Start glyph; running rows a solid Stop glyph 171ms
+ ✓ src/lib/serverTableActionsCell.spec.ts > ServerTableActionsCell glyphs and semantics (D12) > Restart stays present on every row, disabled while stopped 44ms
+ ✓ src/lib/serverTableActionsCell.spec.ts > ServerTableActionsCell glyphs and semantics (D12) > busy and deleting rows lock Start/Stop and Restart 30ms
+ ✓ src/lib/serverTableActionsCell.spec.ts > ServerTableActionsCell glyphs and semantics (D12) > the overflow menu trigger keeps its own glyph and accessible name 19ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > lists key NAMES only: rows render the store keys, never any value 15ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > an empty store renders an honest empty state 9ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > new secret flow: name + value go to createOrUpdateSecret once; the list refreshes; the value never renders 17ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Tools tab (VP-A) > renders the configured tools filter from the list payload — never an invented inventory 20ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Tools tab (VP-A) > carries the honesty note: filter is configuration, live introspection is unavailable 6ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Tools tab (VP-A) > keeps the list error banner with its retry when the tab is opened after a failure 6ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Configuration tab (VP-A) > fetches the run-config echo when the tab opens 14ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Configuration tab (VP-A) > renders the meaningful fields read-only: env KEYS and secret REFERENCES, never values 15ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Configuration tab (VP-A) > shows a loading state while the echo is in flight 14ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Configuration tab (VP-A) > renders an error banner with Retry when the echo fetch fails 10ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Configuration tab (VP-A) > the tab Edit action is gated on the workloadEdit capability 5ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Configuration tab (VP-A) > the tab Edit action opens the existing edit dialog when the capability is on 17ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > restart button calls restartWorkload and is disabled for stopped rows 46ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > delete asks for confirmation from the ⋮ menu 63ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > running is the only green filled tile, titled with the exact status 24ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > warning status error gets the degraded filled tile 2ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > warning status unhealthy gets the degraded filled tile 1ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > warning status unknown gets the degraded filled tile 1ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > warning status unauthenticated gets the degraded filled tile 1ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > warning status policy_stopped gets the degraded filled tile 1ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > transition starting renders the in-flight spinner on a neutral outline, never green 3ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > transition stopping renders the in-flight spinner on a neutral outline, never green 1ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > transition removing renders the in-flight spinner on a neutral outline, never green 2ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > inactive status stopped is a neutral outline with the MCP glyph 1ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > inactive status auth_retrying is a neutral outline with the MCP glyph 1ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > an unknown future status falls back to the neutral outline without inventing a role 1ms
+ ✓ src/lib/StatusTile.spec.ts > StatusTile state roles (D06) > the glyph size follows the size prop (20px rows, 24px detail header) 1ms
+ ✓ src/lib/DetailTools.spec.ts > DetailTools > absent filter renders the honest empty state: no filter means all tools exposed 13ms
+ ✓ src/lib/DetailTools.spec.ts > DetailTools > an explicitly empty filter array is also "no filter configured" 2ms
+ ✓ src/lib/DetailTools.spec.ts > DetailTools > renders the configured filter entries verbatim, never inventing an inventory 46ms
+ ✓ src/lib/DetailTools.spec.ts > DetailTools > the honesty note says filter-not-inventory and why no inventory can be shown 1ms
+ ✓ src/lib/DetailTools.spec.ts > DetailTools > duplicate filter entries render without crashing (the list is keyed by position) 2ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > keeps v0.79 create options enabled but gates Podman host access until v0.80 18ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > rejects duplicate secret environment targets and preserves masked input 46ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > clears raw secret values at successful kickoff 21ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > redacts the submitted secret snapshot if the form changes while create is pending 24ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > supports keyboard tab navigation and Escape dismissal 8ms
+ ✓ src/lib/RegistryFilterBar.spec.ts > RegistryFilterBar > offers exactly All / Local / Remote — the Collections option is cancelled (F3-01) 28ms
+ ✓ src/lib/RegistryFilterBar.spec.ts > RegistryFilterBar > emits search input and toggles the Cards/List view 50ms
+ ✓ src/lib/RegistryFilterBar.spec.ts > RegistryFilterBar > reflects the selected type filter and disables controls while refreshing 9ms
+ ✓ src/lib/LogViewer.spec.ts > LogViewer > renders the log lines in a labelled region 55ms
+ ✓ src/lib/LogViewer.spec.ts > LogViewer > renders the empty-logs placeholder when no logs exist and no search is active 2ms
+ ✓ src/lib/LogViewer.spec.ts > LogViewer > renders the no-match empty state while a search is active and nothing matches 1ms
+ ✓ src/lib/LogViewer.spec.ts > LogViewer > switches to the no-match state when a rerender filters every line out 2ms
+ ✓ src/lib/LogViewer.spec.ts > LogViewer > auto-scrolls to the bottom whenever the displayed logs change 3ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > cancelling the native picker preserves the manually typed host path 21ms
+ ✓ src/lib/RunForm.spec.ts > RunForm > abandoning the form discards a late picker result 24ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > replace value flow: the existing key is fixed and the value is re-sent through the same RPC 84ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > a create-or-replace with an empty value or name never reaches the RPC 15ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > delete flow: confirmation states the blast radius, then removes the row 67ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · Configuration tab (VP-A) > re-entering the tab refetches the echo, and the header Refresh refreshes it too 13ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs toolbar (VP-A) > renders Search logs, Copy filtered logs and Refresh alongside the MCP/Proxy toggles 12ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs toolbar (VP-A) > searching filters lines case-insensitively and shows the match count 8ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs toolbar (VP-A) > a search with no hits shows the no-match empty state; clearing restores every line 9ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs toolbar (VP-A) > Copy filtered logs copies exactly the filtered lines 12ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs toolbar (VP-A) > copy falls back to the select-and-copy path when the clipboard API is unavailable 12ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs toolbar (VP-A) > when even the fallback fails, the honest hint appears instead of a false Copied 10ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs toolbar (VP-A) > Refresh logs refetches the current log kind, preserving the MCP/Proxy toggle 12ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · recovery actions navigate to logs > the View logs action opens the MCP logs viewer 10ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · recovery actions navigate to logs > the View proxy logs action opens the proxy logs viewer 10ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > cancel restores the row 58ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > shows empty state with start button when no server (Review Focus 5) 5ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > renders error banner when getWorkloads rejects; retry recovers and polling resumes 19ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > suppresses no-server poll rejections in empty state 5ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > suppresses NoServerError rejection even if server info says healthy 5ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > renders zero-workloads empty state with registry CTA 5ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > confirmation survives poll re-render 43ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > delete cancellation keeps the secret 15ms
+ ✓ src/routes/Settings.spec.ts > Settings — ToolHive Secrets tab (VP-B) > secrets RPC failures surface through the shared ErrorBanner 14ms
+ ✓ src/routes/Settings.spec.ts > Settings — section deep link (?section=, one-shot) > arriving with ?section=registry opens the Registry tab directly 3ms
+ ✓ src/routes/Settings.spec.ts > Settings — section deep link (?section=, one-shot) > arriving with ?section=secrets opens the Secrets tab and loads the key list 3ms
+ ✓ src/routes/Settings.spec.ts > Settings — section deep link (?section=, one-shot) > plain navigation (no param) lands on Connection & startup, as today 2ms
+ ✓ src/routes/Settings.spec.ts > Settings — section deep link (?section=, one-shot) > an unrecognized section param is ignored: Connection & startup stays the default 2ms
+ ✓ src/routes/Settings.spec.ts > Settings — section deep link (?section=, one-shot) > a deep link whose section is not capability-advertised stays on Connection & startup (no dead end) 1ms
+ ✓ src/routes/Settings.spec.ts > Settings — section deep link (?section=, one-shot) > the deep link is one-shot: a later in-app tab switch wins over the param 3ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs deep link (?section=logs, PB) > arriving with ?section=logs opens the Logs section directly 6ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs deep link (?section=logs, PB) > plain navigation (no param) lands on Overview, as today 5ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs deep link (?section=logs, PB) > section params other than logs are ignored: Overview stays the default 4ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · logs deep link (?section=logs, PB) > the deep link keeps the default MCP log kind; the log toggle still works after 5ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · page chrome > renders the back affordance to MCP Servers 6ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · page chrome > Refresh re-fetches status and workloads 9ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · page chrome > Refresh also refreshes the visible logs 10ms
+ ✓ src/routes/WorkloadDetail.spec.ts > WorkloadDetail · page chrome > the Overview tab is the default and switching back keeps it the active section 5ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > confirm delete accessible name is unique across roles 33ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > keyed state dropped for vanished rows 51ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > delete confirmation opens as the mockup modal: menu closes, focus moves in 26ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > Escape cancels the delete modal and restores focus to the ⋮ trigger 31ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > retry button disabled while startServer pending 8ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > renders version warning banner when versionBelowFloor; dismiss hides it 19ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > delete flow is frontend-driven 33ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > delete timeout shows row guidance, no banner 41ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > failed stop surfaces transient row error 23ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > first-load untyped rejection (RPC Timeout) shows the banner, not the false empty state 3ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > already-stopped delete ({stopIssued:false}) hides the row without polling 30ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > 404 from the delete status poll means deleted: row pruned, no error 29ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > server starting renders a transitional state, not the not-running empty state 4ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > runtime-unavailable: shows the recovery checklist, not just raw stderr 3ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > a different failure reason does not show the runtime checklist 2ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > recover stops waiting as soon as the attempt fails 6ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > recovery stops after repeated status RPC failures and exposes the retry action again 8ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > successful starting status polls reset the consecutive recovery failure count 18ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > recovery releases a stale starting state after status RPC failures 6ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > recovery follows a backend retry beyond 20 seconds and clears the connection banner 17ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > releases a stuck starting state after the recovery status deadline 10ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > no binary: empty state links to Settings for the thv download 4ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > connect-only: connection banner action is labelled Start server 4ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > pending create shows progress instead of the empty state 9ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > failed create shows a dismissible error banner 16ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > pending edit shows an edit-pending banner that clears when the edit completes 8ms
+ ✓ src/routes/Workloads.spec.ts > Workloads > failed edit shows a dismissible error banner 15ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: sorting (F1-01) > clicking a column header sorts ascending; clicking again reverses; aria-sort follows 36ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: sorting (F1-01) > sorting by group and image works; name sort is the default 31ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > tabs All · Running · Starting/stopping · Stopped · Needs attention exist with All active 20ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > clicking a tab filters rows and synchronizes the search box token 44ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > tab switches preserve ordinary search text; All removes only the token 53ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > typing a status token activates the matching tab; text still filters 15ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > contradictory tokens normalize to the last one entered 15ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > policy_stopped is Needs attention, not ordinary Stopped; unhealthy/unauthenticated too 30ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > type filter narrows to Local container or Remote 21ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > group filter narrows to the selected group 18ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > search text matches name, group, type and image/upstream fields 20ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > per-tab empty states match the mockup copy 25ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > clearing an empty result resets search, status, type and group filters 33ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status tabs and filters (F1-02) > type/group excluding everything on the All tab shows the generic filters message 17ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > select-all selects only the visible rows and reports the count 16ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > select-all checkbox checks all visible, unchecks all, and disables when nothing is visible 23ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > select-all shows indeterminate state for partial selection 15ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > select-all is disabled when filters exclude every row 10ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > selection survives polling 14ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > keyboard focus inside a row survives the poll (stable row reconciliation) 18ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > the sort-header row lives inside the ARIA table (rowgroup adoption) 9ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > selection is cleared when the selected row vanishes 14ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > changing search, type, group or status clears the selection 41ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > Start selected counts every selected workload except Running and Starting 39ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > Start selected forwards the eligible selection to the onBulkStart hook 14ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: selection model (F1-03) > Start selected with no hook opens the built-in preview dialog 12ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: row actions and ⋮ menu (F1-04) > non-stopped rows show Stop; stopped rows show Start (mockup behavior) 21ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: row actions and ⋮ menu (F1-04) > ⋮ menu offers the details link and the separated, last delete action 15ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: row actions and ⋮ menu (F1-04) > View logs navigates to the detail page 16ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: native container links in the ⋮ menu (CL) > container-backed rows offer Open container and Container logs; remote rows never do 25ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: native container links in the ⋮ menu (CL) > Open container and Container logs call openContainerView with the row name and view 22ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: native container links in the ⋮ menu (CL) > a failed navigation surfaces the typed error through the row-error pattern 19ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: native container links in the ⋮ menu (CL) > a successful navigation shows no row error 14ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status ⓘ popover (F1-05) > rows with status_context show ⓘ that reveals the context and links to details 9ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status ⓘ popover (F1-05) > the ⓘ popover link navigates to the detail page 9ms
+ ✓ src/routes/Workloads.spec.ts > Workloads table: status ⓘ popover (F1-05) > rows without status_context render no ⓘ 7ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > Start selected opens the preview dialog with the eligible/skipped split 43ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > one confirm issues a single bulkStartWorkloads call with the eligible names 19ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > the callout sits between the toolbar and the status tabs (mockup placement) 14ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > start-selected stays disabled while the bulk run is in flight 11ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > cancel closes the dialog and keeps the selection 20ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > end-to-end via the mock client: all-success run, follow-up status from the poll 61ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > partial failure via the startFailures knob: accepted and failed both render, nothing aborts 59ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > a workload that vanishes before confirm yields a per-item 404 without aborting siblings 48ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > a whole-call rejection (no server) surfaces the existing error banner 12ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > the results callout is dismissible 19ms
+ ✓ src/routes/Workloads.spec.ts > Bulk start flow (F2) > the dialog is unreachable while the eligible count is zero 14ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > ⋮ menu shows Edit configuration… first when the workloadEdit capability is on 14ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > ⋮ menu hides the edit entry when the workloadEdit capability is off 13ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > ⋮ menu hides the edit entry when no capabilities are advertised 13ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > Manage groups appears in the toolbar only when the groups capability is on 7ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > Manage groups is absent when the groups capability is off 6ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > Manage groups is absent when no capabilities are advertised 7ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > Edit configuration… opens the edit dialog for that row 53ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > a running workload edit requires the downtime acknowledgement; kick-off closes the dialog and the poll shows starting → running 69ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > a stopped workload edit needs no downtime acknowledgement 49ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > an edit kicked off from the dialog surfaces the edit-pending banner, then clears on success 73ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > a failed edit from the dialog surfaces the dismissible edit-error banner 76ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > a kick-off rejection shows the error in the dialog — no RPC-timeout special case remains 51ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > Manage groups opens the modal: member counts derive from the live list, create and delete flow through 30ms
+ ✓ src/routes/Workloads.spec.ts > Workload edit & groups entry points (F5) > deleting the default group through the modal surfaces the typed 400 25ms
+ ✓ src/routes/Workloads.spec.ts > Add server CTA (F7) > the header CTA opens the shared Add MCP server dialog and Cancel closes it 22ms
+ ✓ src/routes/Workloads.spec.ts > Add server CTA (F7) > the CTA is disabled while there is no ToolHive server 3ms
+ ✓ src/routes/Workloads.spec.ts > Add server CTA (F7) > a local reference continues into the onAddServer hook as the image prefill 22ms
+ ✓ src/routes/Workloads.spec.ts > Add server CTA (F7) > the remote source submits a url-based create and follows progress on MCP Servers (RI) 34ms
+
+ Test Files  20 passed (20)
+      Tests  459 passed (459)
+   Start at  21:12:24
+   Duration  4.74s (tests 39%, environment 36%, import 13%, transform 11%, worker 1%)
+
+Environment  jsdom was created 20 times · 11.75s total, 36% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
