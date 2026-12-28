@@ -67,6 +67,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  // Deep-link tests drive the shared tinro router; park it back on '/' so every test
+  // starts from the plain-navigation state (no lingering ?section=logs).
+  router.goto('/');
 });
 
 async function mountOverview(props: { name?: string; onEditConfiguration?: () => void } = {}) {
@@ -498,6 +501,46 @@ describe('WorkloadDetail · recovery actions navigate to logs', () => {
     expect(await screen.findByText('hello proxy log')).toBeInTheDocument();
     expect(api.getProxyLogs).toHaveBeenCalledWith('github');
     expect(screen.getByTestId('log-kind-proxy')).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('WorkloadDetail · logs deep link (?section=logs, PB)', () => {
+  test('arriving with ?section=logs opens the Logs section directly', async () => {
+    router.goto('/workloads/slack?section=logs');
+    render(WorkloadDetail, { name: 'slack' });
+    expect(await screen.findByText('hello workload log')).toBeInTheDocument();
+    expect(screen.getByTestId('detail-tab-logs')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('detail-tab-overview')).toHaveAttribute('aria-pressed', 'false');
+    expect(api.getLogs).toHaveBeenCalledWith('slack');
+    // The deep link jumps straight to logs, but the overview data still loads behind it.
+    expect(api.getWorkloads).toHaveBeenCalledWith();
+  });
+
+  test('plain navigation (no param) lands on Overview, as today', async () => {
+    router.goto('/workloads/slack');
+    render(WorkloadDetail, { name: 'slack' });
+    await screen.findByTestId('detail-overview');
+    expect(screen.getByTestId('detail-tab-overview')).toHaveAttribute('aria-pressed', 'true');
+    expect(api.getLogs).not.toHaveBeenCalled();
+  });
+
+  test('an unrecognized section param is ignored: Overview stays the default', async () => {
+    router.goto('/workloads/slack?section=tools');
+    render(WorkloadDetail, { name: 'slack' });
+    await screen.findByTestId('detail-overview');
+    expect(api.getLogs).not.toHaveBeenCalled();
+  });
+
+  test('the deep link keeps the default MCP log kind; the log toggle still works after', async () => {
+    // Contract: only ?section=logs exists — no log-kind param. The kind stays the default
+    // (MCP logs) and can be switched in-section, exactly like clicking the Logs tab.
+    router.goto('/workloads/slack?section=logs');
+    render(WorkloadDetail, { name: 'slack' });
+    expect(await screen.findByText('hello workload log')).toBeInTheDocument();
+    expect(screen.getByTestId('log-kind-logs')).toHaveAttribute('aria-pressed', 'true');
+    expect(api.getProxyLogs).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByTestId('log-kind-proxy'));
+    expect(await screen.findByText('hello proxy log')).toBeInTheDocument();
   });
 });
 

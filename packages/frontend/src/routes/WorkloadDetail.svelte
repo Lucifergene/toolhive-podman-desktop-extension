@@ -99,6 +99,7 @@ import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
 import type { ServerInfo, Workload } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
+import { queryParam } from '../lib/queryParam';
 import { formatStatus, workloadType } from '../lib/serverTable';
 import { statusTone } from '../lib/detailRecovery';
 import DetailOverview from '../lib/DetailOverview.svelte';
@@ -126,6 +127,10 @@ import ReauthDialog from '../lib/ReauthDialog.svelte';
  * re-auth dialog (restart = re-run authentication, spike §3.4 — ToolHive has NO
  * per-workload re-auth endpoint). An accepted restart closes the dialog and returns to
  * the table, whose poll is the only proof ToolHive re-authenticated (starting → running).
+ *
+ * PB adds the `?section=logs` deep link: RowMenu's "View logs" navigates here with the
+ * param and the Logs section opens directly on mount (see onMount). Plain navigation —
+ * StatusInfo's "View details", the back/forward flow — keeps landing on Overview.
  */
 /** Detail sections (mockup tabs: Overview and Logs; Tools/Configuration stay with F5/I1). */
 type Section = 'overview' | 'logs';
@@ -308,6 +313,14 @@ function refresh(): void {
 }
 
 onMount(() => {
+  // Deep link (PB): the row menu's "View logs" lands on `#/workloads/:name?section=logs`,
+  // which opens the Logs section directly. Read the section once at mount — plain
+  // navigation keeps the Overview default, and later route changes never move the
+  // section the user picked. Same one-shot tinro pattern as App.svelte's legacy /run.
+  const stop = router.subscribe(route => {
+    if (queryParam(route.query.section) === 'logs') viewLogs(logKind);
+  });
+  stop();
   void loadOverview();
   void loadCapabilities();
 });

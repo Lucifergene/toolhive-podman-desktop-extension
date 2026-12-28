@@ -76,6 +76,11 @@ import { formatStatus } from './serverTable';
  * The status ⓘ of a table row (F1-05): reveals the backend's exact `status_context` on
  * demand and links to the server detail page (/workloads/:name) for the full picture.
  * Rendered only when the workload carries a status_context (mockup behavior).
+ *
+ * The popover is a `role="status"` live region (PB): its content is announced when it
+ * opens, so screen readers hear the status context without moving focus. Focus stays on
+ * the trigger; Escape/outside click close as before. "View details" keeps landing on the
+ * Overview section — the ?section=logs deep link belongs to RowMenu's View logs alone.
  */
 let { name, status, context }: { name: string; status: string; context: string } = $props();
 
@@ -134,7 +139,7 @@ $effect(() => {
     bind:this={trigger}
     onclick={toggle}>i</button>
   {#if open}
-    <div class="status-popover" role="note" data-testid="status-popover" bind:this={panel}>
+    <div class="status-popover" role="status" data-testid="status-popover" bind:this={panel}>
       <div class="status-popover-head">
         <span class="status-popover-name">{name}</span>
         <span class="status-popover-status">{formatStatus(status)}</span>

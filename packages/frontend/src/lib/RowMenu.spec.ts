@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import RowMenu from './RowMenu.svelte';
+import { queryParam } from './queryParam';
 
 afterEach(cleanup);
 
@@ -15,6 +16,8 @@ describe('RowMenu', () => {
     const trigger = screen.getByRole('button', { name: 'More actions for atlassian' });
     expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    // No menu in the DOM while closed ⇒ no aria-controls either (PB).
+    expect(trigger).not.toHaveAttribute('aria-controls');
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -26,7 +29,41 @@ describe('RowMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'View logs' })).toBeInTheDocument();
     const del = screen.getByRole('menuitem', { name: 'Delete atlassian' });
     expect(del).toHaveTextContent('Delete server…');
-    expect(screen.getByRole('button', { name: 'More actions for atlassian' })).toHaveAttribute('aria-expanded', 'true');
+    const trigger = screen.getByRole('button', { name: 'More actions for atlassian' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    // aria-controls points at the open menu element's id (PB).
+    expect(trigger).toHaveAttribute('aria-controls', menu.id);
+  });
+
+  test('aria-controls tracks the menu state: present and matching when open, absent when closed', async () => {
+    render(RowMenu, { name: 'atlassian', onDelete: vi.fn() });
+    const trigger = screen.getByRole('button', { name: 'More actions for atlassian' });
+    await openMenu();
+    const menu = screen.getByRole('menu');
+    expect(trigger).toHaveAttribute('aria-controls', menu.id);
+    expect(menu.id).toMatch(/^row-menu-/);
+    // Escape closes: the menu leaves the DOM and aria-controls goes with it.
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger).not.toHaveAttribute('aria-controls');
+  });
+
+  test('each menu instance gets a unique id, so aria-controls never collides across rows', async () => {
+    render(RowMenu, { name: 'alpha', onDelete: vi.fn() });
+    render(RowMenu, { name: 'beta', onDelete: vi.fn() });
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    const alphaMenu = screen.getByRole('menu', { name: 'Actions for alpha' });
+    expect(screen.getByRole('button', { name: 'More actions for alpha' }).getAttribute('aria-controls')).toBe(
+      alphaMenu.id,
+    );
+    // Close alpha's menu, then open beta's: a different instance ⇒ a different id.
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete alpha' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for beta' }));
+    const betaMenu = screen.getByRole('menu', { name: 'Actions for beta' });
+    expect(screen.getByRole('button', { name: 'More actions for beta' }).getAttribute('aria-controls')).toBe(
+      betaMenu.id,
+    );
+    expect(betaMenu.id).not.toBe(alphaMenu.id);
   });
 
   test('with onEdit wired, Edit configuration… is the FIRST item (locked mockup order)', async () => {
@@ -61,15 +98,28 @@ describe('RowMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  test('View logs navigates to the detail page and closes the menu', async () => {
+  test('View logs deep-links to the detail page with the Logs section preselected', async () => {
     render(RowMenu, { name: 'atlassian', onDelete: vi.fn() });
     await openMenu();
     await fireEvent.click(screen.getByRole('menuitem', { name: 'View logs' }));
     expect(screen.queryByRole('menu')).toBeNull();
     let path = '';
+    let section = 'unset';
     const { router } = await import('tinro');
-    router.subscribe(r => (path = r.path))();
+    router.subscribe(r => {
+      path = r.path;
+      section = queryParam(r.query.section);
+    })();
     expect(path).toBe('/workloads/atlassian');
+    expect(section).toBe('logs');
+  });
+
+  test('the onLogs override replaces the deep-link navigation (test seam)', async () => {
+    const onLogs = vi.fn();
+    render(RowMenu, { name: 'atlassian', onDelete: vi.fn(), onLogs });
+    await openMenu();
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'View logs' }));
+    expect(onLogs).toHaveBeenCalledTimes(1);
   });
 
   test('escape closes and restores focus to the trigger', async () => {
