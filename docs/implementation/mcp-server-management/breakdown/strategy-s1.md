@@ -208,3 +208,14 @@ re-litigated during implementation:
 - **Follow-up feature order:** container links (started immediately —
   independent of styling), remote registry installs, async edit status,
   registry OAuth configure.
+
+## Visual polish cycle (2026-12-28 afternoon, owner-directed)
+
+- **Authority: ui-svelte/Podman-native look wins visual conflicts.** The
+  locked mockup remains the authority for STRUCTURE, content, states and
+  copy; the native design language renders it.
+- **Addition beyond the mockup:** the approved three-server MCP glyph
+  before every server-row name, green when running, muted otherwise.
+- **Model split for this cycle:** gpt-6-luna performs visual
+  verification (screenshots + delta reports only); GLM 5.3 writes all
+  code. No other models.
