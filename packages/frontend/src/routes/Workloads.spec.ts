@@ -289,6 +289,7 @@ describe('Workloads', () => {
     await tick(0);
     expect(screen.getByRole('button', { name: 'Stop alpha' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Confirm delete alpha' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More actions for alpha' })).toHaveFocus();
   });
 
   test('shows empty state with start button when no server (Review Focus 5)', async () => {
@@ -353,11 +354,12 @@ describe('Workloads', () => {
     expect(screen.getByRole('button', { name: 'Confirm delete alpha' })).toBeInTheDocument();
   });
 
-  // The confirm <button> and its role="group" wrapper must not share an accessible name:
-  // assistive tech would announce it twice and name-only lookups would resolve the group.
+  // The modal must not share the confirm <button>'s accessible name: the dialog is named
+  // by its heading ("Delete {name}?"), so name-only lookups resolve the button alone.
   test('confirm delete accessible name is unique across roles', async () => {
     await mountWith();
     await requestDelete('alpha');
+    expect(screen.getByRole('dialog', { name: 'Delete alpha?' })).toBeInTheDocument();
     expect(screen.getAllByLabelText('Confirm delete alpha')).toHaveLength(1);
     expect(screen.getByLabelText('Confirm delete alpha').tagName).toBe('BUTTON');
   });
@@ -374,6 +376,34 @@ describe('Workloads', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
     expect(screen.getByRole('menuitem', { name: 'Delete alpha' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Confirm delete alpha' })).toBeNull();
+  });
+
+  // The locked mockup's delete confirmation is a modal, not the F1 inline row: opening it
+  // must close the ⋮ menu and move focus INTO the dialog (H1-C: focus never drops to <body>).
+  test('delete confirmation opens as the mockup modal: menu closes, focus moves in', async () => {
+    await mountWith();
+    await requestDelete('alpha');
+
+    // The ⋮ menu closed when the modal took over.
+    expect(screen.queryByRole('menu')).toBeNull();
+    const dialog = screen.getByRole('dialog', { name: 'Delete alpha?' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(within(dialog).getByText('Remove this MCP server through ToolHive?')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Confirm delete alpha' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Cancel delete alpha' })).toBeInTheDocument();
+    expect(dialog).toHaveFocus();
+  });
+
+  test('Escape cancels the delete modal and restores focus to the ⋮ trigger', async () => {
+    await mountWith();
+    await requestDelete('alpha');
+
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await tick(0);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.deleteWorkload).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'More actions for alpha' })).toHaveFocus();
   });
 
   test('retry button disabled while startServer pending', async () => {
