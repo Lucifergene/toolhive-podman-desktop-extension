@@ -1,4 +1,9 @@
 <style>
+.workloads-page {
+  flex: 1;
+  min-height: 0;
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -12,8 +17,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 100%;
-  padding: 0 12px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
 }
 
 .toolbar {
@@ -56,19 +61,23 @@
   display: flex;
   gap: 5px;
   overflow: auto;
+  padding: 0 8px;
 }
 
-.callout {
-  margin-top: 4px;
-  padding: 12px 15px;
-  border-left: 2px solid var(--thv-accent);
-  background: color-mix(in srgb, var(--pd-default-text, #777) 5%, var(--pd-content-bg, transparent));
-  color: var(--thv-muted);
-  font-size: 11px;
+.filter-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 20px;
+  text-align: center;
 }
 
-.callout strong {
-  color: var(--pd-default-text, inherit);
+.filter-empty h2 {
+  font-size: 16px;
+  font-weight: 400;
 }
 
 /* NavPage renders the scrolling content region unpadded; the page body keeps
@@ -77,7 +86,13 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 0 1.25rem 1.25rem;
+  min-height: 100%;
+  padding-bottom: 1.25rem;
+}
+
+.page-content > :global(.thv-card),
+.page-content > :global([role='alert']) {
+  margin-inline: 20px;
 }
 </style>
 
@@ -97,6 +112,7 @@ import GroupsDialog from '../lib/GroupsDialog.svelte';
 import ServersTable from '../lib/serverTableAdapter.svelte';
 import type { ServerRowState, ServerTableContext } from '../lib/serverTableContext';
 import StatusBadge from '../lib/StatusBadge.svelte';
+import McpServerIcon from '../lib/McpServerIcon.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import { dismissVersionWarning, isVersionWarningDismissed } from '../lib/session';
 import {
@@ -513,9 +529,11 @@ function onSelectRowChange(checked: boolean, name: string) {
   selected = next;
 }
 
-function clearTextFilter() {
-  // Clearing removes ordinary text but preserves the chosen status filter (mockup behavior).
-  searchValue = query.status === 'all' ? '' : `is:${query.status}`;
+function clearFilters() {
+  searchValue = '';
+  typeFilter = 'all';
+  groupFilter = 'all';
+  clearSelection();
 }
 
 function requestDelete(name: string) {
@@ -655,7 +673,7 @@ function focusPageHeading(node: HTMLElement): void {
 }
 </script>
 
-<div {@attach focusPageHeading}>
+<div class="workloads-page" {@attach focusPageHeading}>
   <NavPage title="MCP Servers" searchEnabled={false}>
     {#snippet additionalActions()}
       <div class="actions">
@@ -873,15 +891,19 @@ function focusPageHeading(node: HTMLElement): void {
             canEdit={canEditWorkload}
             context={tableContext} />
           {#if visible.length === 0}
-            <div class="callout" data-testid="filter-empty">
-              {#if query.text}
-                <strong>No matching MCP servers.</strong>
-                <button type="button" class="thv-link" onclick={clearTextFilter}>Clear filter</button>
-              {:else if query.status === 'all'}
-                No MCP servers match the selected filters.
-              {:else}
-                No {STATUS_FILTER_EMPTY_LABELS[query.status]} MCP servers.
-              {/if}
+            <div class="filter-empty" data-testid="filter-empty" role="status">
+              <McpServerIcon size={55} />
+              <h2>
+                {#if query.text}
+                  No matching MCP servers.
+                {:else if query.status === 'all'}
+                  No MCP servers match the selected filters.
+                {:else}
+                  No {STATUS_FILTER_EMPTY_LABELS[query.status]} MCP servers.
+                {/if}
+              </h2>
+              <p>Try clearing your filters to see all MCP servers.</p>
+              <button type="button" class="thv-button" onclick={clearFilters}>Clear filter</button>
             </div>
           {/if}
         {/if}

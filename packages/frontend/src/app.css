@@ -364,7 +364,7 @@ input[type='radio'] {
 .registry-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .registry-list {
@@ -376,27 +376,61 @@ input[type='radio'] {
 .registry-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 16px;
   min-width: 0;
   min-height: 150px;
-  border: 1px solid var(--thv-border);
-  border-radius: 0.4375rem;
-  background: var(--pd-content-bg, transparent);
-  padding: 14px;
+  border: 1px solid var(--pd-content-table-border, #e4e4e4);
+  border-radius: 8px;
+  background: var(--pd-content-card-bg, #fefefe);
+  padding: 16px;
 }
 
 .registry-list .registry-card {
-  min-height: 104px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 12px;
+}
+
+.registry-list .registry-card-main,
+.registry-list .registry-card-foot {
+  display: contents;
+}
+
+.registry-list .registry-symbol {
+  width: 28px;
+  height: 28px;
+}
+
+.registry-list .registry-description {
+  -webkit-line-clamp: 1;
+}
+
+.registry-list .registry-icon-button {
+  grid-column: 5;
+  grid-row: 1;
+}
+
+.registry-list .registry-card-foot > span {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.registry-list .registry-card-foot > button {
+  grid-column: 4;
+  grid-row: 1;
 }
 
 .registry-card:hover {
-  outline: 1px solid var(--thv-border);
+  background: var(--pd-content-card-hover-bg, var(--pd-content-card-bg, #fefefe));
 }
 
 .registry-card-main {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 16px;
   align-items: start;
 }
 
@@ -555,7 +589,7 @@ input[type='radio'] {
     width: 100%;
   }
 
-  .registry-card {
+  .registry-grid .registry-card {
     min-height: 140px;
   }
 
@@ -566,5 +600,26 @@ input[type='radio'] {
 
   .registry-meta dd {
     margin-bottom: 10px;
+  }
+}
+
+@media (max-width: 440px) {
+  .registry-list .registry-card {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .registry-list .registry-icon-button {
+    grid-column: 3;
+  }
+
+  .registry-list .registry-card-foot > span {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .registry-list .registry-card-foot > button {
+    grid-column: 3;
+    grid-row: 2;
   }
 }

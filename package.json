@@ -16,7 +16,7 @@
     "format:fix": "prettier --write \"**/src/**/*.{ts,svelte}\"",
     "lint:check": "eslint .",
     "lint:fix": "eslint . --fix",
-    "svelte:check": "svelte-check",
+    "svelte:check": "svelte-check --workspace packages/frontend",
     "test:backend": "vitest run -r packages/backend --passWithNoTests --coverage",
     "test:frontend": "vitest -c packages/frontend/vite.config.js run packages/frontend --passWithNoTests --coverage",
     "test:shared": "vitest run -r packages/shared --passWithNoTests --coverage",

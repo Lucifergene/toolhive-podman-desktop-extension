@@ -134,13 +134,55 @@
   font-size: 11px;
 }
 
-/* The library Page shell owns the header and tabs chrome; the sections below
-   keep the locked mockup page-body rhythm. */
+.detail-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Page and DetailsPage ship height-based shells. Give their content region a
+   definite flex height and make it the sole scroll region for detail content. */
+.detail-page > :global(div) {
+  flex: 1;
+  min-height: 0;
+}
+
+.detail-page :global([aria-label='Tab Content']) {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.detail-page :global([aria-label='Tab Content'] > div) {
+  height: auto;
+  min-height: 100%;
+  background: var(--pd-details-bg, #f9fafb);
+}
+
 .detail-content {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 0 1.25rem 1.25rem;
+  padding: 32px 20px 20px;
+}
+
+/* Both read-only metadata components share a single label/value grid. Their
+   content can grow naturally for wrapped URLs, keys and action controls. */
+.detail-content :global(.detail-summary .meta),
+.detail-content :global(.detail-configuration .meta) {
+  grid-template-columns: 160px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 4px;
+  line-height: 18px;
+}
+
+@media (max-width: 600px) {
+  .detail-content :global(.detail-summary .meta),
+  .detail-content :global(.detail-configuration .meta) {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
 
@@ -508,7 +550,7 @@ onDestroy(() => {
 });
 </script>
 
-<div {@attach focusPageHeading}>
+<div class="detail-page" {@attach focusPageHeading}>
   <DetailsPage title={name} breadcrumbLeftPart="MCP Servers" onbreadcrumbClick={backToList} onclose={closeDetail}>
     {#snippet iconSnippet()}
       <span

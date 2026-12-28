@@ -54,7 +54,7 @@ onDestroy(() => unsubscribeRoute?.());
 <Route path="/*" breadcrumb="ToolHive" isAppMounted={isMounted}>
   <main class="flex h-screen w-screen flex-col overflow-hidden bg-[var(--pd-content-bg)]">
     <Nav />
-    <div class="flex flex-col w-full flex-1 overflow-auto">
+    <div class="flex min-h-0 flex-col w-full flex-1 overflow-auto">
       <Route path="/" breadcrumb="MCP Servers">
         <Workloads onAddServer={openRunForm} />
       </Route>

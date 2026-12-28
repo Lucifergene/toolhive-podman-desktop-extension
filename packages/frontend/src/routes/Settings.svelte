@@ -34,24 +34,37 @@
 }
 
 .secrets-table th {
-  font-size: 10px;
+  height: 28px;
+  font-size: 11px;
   text-transform: uppercase;
   color: var(--thv-muted);
-  font-weight: 650;
+  font-weight: 600;
   padding: 0 12px;
 }
 
 .secrets-table td {
-  background: var(--pd-content-bg, transparent);
-  padding: 8px 12px;
-  border-top: 1px solid var(--thv-border);
-  border-bottom: 1px solid var(--thv-border);
+  height: 48px;
+  background: var(--pd-content-card-bg, #fefefe);
+  padding: 6px 12px;
+  border-top: 1px solid var(--pd-content-table-border, #e4e4e4);
+  border-bottom: 1px solid var(--pd-content-table-border, #e4e4e4);
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
 
 .secrets-actions-col {
-  width: 45%;
+  width: min(45%, 240px);
+  text-align: right;
+}
+
+.secrets-table td:first-child {
+  border-left: 1px solid var(--pd-content-table-border, #e4e4e4);
+  border-radius: 8px 0 0 8px;
+}
+
+.secrets-table td:last-child {
+  border-right: 1px solid var(--pd-content-table-border, #e4e4e4);
+  border-radius: 0 8px 8px 0;
 }
 
 .secrets-key {
@@ -959,7 +972,7 @@ async function confirmDeleteSecret(): Promise<void> {
             <tr data-testid="secret-row">
               <td class="secrets-key">{key}</td>
               <td>
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
                     class="thv-button"

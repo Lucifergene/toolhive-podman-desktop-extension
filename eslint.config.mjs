@@ -29,6 +29,11 @@ export default defineConfig([
     // Standalone dev harness: plain .mjs run by node, outside every tsconfig,
     // so the typed-lint project service cannot resolve it.
     'e2e/**',
+    // Read-only Podman Desktop source snapshots kept as SOL reference
+    // evidence (docs/design/native-reference/sources/) — upstream code,
+    // never linted, formatted or type-checked by this repo.
+    'docs/design/native-reference/sources/**',
+    'docs/design/native-reference/**/__pycache__/**',
   ]),
   {
     files: ['**/*.{js,mjs,ts,tsx}'],

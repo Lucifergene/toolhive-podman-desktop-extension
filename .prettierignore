@@ -1,0 +1,8 @@
+# Read-only Podman Desktop source snapshots kept as SOL reference
+# evidence — upstream code, never formatted by this repo.
+docs/design/native-reference/sources/**
+docs/design/native-reference/**/__pycache__/**
+
+# Build output
+packages/backend/media/**
+**/dist/**

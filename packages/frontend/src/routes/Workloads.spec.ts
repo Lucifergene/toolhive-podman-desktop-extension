@@ -912,18 +912,23 @@ describe('Workloads table: status tabs and filters (F1-02)', () => {
     expect(screen.getByTestId('filter-empty')).toHaveTextContent('No servers needing attention MCP servers.');
   });
 
-  test('no-results with text offers Clear filter, which preserves the status token', async () => {
-    await mountWith([w('a'), w('b', 'stopped')]);
+  test('clearing an empty result resets search, status, type and group filters', async () => {
+    await mountWith([w('a', 'running', { group: 'default' }), w('b', 'stopped', { group: 'engineering' })]);
 
     await fireEvent.click(screen.getByRole('button', { name: 'Stopped' }));
     await fireEvent.input(searchBox(), { target: { value: 'is:stopped nomatch' } });
+    await fireEvent.change(typeSelect(), { target: { value: 'remote' } });
+    await fireEvent.change(groupSelect(), { target: { value: 'engineering' } });
     await tick(0);
     expect(screen.getByTestId('filter-empty')).toHaveTextContent('No matching MCP servers.');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
     await tick(0);
-    expect(searchBox()).toHaveValue('is:stopped');
-    expect(rowNames()).toEqual(['b']);
+    expect(searchBox()).toHaveValue('');
+    expect(typeSelect()).toHaveValue('all');
+    expect(groupSelect()).toHaveValue('all');
+    expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeInTheDocument();
+    expect(rowNames()).toEqual(['a', 'b']);
   });
 
   test('type/group excluding everything on the All tab shows the generic filters message', async () => {
@@ -932,6 +937,9 @@ describe('Workloads table: status tabs and filters (F1-02)', () => {
     await fireEvent.change(typeSelect(), { target: { value: 'remote' } });
     await tick(0);
     expect(screen.getByTestId('filter-empty')).toHaveTextContent('No MCP servers match the selected filters.');
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+    expect(typeSelect()).toHaveValue('all');
+    expect(rowNames()).toEqual(['a']);
   });
 });
 
