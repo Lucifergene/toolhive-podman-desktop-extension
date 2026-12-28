@@ -1,0 +1,41 @@
+{
+  "artifactVerification": "passed",
+  "mainCaptures": 48,
+  "allPngCaptures": 53,
+  "dimensions": "all 1440x900",
+  "comparisonMetrics": 52,
+  "discrepancies": {
+    "High": 1,
+    "Medium": 8,
+    "Low": 3
+  },
+  "acceptanceCriteria": [
+    "AC01",
+    "AC02",
+    "AC03",
+    "AC04",
+    "AC05",
+    "AC06",
+    "AC07",
+    "AC08",
+    "AC09",
+    "AC10",
+    "AC11",
+    "AC12",
+    "AC13"
+  ],
+  "localLibraryFilesMatchingTag": 12,
+  "appearanceRestoredToSystem": true,
+  "finalRouteVolumes": true,
+  "windowAfterEmulationCleared": {
+    "innerWidth": 1753,
+    "innerHeight": 958,
+    "outerWidth": 1920,
+    "outerHeight": 1050,
+    "dpr": 1.095445156097412
+  },
+  "gitStatus": "?? docs/design/native-reference/",
+  "errors": [],
+  "functionalTestsRun": false,
+  "currentBuildVisualAcceptance": "not claimed; see G0"
+}

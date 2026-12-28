@@ -1,0 +1,3 @@
+Original persisted appearance mode: system. Verified restored through the live Appearance control after final capture.
+Zoom remains 0.5; sidebar width remains 187 CSS px.
+No workload or settings changes beyond the authorized temporary theme switch.

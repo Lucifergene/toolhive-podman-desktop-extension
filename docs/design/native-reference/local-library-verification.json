@@ -1,0 +1,66 @@
+{
+  "package": "1.31.0",
+  "localPath": "/Users/akundu/orca/workspaces/toolhive-podman-desktop-extension/luna-pass-3/node_modules/@podman-desktop/ui-svelte",
+  "files": [
+    {
+      "path": "layouts/NavPage.svelte",
+      "localMatchesTag": true,
+      "sha256": "84134dec6bccdcbcd9b4e6d2c46dd420a9e68dd42495b726bd76c1273552606b"
+    },
+    {
+      "path": "layouts/Page.svelte",
+      "localMatchesTag": true,
+      "sha256": "48c9c5566f87df0fb7469fbd05dbd7d008b0c3f6c91c3e1387efc2b0388d396f"
+    },
+    {
+      "path": "layouts/DetailsPage.svelte",
+      "localMatchesTag": true,
+      "sha256": "3c4db13a089ead97036c14c4b2f672710ec346f237957f3d7ec7b8238c80056d"
+    },
+    {
+      "path": "button/Button.svelte",
+      "localMatchesTag": true,
+      "sha256": "1e3c5ae370ca59067314c4e9db9cbb85acca4a295d85e729c80d8baec4e8cd1c"
+    },
+    {
+      "path": "inputs/Input.svelte",
+      "localMatchesTag": true,
+      "sha256": "291ec62fb9d507de30d1fba5fe55f46bb4c50ae3f03e7818ae597f46587890a2"
+    },
+    {
+      "path": "inputs/SearchInput.svelte",
+      "localMatchesTag": true,
+      "sha256": "801574ee8da74fd14b0703a306e7c41b444da6e423c5957e5aee5581d097ef23"
+    },
+    {
+      "path": "table/Table.svelte",
+      "localMatchesTag": true,
+      "sha256": "5799a7f4e9d8886214d97c2cc541eae047bbcce52702d39f555de6b6d6bf6531"
+    },
+    {
+      "path": "screen/EmptyScreen.svelte",
+      "localMatchesTag": true,
+      "sha256": "530508b7e7c0c7a34ef35860c741224968f0d9a34b8b4dcd1a0844b646ca49e1"
+    },
+    {
+      "path": "screen/FilteredEmptyScreen.svelte",
+      "localMatchesTag": true,
+      "sha256": "8ded8ab25a52fbe1b5d337c9135d056b5bf638ce6b7a7a2f6162a0b8e8cf1402"
+    },
+    {
+      "path": "statusIcon/StatusIcon.svelte",
+      "localMatchesTag": true,
+      "sha256": "bfc9b0ecb43e69544b88e6b3d952098fa9e7d7f8995b595e181212d754ec9f84"
+    },
+    {
+      "path": "tab/Tab.svelte",
+      "localMatchesTag": true,
+      "sha256": "79245c1b376d03a4da4db28ec1ba7bf34d01c691fe481648195ca52b48078fe1"
+    },
+    {
+      "path": "modal/Modal.svelte",
+      "localMatchesTag": true,
+      "sha256": "80459dff2a8bf59de3c48c18d4750fb0f36567bdf419d8fa4c1de9f2ebbb877e"
+    }
+  ]
+}
