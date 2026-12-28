@@ -83,6 +83,7 @@ implementation) and its *Test* column is filled when the test exists.
 | US2 | adoption Stage 2 | primitives across 19 files; alias removal; selector surface preserved | `appStyles.spec.ts` (+2 guards) | **done** — merged in `069e671` |
 | US2b | adoption Stage 2b | RI dialogs on primitives; --pd-border retired (zero consumers) | append-only appStyles guard (merged with US2's) | **done** — merged in `79d3111`, alias retired in `bd7a11b` |
 | RG | feature | registry OAuth configure (contract + backend + Settings Registry tab) | rest-client/api-impl specs, Settings/RegistryAuthBanner specs, mock fixtures | **done** — merged in `f626685`; H1-A known limitation closed; Secrets tab stays deferred |
+| US3 | adoption Stage 3 | NavPage/DetailsPage + native Table (stable row cache + keyboard-sort headers, both mitigation-proven) | focus-survives-poll test, adapter/cell specs, e2e 27/27 | **done** — merged in `3a6d2f3`; svelte warnings 8 → 5 |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
