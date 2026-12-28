@@ -59,14 +59,14 @@ check('workloads view settled', workloadsSettled, workloadsSettled ? '' : 'still
 const backendReachable = workloadsSettled && (await s.eval(`(${backendReachableInDocument.toString()})(document)`));
 check('backend reachable (no startup or connection error)', backendReachable);
 
-const rows = await s.eval(`document.querySelectorAll('tbody tr').length`);
+const rows = await s.eval(`document.querySelectorAll('[role="row"][aria-label]').length`);
 console.log(`      ${rows} workload row(s)`);
 
 // Stopped workloads must be listed, otherwise their Start action is unreachable.
 if (rows > 0) {
   const starts = await s.eval(`document.querySelectorAll('button[aria-label^="Start "]').length`);
   const stopped = await s.eval(
-    `[...document.querySelectorAll('tbody tr')].filter(r=>/stopped|error|unauthenticated/.test(r.innerText)).length`,
+    `[...document.querySelectorAll('[role="row"][aria-label]')].filter(r=>/stopped|error|unauthenticated/.test(r.innerText)).length`,
   );
   check('stopped workloads expose Start', stopped === 0 || starts > 0, `${stopped} stopped, ${starts} Start buttons`);
 }
@@ -168,8 +168,7 @@ if (CREATE) {
         waitForRunning: name =>
           s.until(
             `(() => {
-              const row = [...document.querySelectorAll('tr[data-testid="workload-row"]')]
-                .find(candidate => candidate.getAttribute('data-name') === ${JSON.stringify(name)});
+              const row = document.querySelector('[role="row"][aria-label=${JSON.stringify(name)}]');
               return !!row && /\\brunning\\b/i.test(row.innerText);
             })()`,
             { timeoutMs: SMOKE_CREATE_TIMEOUT_MS, intervalMs: 5_000 },

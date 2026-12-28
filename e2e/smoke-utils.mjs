@@ -12,8 +12,11 @@ export function generateSmokeName() {
 }
 
 export function hasSmokeWorkload(document, name) {
-  return [...document.querySelectorAll('tr[data-testid="workload-row"]')].some(
-    row => row.getAttribute('data-name') === name,
+  // Stage 3: the Servers table is the library Table — rows are div[role="row"]
+  // elements whose accessible name is the workload name (the component has no
+  // row attribute passthrough, so the old tr[data-testid] surface is gone).
+  return [...document.querySelectorAll('[role="row"][aria-label]')].some(
+    row => row.getAttribute('aria-label') === name,
   );
 }
 
@@ -127,7 +130,7 @@ export async function submitSmokeCreate(session) {
 
 export function workloadsViewReady(document) {
   if (
-    document.querySelector('table:not([aria-busy="true"]) tbody') !== null ||
+    document.querySelector('[role="table"]') !== null ||
     document.querySelector('[data-testid="no-workloads"]') !== null ||
     document.querySelector('[data-testid="no-server"]') !== null ||
     [...document.querySelectorAll('[data-alert-title]')].some(element => {
@@ -142,7 +145,7 @@ export function workloadsViewReady(document) {
   // view only after the initial workload fetch has left its loading state.
   return (
     document.querySelector('[data-testid="create-pending"]') !== null &&
-    document.querySelector('table[aria-busy="true"]') === null
+    document.querySelector('[aria-busy="true"]') === null
   );
 }
 

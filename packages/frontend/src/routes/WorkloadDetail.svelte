@@ -1,12 +1,4 @@
 <style>
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  flex-wrap: wrap;
-}
-
 .actions {
   display: flex;
   align-items: center;
@@ -35,7 +27,6 @@
 .filters {
   display: flex;
   gap: 5px;
-  border-bottom: 1px solid var(--thv-border);
   overflow: auto;
 }
 
@@ -91,13 +82,21 @@
   color: var(--thv-muted);
   font-size: 11px;
 }
+
+/* The library Page shell owns the header and tabs chrome; the sections below
+   keep the locked mockup page-body rhythm. */
+.detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0 1.25rem 1.25rem;
+}
 </style>
 
 <script lang="ts">
-import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
-import { Button, Spinner } from '@podman-desktop/ui-svelte';
+import { Button, DetailsPage, Spinner } from '@podman-desktop/ui-svelte';
 import type { ServerInfo, Workload } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
 import { queryParam } from '../lib/queryParam';
@@ -313,6 +312,36 @@ function refresh(): void {
   if (section === 'logs') void loadLogs(logKind);
 }
 
+/** The breadcrumb link and the Page close button both return to the table. */
+function backToList(): void {
+  router.goto('/');
+}
+
+/**
+ * The library Page binds its global Escape key and its always-rendered close
+ * button here (native DetailsPage shell). While a modal dialog is open, the
+ * dialog owns Escape — it closes itself and restores focus — so the page must
+ * not navigate away underneath it; Escape with no dialog returns to the table,
+ * like the close button and the breadcrumb.
+ */
+function closeDetail(): void {
+  if (document.querySelector('[role="dialog"]')) return;
+  router.goto('/');
+}
+
+/**
+ * Move focus to the page heading when the route mounts (a11y baseline: focus
+ * follows route changes). Page owns the h1 element, so this wrapper-level
+ * attachment focuses the heading inside instead of attaching to it directly.
+ */
+function focusPageHeading(node: HTMLElement): void {
+  const heading = node.querySelector('h1');
+  if (heading instanceof HTMLElement) {
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+}
+
 onMount(() => {
   // Deep link (PB): the row menu's "View logs" lands on `#/workloads/:name?section=logs`,
   // which opens the Logs section directly. Read the section once at mount — plain
@@ -330,94 +359,92 @@ onDestroy(() => {
 });
 </script>
 
-<div class="thv-page">
-  <a
-    class="thv-link w-fit"
-    href="/"
-    onclick={e => {
-      e.preventDefault();
-      router.goto('/');
-    }}>← Back to MCP Servers</a>
-
-  <div class="header">
-    <h1 class="text-2xl font-semibold outline-none" use:focusHeading>{name}</h1>
-    <div class="actions">
-      {#if editAction}
-        <button type="button" class="thv-button" data-testid="edit-configuration" onclick={editAction}
-          >Edit configuration</button>
+<div {@attach focusPageHeading}>
+  <DetailsPage title={name} breadcrumbLeftPart="MCP Servers" onbreadcrumbClick={backToList} onclose={closeDetail}>
+    {#snippet actionsSnippet()}
+      <div class="actions">
+        {#if editAction}
+          <button type="button" class="thv-button" data-testid="edit-configuration" onclick={editAction}
+            >Edit configuration</button>
+        {/if}
+        <Button type="secondary" aria-label="Refresh" disabled={loading} onclick={refresh}>Refresh</Button>
+      </div>
+    {/snippet}
+    {#snippet subtitleSnippet()}
+      {#if workload}
+        <div class="meta-line" data-testid="detail-meta-line">
+          <span>{workloadType(workload)}</span>
+          <span aria-hidden="true">·</span>
+          <span class={statusTone(displayStatus)} data-testid="detail-status">{formatStatus(displayStatus)}</span>
+          <span aria-hidden="true">·</span>
+          <span>Group: {workload.group ?? '—'}</span>
+        </div>
       {/if}
-      <Button type="secondary" aria-label="Refresh" disabled={loading} onclick={refresh}>Refresh</Button>
-    </div>
-  </div>
-
-  {#if workload}
-    <div class="meta-line" data-testid="detail-meta-line">
-      <span>{workloadType(workload)}</span>
-      <span aria-hidden="true">·</span>
-      <span class={statusTone(displayStatus)} data-testid="detail-status">{formatStatus(displayStatus)}</span>
-      <span aria-hidden="true">·</span>
-      <span>Group: {workload.group ?? '—'}</span>
-    </div>
-  {/if}
-
-  <div class="filters" role="group" aria-label="Server detail sections">
-    <button
-      type="button"
-      class="tab"
-      data-testid="detail-tab-overview"
-      aria-pressed={section === 'overview'}
-      onclick={() => selectSection('overview')}>Overview</button>
-    <button
-      type="button"
-      class="tab"
-      data-testid="detail-tab-logs"
-      aria-pressed={section === 'logs'}
-      onclick={() => selectSection('logs')}>Logs</button>
-  </div>
-
-  {#if section === 'overview'}
-    {#if error}
-      <ErrorBanner error={error} onRetry={loadOverview} pending={loading} />
-    {:else if loading && !workload}
-      <div role="status" class="flex items-center gap-2">
-        <Spinner size="1em" label="Loading MCP server" />Loading MCP server…
-      </div>
-    {:else if workload}
-      <DetailOverview
-        workload={workload}
-        status={displayStatus}
-        upstream={upstream}
-        onViewLogs={viewLogs}
-        onReviewAuthentication={reauthAction}
-        onReviewConfiguration={editAction} />
-    {:else}
-      <div class="callout" role="status">{name} is not reported by ToolHive.</div>
-    {/if}
-  {:else}
-    <div class="toolbar">
-      <div class="log-toggle" role="group" aria-label="Log type">
+    {/snippet}
+    {#snippet tabsSnippet()}
+      <div class="filters" role="group" aria-label="Server detail sections">
         <button
           type="button"
-          data-testid="log-kind-logs"
-          aria-pressed={logKind === 'logs'}
-          onclick={() => selectLogKind('logs')}>MCP logs</button>
+          class="tab"
+          data-testid="detail-tab-overview"
+          aria-pressed={section === 'overview'}
+          onclick={() => selectSection('overview')}>Overview</button>
         <button
           type="button"
-          data-testid="log-kind-proxy"
-          aria-pressed={logKind === 'proxy'}
-          onclick={() => selectLogKind('proxy')}>Proxy logs</button>
+          class="tab"
+          data-testid="detail-tab-logs"
+          aria-pressed={section === 'logs'}
+          onclick={() => selectSection('logs')}>Logs</button>
       </div>
-    </div>
-    {#if logsError}
-      <ErrorBanner error={logsError} onRetry={() => loadLogs(logKind)} pending={logsLoading} />
-    {:else if logsLoading && logs === ''}
-      <div role="status" class="flex items-center gap-2">
-        <Spinner size="1em" label="Loading logs" />Loading logs…
+    {/snippet}
+    {#snippet contentSnippet()}
+      <div class="detail-content">
+        {#if section === 'overview'}
+          {#if error}
+            <ErrorBanner error={error} onRetry={loadOverview} pending={loading} />
+          {:else if loading && !workload}
+            <div role="status" class="flex items-center gap-2">
+              <Spinner size="1em" label="Loading MCP server" />Loading MCP server…
+            </div>
+          {:else if workload}
+            <DetailOverview
+              workload={workload}
+              status={displayStatus}
+              upstream={upstream}
+              onViewLogs={viewLogs}
+              onReviewAuthentication={reauthAction}
+              onReviewConfiguration={editAction} />
+          {:else}
+            <div class="callout" role="status">{name} is not reported by ToolHive.</div>
+          {/if}
+        {:else}
+          <div class="toolbar">
+            <div class="log-toggle" role="group" aria-label="Log type">
+              <button
+                type="button"
+                data-testid="log-kind-logs"
+                aria-pressed={logKind === 'logs'}
+                onclick={() => selectLogKind('logs')}>MCP logs</button>
+              <button
+                type="button"
+                data-testid="log-kind-proxy"
+                aria-pressed={logKind === 'proxy'}
+                onclick={() => selectLogKind('proxy')}>Proxy logs</button>
+            </div>
+          </div>
+          {#if logsError}
+            <ErrorBanner error={logsError} onRetry={() => loadLogs(logKind)} pending={logsLoading} />
+          {:else if logsLoading && logs === ''}
+            <div role="status" class="flex items-center gap-2">
+              <Spinner size="1em" label="Loading logs" />Loading logs…
+            </div>
+          {:else}
+            <LogViewer logs={logs} />
+          {/if}
+        {/if}
       </div>
-    {:else}
-      <LogViewer logs={logs} />
-    {/if}
-  {/if}
+    {/snippet}
+  </DetailsPage>
 
   {#if editing}
     <EditConfigurationDialog name={name} status={displayStatus} onClose={closeEdit} onSubmitted={editSubmitted} />

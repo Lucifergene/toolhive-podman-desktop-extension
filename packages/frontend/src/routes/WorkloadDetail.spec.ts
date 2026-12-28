@@ -548,7 +548,9 @@ describe('WorkloadDetail · page chrome', () => {
   test('renders the back affordance to MCP Servers', async () => {
     const goto = vi.spyOn(router, 'goto').mockImplementation(() => {});
     await mountOverview();
-    await fireEvent.click(screen.getByText(/Back to MCP Servers/));
+    // The library DetailsPage breadcrumb: a link labelled "Back" whose text is
+    // the MCP Servers page (Stage 3 replaced the custom "← Back" link).
+    await fireEvent.click(screen.getByRole('link', { name: 'Back' }));
     expect(goto).toHaveBeenCalledWith('/');
   });
 

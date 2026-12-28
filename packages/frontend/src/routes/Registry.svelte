@@ -1,8 +1,7 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
-import { Button, Spinner } from '@podman-desktop/ui-svelte';
-import { focusHeading } from '../lib/focusHeading';
+import { Button, NavPage, Spinner } from '@podman-desktop/ui-svelte';
 import { toolhiveClient } from '../api/client';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import RegistryAuthBanner from '../lib/RegistryAuthBanner.svelte';
@@ -234,73 +233,91 @@ onDestroy(() => {
   destroyed = true;
   clearTimeout(timer);
 });
+
+/**
+ * Move focus to the page heading when the route mounts (a11y baseline: focus
+ * follows route changes). NavPage owns the h1 element, so this wrapper-level
+ * attachment focuses the heading inside instead of attaching to it directly.
+ */
+function focusPageHeading(node: HTMLElement): void {
+  const heading = node.querySelector('h1');
+  if (heading instanceof HTMLElement) {
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+}
 </script>
 
-<div class="thv-page">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="text-2xl font-semibold outline-none" {@attach focusHeading}>Registry</h1>
-    <div class="flex flex-wrap items-center gap-2">
+<div {@attach focusPageHeading}>
+  <NavPage title="Registry" searchEnabled={false}>
+    {#snippet additionalActions()}
       <Button type="primary" onclick={() => onAddServer()}>Add custom server</Button>
-    </div>
-  </div>
+    {/snippet}
 
-  <RegistryFilterBar
-    query={query}
-    bind:typeFilter={typeFilter}
-    bind:view={view}
-    disabled={refreshing}
-    onSearchInput={handleSearchInput} />
+    {#snippet tabs()}
+      <RegistryFilterBar
+        query={query}
+        bind:typeFilter={typeFilter}
+        bind:view={view}
+        disabled={refreshing}
+        onSearchInput={handleSearchInput} />
+    {/snippet}
 
-  {#if authBanner}
-    <RegistryAuthBanner
-      state={authBanner}
-      authStatus={authStatus}
-      onSignIn={() => void signIn()}
-      onRetryCatalog={() => load(query.trim())}
-      onSignOut={() => void signOut()} />
-  {/if}
-  {#if error && authRequiredError === undefined}
-    <ErrorBanner error={error} onRetry={() => load(query.trim())} pending={loading} />
-  {/if}
+    {#snippet content()}
+      <div class="flex flex-col gap-4 px-5 pb-5">
+        {#if authBanner}
+          <RegistryAuthBanner
+            state={authBanner}
+            authStatus={authStatus}
+            onSignIn={() => void signIn()}
+            onRetryCatalog={() => load(query.trim())}
+            onSignOut={() => void signOut()} />
+        {/if}
+        {#if error && authRequiredError === undefined}
+          <ErrorBanner error={error} onRetry={() => load(query.trim())} pending={loading} />
+        {/if}
 
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <strong class="registry-count" aria-live="polite"
-      >{visible.length}
-      {visible.length === 1 ? 'entry' : 'entries'}
-      in catalog</strong>
-    <button
-      type="button"
-      class="thv-link"
-      disabled={refreshing}
-      aria-label="Refresh catalog"
-      aria-busy={refreshing}
-      onclick={() => refresh()}>{refreshing ? 'Refreshing…' : 'Refresh catalog'}</button>
-  </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <strong class="registry-count" aria-live="polite"
+            >{visible.length}
+            {visible.length === 1 ? 'entry' : 'entries'}
+            in catalog</strong>
+          <button
+            type="button"
+            class="thv-link"
+            disabled={refreshing}
+            aria-label="Refresh catalog"
+            aria-busy={refreshing}
+            onclick={() => refresh()}>{refreshing ? 'Refreshing…' : 'Refresh catalog'}</button>
+        </div>
 
-  {#if loading && servers.length === 0}
-    <div role="status" class="flex items-center gap-2">
-      <Spinner size="1em" label="Loading catalog" />Loading…
-    </div>
-  {:else if visible.length === 0}
-    <div class="registry-callout registry-empty" role="status" data-testid="registry-empty">
-      {#if filtering}
-        No catalog entries match your search and type filter.
-      {:else}
-        No catalog entries in the ToolHive registry.
-      {/if}
-    </div>
-  {:else}
-    <div class={view === 'grid' ? 'registry-grid' : 'registry-list'} data-testid="registry-results">
-      {#each visible as server (server.name)}
-        <RegistryCard server={server} onConfigure={openConfigure} onDetails={openDetails} />
-      {/each}
-    </div>
-  {/if}
+        {#if loading && servers.length === 0}
+          <div role="status" class="flex items-center gap-2">
+            <Spinner size="1em" label="Loading catalog" />Loading…
+          </div>
+        {:else if visible.length === 0}
+          <div class="registry-callout registry-empty" role="status" data-testid="registry-empty">
+            {#if filtering}
+              No catalog entries match your search and type filter.
+            {:else}
+              No catalog entries in the ToolHive registry.
+            {/if}
+          </div>
+        {:else}
+          <div class={view === 'grid' ? 'registry-grid' : 'registry-list'} data-testid="registry-results">
+            {#each visible as server (server.name)}
+              <RegistryCard server={server} onConfigure={openConfigure} onDetails={openDetails} />
+            {/each}
+          </div>
+        {/if}
 
-  <div class="registry-callout">
-    Catalog metadata comes from the configured ToolHive registry. No publisher, version, installed, or featured badges
-    are inferred.
-  </div>
+        <div class="registry-callout">
+          Catalog metadata comes from the configured ToolHive registry. No publisher, version, installed, or featured
+          badges are inferred.
+        </div>
+      </div>
+    {/snippet}
+  </NavPage>
 </div>
 
 {#if dialog}

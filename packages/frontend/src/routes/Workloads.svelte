@@ -6,6 +6,16 @@
   flex-wrap: wrap;
 }
 
+/* Control strip (NavPage `tabs` region): toolbar + bulk feedback + status
+     filters. The region itself carries the bottom border. */
+.table-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 0 12px;
+}
+
 .toolbar {
   display: flex;
   gap: 12px;
@@ -45,206 +55,7 @@
 .filters {
   display: flex;
   gap: 5px;
-  border-bottom: 1px solid var(--thv-border);
   overflow: auto;
-}
-
-.srv-table-frame {
-  overflow-x: auto;
-}
-
-.srv-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0 6px;
-  text-align: left;
-  table-layout: fixed;
-}
-
-.srv-table th {
-  padding: 0 12px;
-  color: var(--thv-muted);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.selection-heading {
-  width: 42px;
-  text-align: center;
-}
-
-.col-name {
-  width: 22%;
-}
-
-.col-type {
-  width: 15%;
-}
-
-.col-group {
-  width: 15%;
-}
-
-.actions-heading {
-  width: 118px;
-  padding-right: 16px;
-  text-align: right;
-}
-
-.sort-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-transform: inherit;
-  letter-spacing: inherit;
-  cursor: pointer;
-}
-
-.sort-button:hover {
-  color: var(--pd-default-text, inherit);
-}
-
-.sort-mark {
-  margin-left: 3px;
-  font-size: 9px;
-  opacity: 0.65;
-}
-
-.srv-table td {
-  padding: 8px 12px;
-  border-top: 1px solid var(--thv-border);
-  border-bottom: 1px solid var(--thv-border);
-  background: color-mix(in srgb, var(--pd-default-text, #777) 4%, var(--pd-content-bg, transparent));
-  vertical-align: middle;
-  overflow-wrap: anywhere;
-}
-
-.srv-table td:first-child,
-.srv-table td.selection-cell {
-  border-left: 1px solid var(--thv-border);
-  border-radius: 7px 0 0 7px;
-}
-
-.srv-table td:last-child,
-.srv-table td.actions-cell {
-  border-right: 1px solid var(--thv-border);
-  border-radius: 0 7px 7px 0;
-}
-
-.selection-cell {
-  text-align: center;
-}
-
-.name-cell {
-  min-width: 0;
-}
-
-.server-name {
-  color: var(--pd-default-text, inherit);
-  font-weight: 550;
-  text-decoration: none;
-}
-
-.server-name:hover {
-  color: var(--thv-accent);
-}
-
-.status-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 3px;
-}
-
-.status {
-  color: var(--thv-muted);
-  font-size: 10px;
-  text-transform: uppercase;
-}
-
-.status.warning {
-  color: var(--thv-warning-text);
-}
-
-.badge {
-  display: inline-block;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--pd-default-text, #777) 12%, transparent);
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.truncate {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--thv-muted);
-  font-size: 11px;
-}
-
-.actions-cell {
-  padding-right: 16px;
-}
-
-.row-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: nowrap;
-}
-
-.icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 6px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.icon-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--pd-default-text, #777) 10%, transparent);
-}
-
-.icon-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.icon-button svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.row-error {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.row-error-dismiss {
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
 }
 
 .callout {
@@ -260,26 +71,22 @@
   color: var(--pd-default-text, inherit);
 }
 
-@media (max-width: 900px) {
-  .secondary-col {
-    display: none;
-  }
-}
-
-@media (max-width: 600px) {
-  .source-col {
-    display: none;
-  }
+/* NavPage renders the scrolling content region unpadded; the page body keeps
+     the locked mockup side/bottom rhythm. */
+.page-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0 1.25rem 1.25rem;
 }
 </style>
 
 <script lang="ts">
-import { focusHeading } from '../lib/focusHeading';
 import { onDestroy, onMount } from 'svelte';
 import { router } from 'tinro';
 import type { BulkStartResult, ServerInfo, Workload } from '/@shared/src/types';
-import { ToolHiveDeleteTimeoutError, WARNING_STATUSES } from '/@shared/src/types';
-import { Button, Checkbox, Input, Spinner } from '@podman-desktop/ui-svelte';
+import { ToolHiveDeleteTimeoutError } from '/@shared/src/types';
+import { Button, Input, NavPage } from '@podman-desktop/ui-svelte';
 import { toolhiveClient } from '../api/client';
 import AddServerDialog from '../lib/AddServerDialog.svelte';
 import BulkStartDialog from '../lib/BulkStartDialog.svelte';
@@ -287,9 +94,9 @@ import BulkStartFeedback from '../lib/BulkStartFeedback.svelte';
 import DeleteConfirmDialog from '../lib/DeleteConfirmDialog.svelte';
 import EditConfigurationDialog from '../lib/EditConfigurationDialog.svelte';
 import GroupsDialog from '../lib/GroupsDialog.svelte';
+import ServersTable from '../lib/serverTableAdapter.svelte';
+import type { ServerRowState, ServerTableContext } from '../lib/serverTableContext';
 import StatusBadge from '../lib/StatusBadge.svelte';
-import StatusInfo from '../lib/StatusInfo.svelte';
-import RowMenu from '../lib/RowMenu.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import { dismissVersionWarning, isVersionWarningDismissed } from '../lib/session';
 import {
@@ -298,12 +105,9 @@ import {
   STATUS_FILTER_LABELS,
   bulkStartEligible,
   filterWorkloads,
-  formatStatus,
   parseServerQuery,
   searchValueForStatus,
   sortWorkloads,
-  workloadImage,
-  workloadType,
   type SortKey,
   type StatusFilter,
   type TypeFilter,
@@ -332,12 +136,6 @@ const RECOVER_MAX_MS = 60_000;
 const RECOVER_MAX_CONSECUTIVE_RPC_FAILURES = 3;
 const ACTION_ERROR_TTL_MS = 10_000;
 
-interface RowState {
-  busy?: boolean;
-  deleting?: boolean;
-  error?: string;
-}
-
 let workloads = $state<Workload[]>([]);
 let loading = $state(true);
 let serverInfo = $state<ServerInfo | undefined>();
@@ -349,7 +147,7 @@ let connectOnly = $state(false);
 // True once a getWorkloads call has succeeded: the zero-workloads empty state is only truthful after that.
 let loaded = false;
 // Interaction state keyed by workload name: survives polls, pruned only when the row vanishes.
-let rows = $state<Record<string, RowState>>({});
+let rows = $state<Record<string, ServerRowState>>({});
 // Names whose DELETE completed locally; hidden until a poll stops reporting them.
 const deletedLocally = new Set<string>();
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -411,7 +209,7 @@ function errMsg(e: unknown): string {
 }
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
-function patchRow(name: string, patch: Partial<RowState>) {
+function patchRow(name: string, patch: Partial<ServerRowState>) {
   rows[name] = { ...rows[name], ...patch };
 }
 
@@ -624,7 +422,6 @@ function go(e: Event, href: string) {
   router.goto(href);
 }
 
-const locked = (r: RowState): boolean => Boolean(r.busy) || Boolean(r.deleting);
 const noServer = $derived(serverInfo?.mode === 'none');
 const serverStarting = $derived(noServer && Boolean(serverInfo?.starting));
 const failedCreates = $derived((serverInfo?.creates ?? []).filter(c => c.state === 'failed'));
@@ -666,33 +463,7 @@ const visible = $derived(
     sortDir,
   ),
 );
-const selectedVisibleCount = $derived(visible.filter(w => selected.has(w.name)).length);
-const allVisibleSelected = $derived(visible.length > 0 && selectedVisibleCount === visible.length);
-const someVisibleSelected = $derived(selectedVisibleCount > 0 && selectedVisibleCount < visible.length);
 const eligibleSelection = $derived(bulkStartEligible(workloads, selected));
-
-// Mockup fidelity: only the shared WARNING_STATUSES render in the warning tone; auth_retrying is
-// automatic recovery in progress and deliberately stays muted, exactly as the mockup styles it.
-const isWarningStatus = (status: string): boolean => WARNING_STATUSES.has(status);
-
-const sortableColumns: Array<{ key: SortKey; label: string; className: string }> = [
-  { key: 'name', label: 'Name', className: 'col-name' },
-  { key: 'source', label: 'Type', className: 'col-type source-col' },
-  { key: 'group', label: 'Group', className: 'col-group secondary-col' },
-  { key: 'image', label: 'Image / upstream', className: 'col-image secondary-col' },
-];
-
-/** The ▲/▼/↕ mark each column header shows (mockup). */
-function sortMark(key: SortKey): string {
-  if (sortBy !== key) return '↕';
-  return sortDir === 'asc' ? '▲' : '▼';
-}
-
-/** aria-sort for each column header. */
-function ariaSortFor(key: SortKey): 'ascending' | 'descending' | 'none' {
-  if (sortBy !== key) return 'none';
-  return sortDir === 'asc' ? 'ascending' : 'descending';
-}
 
 // --- Table handlers -----------------------------------------------------------------------
 function clearSelection() {
@@ -751,9 +522,10 @@ function requestDelete(name: string) {
   // H1-C: picking Delete unmounts the ⋮ menu's focused menu item, which would strand
   // keyboard focus on <body>. Focus the row's ⋮ trigger BEFORE the modal mounts so the
   // modal's dialogFocus capture records it and every close path (Confirm, Cancel,
-  // Escape) restores focus there.
+  // Escape) restores focus there. The library Table's rows carry the workload name as
+  // their accessible name (no data-testid passthrough).
   document
-    .querySelector(`[data-testid="workload-row"][data-name="${CSS.escape(name)}"]`)
+    .querySelector(`[role="row"][aria-label="${CSS.escape(name)}"]`)
     ?.querySelector<HTMLElement>('button[aria-haspopup="menu"]')
     ?.focus();
   deleteTarget = name;
@@ -772,6 +544,35 @@ function confirmPendingDelete(): void {
   deleteTarget = undefined;
   void confirmDelete(name);
 }
+
+// --- Servers table adapter wiring ------------------------------------------------------------
+// Built once: every callback closes over this component's live state, so the stable
+// references stay valid for the whole route lifetime (serverTableContext.ts).
+function clientForAction(action: 'start' | 'stop' | 'restart') {
+  if (action === 'start') return toolhiveClient.startWorkload;
+  if (action === 'stop') return toolhiveClient.stopWorkload;
+  return toolhiveClient.restartWorkload;
+}
+
+const tableContext: ServerTableContext = {
+  navigate: href => router.goto(href),
+  toggleRow: (checked, name) => onSelectRowChange(checked, name),
+  runAction: (name, action) => {
+    const fn = clientForAction(action);
+    void runAction(name, () => fn(name));
+  },
+  requestDelete,
+  openEdit: name => {
+    const target = workloads.find(w => w.name === name);
+    if (target) openEdit(target);
+  },
+  openContainerView: (name, view) => void runAction(name, () => toolhiveClient.openContainerView(name, view)),
+  dismissError: name => patchRow(name, { error: undefined }),
+};
+
+// The control strip (search + filters) renders only for the populated-table state;
+// the other states own the whole content region.
+const showControls = $derived(!noServer && !bannerError && !loading && workloads.length > 0);
 
 // --- Bulk start (F2) ------------------------------------------------------------------------
 /** Preview dialog state: the eligible targets plus the selected-but-ineligible rows. */
@@ -839,341 +640,250 @@ function dismissBulkStart() {
 $effect(() => {
   if (groupFilter !== 'all' && !groups.includes(groupFilter)) groupFilter = 'all';
 });
+
+/**
+ * Svelte action: move focus to the page heading when the route mounts (a11y baseline:
+ * focus follows route changes). NavPage owns the h1 element, so the action focuses the
+ * heading inside the wrapper instead of attaching to it directly (focusHeading's twin).
+ */
+function focusPageHeading(node: HTMLElement): void {
+  const heading = node.querySelector('h1');
+  if (heading instanceof HTMLElement) {
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+}
 </script>
 
-<div class="thv-page">
-  {#if serverInfo?.versionBelowFloor && !versionDismissed}
-    <div role="status" class="thv-card thv-alert-warning flex items-center gap-3 p-3">
-      <div class="flex-1">
-        ToolHive {serverInfo.thvVersion ?? ''} is older than the supported minimum (v0.79.0). Some features may not work.
+<div {@attach focusPageHeading}>
+  <NavPage title="MCP Servers" searchEnabled={false}>
+    {#snippet additionalActions()}
+      <div class="actions">
+        <button
+          type="button"
+          class="thv-button"
+          data-testid="start-selected"
+          disabled={eligibleSelection.length === 0 || bulkStartInFlight}
+          onclick={() => onBulkStart(eligibleSelection)}>
+          Start selected ({eligibleSelection.length})
+        </button>
+        <Button type="primary" disabled={noServer || recovering} onclick={() => (addOpen = true)}
+          >Add server <span aria-hidden="true">▾</span></Button>
       </div>
-      <Button
-        type="secondary"
-        aria-label="Dismiss version warning"
-        onclick={() => {
-          dismissVersionWarning();
-          versionDismissed = true;
-        }}>Dismiss</Button>
-    </div>
-  {/if}
+    {/snippet}
 
-  <div class="flex items-center justify-between gap-3 flex-wrap">
-    <h1 class="text-2xl font-semibold outline-none" use:focusHeading>MCP Servers</h1>
-    <div class="actions">
-      <button
-        type="button"
-        class="thv-button"
-        data-testid="start-selected"
-        disabled={eligibleSelection.length === 0 || bulkStartInFlight}
-        onclick={() => onBulkStart(eligibleSelection)}>
-        Start selected ({eligibleSelection.length})
-      </button>
-      <Button type="primary" disabled={noServer || recovering} onclick={() => (addOpen = true)}
-        >Add server <span aria-hidden="true">▾</span></Button>
-    </div>
-  </div>
-
-  {#each failedCreates as c (c.name)}
-    <div role="alert" data-testid="create-error" class="thv-card thv-alert-error flex items-center gap-3 p-3">
-      <div class="flex-1">
-        <div class="font-semibold" data-alert-title>Could not create {c.name}</div>
-        <div class="text-sm opacity-80">{c.error ?? 'Unknown error'}</div>
-      </div>
-      <Button type="secondary" aria-label="Dismiss create error for {c.name}" onclick={() => dismissCreate(c.name)}
-        >Dismiss</Button>
-    </div>
-  {/each}
-  {#each pendingCreates as c (c.name)}
-    <div role="status" data-testid="create-pending" class="thv-card flex items-center gap-2 p-3">
-      <StatusBadge status="starting" /> Creating {c.name}… pulling the image can take a few minutes.
-    </div>
-  {/each}
-
-  {#each failedEdits as e (e.name)}
-    <div role="alert" data-testid="edit-error" class="thv-card thv-alert-error flex items-center gap-3 p-3">
-      <div class="flex-1">
-        <div class="font-semibold" data-alert-title>Could not edit {e.name}</div>
-        <div class="text-sm opacity-80">{e.error ?? 'Unknown error'}</div>
-      </div>
-      <button
-        type="button"
-        class="thv-button"
-        aria-label="Dismiss edit error for {e.name}"
-        onclick={() => dismissEdit(e.name)}>Dismiss</button>
-    </div>
-  {/each}
-  {#each pendingEdits as e (e.name)}
-    <div role="status" data-testid="edit-pending" class="thv-card flex items-center gap-2 p-3">
-      <StatusBadge status="starting" /> Editing {e.name}… pulling an uncached image can take a few minutes.
-    </div>
-  {/each}
-
-  {#if serverStarting && !recovering}
-    <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="server-starting">
-      <div role="status" class="text-lg font-semibold">Starting ToolHive server…</div>
-    </div>
-  {:else if noServer}
-    <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="no-server">
-      {#if serverInfo?.reason === 'runtime-unavailable'}
-        <div class="text-lg font-semibold">ToolHive can't reach a container runtime</div>
-        <ol class="list-decimal pl-5 text-left text-sm text-[var(--thv-muted)]">
-          <li>Open Podman Desktop's Resources tab and confirm the Podman machine shows "Running".</li>
-          <li>
-            If you just started Podman Desktop or restarted the machine, wait a few seconds — it can take a moment to
-            become reachable.
-          </li>
-          <li>Click Start server below to retry.</li>
-        </ol>
-      {:else}
-        <div class="text-lg font-semibold">ToolHive server is not running</div>
-      {/if}
-      {#if serverInfo?.lastError}<div class="text-sm text-[var(--thv-muted)]">{serverInfo.lastError}</div>{/if}
-      {#if recoverError}<div role="alert" class="thv-error-text text-sm">{recoverError}</div>{/if}
-      <Button type="primary" disabled={recovering} onclick={recover}
-        >{recovering ? 'Starting…' : 'Start server'}</Button>
-      {#if serverInfo?.noBinary}
-        <a href="/settings" class="underline" onclick={e => go(e, '/settings')}>Open Settings to install thv</a>
-      {/if}
-    </div>
-  {:else if bannerError}
-    <ErrorBanner
-      error={bannerError}
-      onRetry={recover}
-      pending={recovering}
-      retryLabel={connectOnly ? 'Start server' : 'Retry'}
-      pendingLabel={connectOnly ? 'Starting…' : 'Retrying…'} />
-    {#if recoverError}<div role="alert" class="thv-error-text text-sm">{recoverError}</div>{/if}
-  {:else if loading}
-    <div class="srv-table-frame">
-      <table class="srv-table" aria-label="MCP servers" aria-busy="true">
-        <thead>
-          <tr>
-            <th class="selection-heading"></th>
-            {#each sortableColumns as col (col.key)}
-              <th class={col.className}>{col.label}</th>
-            {/each}
-            <th class="actions-heading">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td colspan="6">
-              <div role="status" class="flex items-center gap-2">
-                <Spinner size="1em" label="Loading MCP servers" />Loading MCP servers…
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  {:else if workloads.length === 0}
-    {#if !pendingCreates.length}
-      <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="no-workloads">
-        <div class="text-lg font-semibold">No MCP servers running yet</div>
-        <div class="text-sm opacity-80">Pick one from the registry to get started.</div>
-        <Button type="primary" onclick={() => router.goto('/registry')}>Browse registry</Button>
-      </div>
-    {/if}
-  {:else}
-    <div class="toolbar">
-      <div class="toolbar-left">
-        <div class="search-wrap">
-          <Input
-            type="search"
-            aria-label="Search MCP servers"
-            placeholder="Search..."
-            value={searchValue}
-            oninput={onSearchInput}
-            clearable>
-            {#snippet left()}
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                class="w-4 h-4 mx-1 text-(--pd-input-field-icon)"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                role="img">
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-              </svg>
-            {/snippet}
-          </Input>
-        </div>
-        <label class="small muted">
-          Type
-          <select bind:value={typeFilter} onchange={onFilterChange}>
-            <option value="all">All types</option>
-            <option value="local">Local container</option>
-            <option value="remote">Remote</option>
-          </select>
-        </label>
-        <label class="small muted">
-          Group
-          <select bind:value={groupFilter} onchange={onFilterChange}>
-            <option value="all">All groups</option>
-            {#each groups as g (g)}
-              <option value={g}>{g}</option>
-            {/each}
-          </select>
-        </label>
-        {#if canManageGroups}
-          <button type="button" class="thv-link" data-testid="manage-groups" onclick={() => (groupsOpen = true)}
-            >Manage groups</button>
-        {/if}
-      </div>
-      <span class="small muted" data-testid="selection-count" aria-live="polite" hidden={selected.size === 0}
-        >{selected.size} selected</span>
-    </div>
-
-    {#if bulkRun}
-      <BulkStartFeedback targets={bulkRun.targets} results={bulkRun.results} onDismiss={dismissBulkStart} />
-    {/if}
-
-    <div class="filters" role="group" aria-label="Server status filters">
-      {#each STATUS_FILTERS as f (f)}
-        <Button type="tab" selected={query.status === f} pressed={query.status === f} onclick={() => setStatusFilter(f)}
-          >{STATUS_FILTER_LABELS[f]}</Button>
-      {/each}
-    </div>
-
-    <div class="srv-table-frame">
-      <table class="srv-table" aria-label="MCP servers">
-        <thead>
-          <tr>
-            <th class="selection-heading">
-              <Checkbox
-                class="justify-center"
-                title="Select all visible MCP servers"
-                checked={allVisibleSelected}
-                indeterminate={someVisibleSelected}
-                disabled={visible.length === 0}
-                onclick={checked => onSelectAllChange(checked)} />
-            </th>
-            {#each sortableColumns as col (col.key)}
-              <th class={col.className} aria-sort={ariaSortFor(col.key)}>
-                <button
-                  type="button"
-                  class="sort-button"
-                  aria-label="Sort by {col.key}; currently {sortBy === col.key ? sortDir : 'unsorted'}"
-                  onclick={() => onSort(col.key)}>
-                  {col.label}
-                  <span class="sort-mark" aria-hidden="true">{sortMark(col.key)}</span>
-                </button>
-              </th>
-            {/each}
-            <th class="actions-heading">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each visible as w (w.name)}
-            {@const row = rows[w.name] ?? {}}
-            <tr data-testid="workload-row" data-name={w.name}>
-              <td class="selection-cell">
-                <Checkbox
-                  class="justify-center"
-                  title="Select server {w.name}"
-                  checked={selected.has(w.name)}
-                  onclick={checked => onSelectRowChange(checked, w.name)} />
-              </td>
-              <td class="name-cell">
-                <a class="server-name" href="/workloads/{w.name}" onclick={e => go(e, `/workloads/${w.name}`)}
-                  >{w.name}</a>
-                <span class="status-row">
-                  {#if row.deleting}
-                    <span class="status" data-testid="row-deleting">Deleting…</span>
-                  {:else}
-                    <span class="status {isWarningStatus(w.status) ? 'warning' : ''}" data-testid="row-status"
-                      >{formatStatus(w.status)}</span>
-                    {#if w.status_context}
-                      <StatusInfo name={w.name} status={w.status} context={w.status_context} />
-                    {/if}
-                  {/if}
-                </span>
-              </td>
-              <td class="source-col">{workloadType(w)}</td>
-              <td class="secondary-col"><span class="badge">{w.group ?? ''}</span></td>
-              <td class="secondary-col">
-                <span class="truncate" title={workloadImage(w)}>{workloadImage(w)}</span>
-              </td>
-              <td class="actions-cell">
-                <div class="row-actions">
-                  {#if w.status === 'stopped'}
-                    <button
-                      type="button"
-                      class="icon-button"
-                      aria-label="Start {w.name}"
-                      title="Start {w.name}"
-                      disabled={locked(row)}
-                      onclick={() => runAction(w.name, () => toolhiveClient.startWorkload(w.name))}>
-                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 3 10 7-10 7Z"></path></svg>
-                    </button>
-                  {:else}
-                    <button
-                      type="button"
-                      class="icon-button"
-                      aria-label="Stop {w.name}"
-                      title="Stop {w.name}"
-                      disabled={locked(row)}
-                      onclick={() => runAction(w.name, () => toolhiveClient.stopWorkload(w.name))}>
-                      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12"></rect></svg>
-                    </button>
-                  {/if}
-                  <button
-                    type="button"
-                    class="icon-button"
-                    aria-label="Restart server {w.name}"
-                    title="Restart server {w.name}"
-                    disabled={locked(row) || w.status === 'stopped'}
-                    onclick={() => runAction(w.name, () => toolhiveClient.restartWorkload(w.name))}>
-                    <svg viewBox="0 0 20 20" aria-hidden="true">
-                      <path d="M16 7a6.5 6.5 0 1 0 .3 5M16 3v4h-4"></path>
+    {#snippet tabs()}
+      {#if showControls}
+        <div class="table-controls">
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <div class="search-wrap">
+                <Input
+                  type="search"
+                  aria-label="Search MCP servers"
+                  placeholder="Search..."
+                  value={searchValue}
+                  oninput={onSearchInput}
+                  clearable>
+                  {#snippet left()}
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      class="w-4 h-4 mx-1 text-(--pd-input-field-icon)"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      role="img">
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                     </svg>
-                  </button>
-                  <RowMenu
-                    name={w.name}
-                    onDelete={() => requestDelete(w.name)}
-                    onEdit={canEditWorkload ? () => openEdit(w) : undefined}
-                    onOpenContainer={w.remote === true
-                      ? undefined
-                      : view => runAction(w.name, () => toolhiveClient.openContainerView(w.name, view))} />
-                </div>
-              </td>
-            </tr>
-            {#if row.error}
-              <tr>
-                <td colspan="6">
-                  <div role="alert" class="thv-error-text row-error" data-testid="row-error">
-                    {row.error}
-                    <button
-                      type="button"
-                      class="row-error-dismiss"
-                      aria-label="Dismiss error for {w.name}"
-                      onclick={() => patchRow(w.name, { error: undefined })}>×</button>
-                  </div>
-                </td>
-              </tr>
-            {/if}
-          {/each}
-        </tbody>
-      </table>
-    </div>
+                  {/snippet}
+                </Input>
+              </div>
+              <label class="small muted">
+                Type
+                <select bind:value={typeFilter} onchange={onFilterChange}>
+                  <option value="all">All types</option>
+                  <option value="local">Local container</option>
+                  <option value="remote">Remote</option>
+                </select>
+              </label>
+              <label class="small muted">
+                Group
+                <select bind:value={groupFilter} onchange={onFilterChange}>
+                  <option value="all">All groups</option>
+                  {#each groups as g (g)}
+                    <option value={g}>{g}</option>
+                  {/each}
+                </select>
+              </label>
+              {#if canManageGroups}
+                <button type="button" class="thv-link" data-testid="manage-groups" onclick={() => (groupsOpen = true)}
+                  >Manage groups</button>
+              {/if}
+            </div>
+            <span class="small muted" data-testid="selection-count" aria-live="polite" hidden={selected.size === 0}
+              >{selected.size} selected</span>
+          </div>
 
-    {#if visible.length === 0}
-      <div class="callout" data-testid="filter-empty">
-        {#if query.text}
-          <strong>No matching MCP servers.</strong>
-          <button type="button" class="thv-link" onclick={clearTextFilter}>Clear filter</button>
-        {:else if query.status === 'all'}
-          No MCP servers match the selected filters.
+          {#if bulkRun}
+            <BulkStartFeedback targets={bulkRun.targets} results={bulkRun.results} onDismiss={dismissBulkStart} />
+          {/if}
+
+          <div class="filters" role="group" aria-label="Server status filters">
+            {#each STATUS_FILTERS as f (f)}
+              <Button
+                type="tab"
+                selected={query.status === f}
+                pressed={query.status === f}
+                onclick={() => setStatusFilter(f)}>{STATUS_FILTER_LABELS[f]}</Button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    {/snippet}
+
+    {#snippet content()}
+      <div class="page-content">
+        {#if serverInfo?.versionBelowFloor && !versionDismissed}
+          <div role="status" class="thv-card thv-alert-warning flex items-center gap-3 p-3">
+            <div class="flex-1">
+              ToolHive {serverInfo.thvVersion ?? ''} is older than the supported minimum (v0.79.0). Some features may not
+              work.
+            </div>
+            <Button
+              type="secondary"
+              aria-label="Dismiss version warning"
+              onclick={() => {
+                dismissVersionWarning();
+                versionDismissed = true;
+              }}>Dismiss</Button>
+          </div>
+        {/if}
+
+        {#each failedCreates as c (c.name)}
+          <div role="alert" data-testid="create-error" class="thv-card thv-alert-error flex items-center gap-3 p-3">
+            <div class="flex-1">
+              <div class="font-semibold" data-alert-title>Could not create {c.name}</div>
+              <div class="text-sm opacity-80">{c.error ?? 'Unknown error'}</div>
+            </div>
+            <Button
+              type="secondary"
+              aria-label="Dismiss create error for {c.name}"
+              onclick={() => dismissCreate(c.name)}>Dismiss</Button>
+          </div>
+        {/each}
+        {#each pendingCreates as c (c.name)}
+          <div role="status" data-testid="create-pending" class="thv-card flex items-center gap-2 p-3">
+            <StatusBadge status="starting" /> Creating {c.name}… pulling the image can take a few minutes.
+          </div>
+        {/each}
+
+        {#each failedEdits as e (e.name)}
+          <div role="alert" data-testid="edit-error" class="thv-card thv-alert-error flex items-center gap-3 p-3">
+            <div class="flex-1">
+              <div class="font-semibold" data-alert-title>Could not edit {e.name}</div>
+              <div class="text-sm opacity-80">{e.error ?? 'Unknown error'}</div>
+            </div>
+            <button
+              type="button"
+              class="thv-button"
+              aria-label="Dismiss edit error for {e.name}"
+              onclick={() => dismissEdit(e.name)}>Dismiss</button>
+          </div>
+        {/each}
+        {#each pendingEdits as e (e.name)}
+          <div role="status" data-testid="edit-pending" class="thv-card flex items-center gap-2 p-3">
+            <StatusBadge status="starting" /> Editing {e.name}… pulling an uncached image can take a few minutes.
+          </div>
+        {/each}
+
+        {#if serverStarting && !recovering}
+          <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="server-starting">
+            <div role="status" class="text-lg font-semibold">Starting ToolHive server…</div>
+          </div>
+        {:else if noServer}
+          <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="no-server">
+            {#if serverInfo?.reason === 'runtime-unavailable'}
+              <div class="text-lg font-semibold">ToolHive can't reach a container runtime</div>
+              <ol class="list-decimal pl-5 text-left text-sm text-[var(--thv-muted)]">
+                <li>Open Podman Desktop's Resources tab and confirm the Podman machine shows "Running".</li>
+                <li>
+                  If you just started Podman Desktop or restarted the machine, wait a few seconds — it can take a moment
+                  to become reachable.
+                </li>
+                <li>Click Start server below to retry.</li>
+              </ol>
+            {:else}
+              <div class="text-lg font-semibold">ToolHive server is not running</div>
+            {/if}
+            {#if serverInfo?.lastError}<div class="text-sm text-[var(--thv-muted)]">{serverInfo.lastError}</div>{/if}
+            {#if recoverError}<div role="alert" class="thv-error-text text-sm">{recoverError}</div>{/if}
+            <Button type="primary" disabled={recovering} onclick={recover}
+              >{recovering ? 'Starting…' : 'Start server'}</Button>
+            {#if serverInfo?.noBinary}
+              <a href="/settings" class="underline" onclick={e => go(e, '/settings')}>Open Settings to install thv</a>
+            {/if}
+          </div>
+        {:else if bannerError}
+          <ErrorBanner
+            error={bannerError}
+            onRetry={recover}
+            pending={recovering}
+            retryLabel={connectOnly ? 'Start server' : 'Retry'}
+            pendingLabel={connectOnly ? 'Starting…' : 'Retrying…'} />
+          {#if recoverError}<div role="alert" class="thv-error-text text-sm">{recoverError}</div>{/if}
+        {:else if loading}
+          <ServersTable
+            loading
+            visible={visible}
+            selected={selected}
+            rowStates={rows}
+            sortBy={sortBy}
+            sortDir={sortDir}
+            onSort={onSort}
+            onToggleAll={onSelectAllChange}
+            onToggleRow={onSelectRowChange}
+            canEdit={canEditWorkload}
+            context={tableContext} />
+        {:else if workloads.length === 0}
+          {#if !pendingCreates.length}
+            <div class="thv-card flex flex-col items-center gap-3 p-8 text-center" data-testid="no-workloads">
+              <div class="text-lg font-semibold">No MCP servers running yet</div>
+              <div class="text-sm opacity-80">Pick one from the registry to get started.</div>
+              <Button type="primary" onclick={() => router.goto('/registry')}>Browse registry</Button>
+            </div>
+          {/if}
         {:else}
-          No {STATUS_FILTER_EMPTY_LABELS[query.status]} MCP servers.
+          <ServersTable
+            visible={visible}
+            selected={selected}
+            rowStates={rows}
+            sortBy={sortBy}
+            sortDir={sortDir}
+            onSort={onSort}
+            onToggleAll={onSelectAllChange}
+            onToggleRow={onSelectRowChange}
+            canEdit={canEditWorkload}
+            context={tableContext} />
+          {#if visible.length === 0}
+            <div class="callout" data-testid="filter-empty">
+              {#if query.text}
+                <strong>No matching MCP servers.</strong>
+                <button type="button" class="thv-link" onclick={clearTextFilter}>Clear filter</button>
+              {:else if query.status === 'all'}
+                No MCP servers match the selected filters.
+              {:else}
+                No {STATUS_FILTER_EMPTY_LABELS[query.status]} MCP servers.
+              {/if}
+            </div>
+          {/if}
         {/if}
       </div>
-    {/if}
-  {/if}
+    {/snippet}
+  </NavPage>
 
   {#if addOpen}
     <AddServerDialog

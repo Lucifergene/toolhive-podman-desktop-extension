@@ -86,9 +86,26 @@ const searchBox = () => screen.getByRole('searchbox', { name: 'Search MCP server
 const typeSelect = () => screen.getByRole('combobox', { name: 'Type' });
 const groupSelect = () => screen.getByRole('combobox', { name: 'Group' });
 const selectAllBox = () => screen.getByRole('checkbox', { name: 'Select all visible MCP servers' }) as HTMLInputElement;
-const rowNames = () => screen.getAllByTestId('workload-row').map(row => row.getAttribute('data-name'));
-const rowOf = (name: string) =>
-  screen.getAllByTestId('workload-row').find(r => r.getAttribute('data-name') === name) as HTMLElement;
+/**
+ * The Servers table is the library Table (Stage 3): rows are `div[role="row"]`
+ * elements whose accessible name is the workload name. The component has no row
+ * attribute passthrough, so `data-testid="workload-row"`/`data-name` are gone
+ * and queries go through the row role + accessible name.
+ */
+const rowNames = () =>
+  screen
+    .getAllByRole('row')
+    .map(row => row.getAttribute('aria-label'))
+    .filter((n): n is string => !!n);
+const rowOf = (name: string) => screen.getByRole('row', { name }) as HTMLElement;
+/**
+ * The adapter renders its own keyboard-sortable header row (the library's sort
+ * headers are mouse-only) and display:none's the library's header. No CSS
+ * applies under jsdom, so the library's inert header is still in the DOM and
+ * columnheader queries must scope to the adapter's header.
+ */
+const columnheader = (name: string | RegExp) =>
+  within(screen.getByTestId('servers-header')).getByRole('columnheader', { name });
 
 /**
  * Wire the api doubles to a real fixture-backed mock client (E0) so the bulk-start flow runs
@@ -164,11 +181,11 @@ describe('Workloads', () => {
     await mountWith();
 
     expect(screen.getByRole('heading', { name: 'MCP Servers', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /^Name$/ })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /^Type$/ })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /^Group$/ })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Image / upstream' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+    expect(columnheader(/^Name$/)).toBeInTheDocument();
+    expect(columnheader(/^Type$/)).toBeInTheDocument();
+    expect(columnheader(/^Group$/)).toBeInTheDocument();
+    expect(columnheader('Image / upstream')).toBeInTheDocument();
+    expect(columnheader('Actions')).toBeInTheDocument();
     // Sort buttons announce the column, the direction, and the unsorted state.
     expect(screen.getByRole('button', { name: 'Sort by name; currently asc' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sort by source; currently unsorted' })).toBeInTheDocument();
@@ -178,7 +195,7 @@ describe('Workloads', () => {
 
   test('renders workloads from api', async () => {
     await mountWith();
-    expect(screen.getAllByTestId('workload-row')).toHaveLength(2);
+    expect(rowNames()).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'alpha' })).toHaveAttribute('href', '/workloads/alpha');
     expect(screen.getByText('img/alpha')).toBeInTheDocument();
   });
@@ -201,9 +218,8 @@ describe('Workloads', () => {
   test('renders remote vs local treatment: proxy url for remotes, package for containers', async () => {
     await mountWith([w('kubernetes-server'), remote('github', 'running', { url: 'http://127.0.0.1:13700/mcp' })]);
 
-    const rows = screen.getAllByTestId('workload-row');
-    const kube = rows.find(r => r.getAttribute('data-name') === 'kubernetes-server') as HTMLElement;
-    const gh = rows.find(r => r.getAttribute('data-name') === 'github') as HTMLElement;
+    const kube = rowOf('kubernetes-server');
+    const gh = rowOf('github');
 
     expect(within(kube).getByText('Local container')).toBeInTheDocument();
     expect(within(kube).getByTitle('img/kubernetes-server')).toHaveTextContent('img/kubernetes-server');
@@ -249,8 +265,6 @@ describe('Workloads', () => {
       w('policy', 'policy_stopped'),
       w('retry', 'auth_retrying'),
     ]);
-    const rowOf = (name: string) =>
-      screen.getAllByTestId('workload-row').find(r => r.getAttribute('data-name') === name) as HTMLElement;
 
     for (const name of ['err', 'unhealthy', 'unknown', 'unauth', 'policy']) {
       expect(within(rowOf(name)).getByTestId('row-status')).toHaveClass('warning');
@@ -466,7 +480,7 @@ describe('Workloads', () => {
     expect(within(row).getByText(/did not reach stopped within 30s/)).toBeInTheDocument();
     expect(api.finalizeDelete).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-    expect(screen.getAllByTestId('workload-row')).toHaveLength(2);
+    expect(rowNames()).toHaveLength(2);
   });
 
   test('failed stop surfaces transient row error', async () => {
@@ -474,7 +488,7 @@ describe('Workloads', () => {
     api.stopWorkload.mockRejectedValue(new Error('stop blew up'));
     await fireEvent.click(screen.getByRole('button', { name: 'Stop alpha' }));
     await waitFor(() => expect(screen.getByTestId('row-error')).toHaveTextContent('stop blew up'));
-    expect(screen.getAllByTestId('workload-row')).toHaveLength(2);
+    expect(rowNames()).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
@@ -710,7 +724,7 @@ describe('Workloads table: sorting (F1-01)', () => {
   test('clicking a column header sorts ascending; clicking again reverses; aria-sort follows', async () => {
     await mountWith([remote('zeta'), w('alpha')]);
 
-    const typeHeader = screen.getByRole('columnheader', { name: /^Type$/ });
+    const typeHeader = columnheader(/^Type$/);
     expect(typeHeader).toHaveAttribute('aria-sort', 'none');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Sort by source; currently unsorted' }));
@@ -723,7 +737,7 @@ describe('Workloads table: sorting (F1-01)', () => {
     await tick(0);
     expect(rowNames()).toEqual(['zeta', 'alpha']);
     expect(typeHeader).toHaveAttribute('aria-sort', 'descending');
-    expect(screen.getByRole('columnheader', { name: /^Name$/ })).toHaveAttribute('aria-sort', 'none');
+    expect(columnheader(/^Name$/)).toHaveAttribute('aria-sort', 'none');
   });
 
   test('sorting by group and image works; name sort is the default', async () => {
@@ -982,6 +996,24 @@ describe('Workloads table: selection model (F1-03)', () => {
     expect(screen.getByTestId('selection-count')).toHaveTextContent('1 selected');
   });
 
+  // Stage 3 mitigation: the library Table keys rows by object identity while the
+  // poll replaces workload objects wholesale; the adapter's stable row cache must
+  // keep the row DOM (and the keyboard focus inside it) alive across polls.
+  test('keyboard focus inside a row survives the poll (stable row reconciliation)', async () => {
+    await mountWith();
+
+    const box = screen.getByRole('checkbox', { name: 'Select server alpha' });
+    box.focus();
+    expect(box).toHaveFocus();
+
+    // The poll answers with brand-new workload objects (fresh identities).
+    api.getWorkloads.mockResolvedValue([{ ...w('alpha'), status: 'starting' }, w('beta', 'stopped')]);
+    await tick(2000);
+
+    expect(screen.getByRole('checkbox', { name: 'Select server alpha' })).toHaveFocus();
+    expect(within(rowOf('alpha')).getByTestId('row-status')).toHaveTextContent('starting');
+  });
+
   test('selection is cleared when the selected row vanishes', async () => {
     await mountWith();
 
@@ -1154,7 +1186,7 @@ describe('Workloads table: native container links in the ⋮ menu (CL)', () => {
     );
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     // The row keeps its actions: the failure is transient row state, never a modal.
-    expect(screen.getAllByTestId('workload-row')).toHaveLength(1);
+    expect(rowNames()).toHaveLength(1);
   });
 
   test('a successful navigation shows no row error', async () => {

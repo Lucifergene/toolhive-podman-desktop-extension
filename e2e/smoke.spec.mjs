@@ -20,8 +20,8 @@ function makeDocument({ noServer = false, alertTitles = [] } = {}) {
 function makeWorkloadsDocument({ table = false, noWorkloads = false, noServer = false, alertTitles = [] } = {}) {
   return {
     querySelector(selector) {
-      if (selector === 'table:not([aria-busy="true"]) tbody') return table ? {} : null;
-      if (selector === 'table[aria-busy="true"]') return null;
+      if (selector === '[role="table"]') return table ? {} : null;
+      if (selector === '[aria-busy="true"]') return null;
       if (selector === '[data-testid="no-workloads"]') return noWorkloads ? {} : null;
       if (selector === '[data-testid="no-server"]') return noServer ? {} : null;
       if (selector === '[data-testid="create-pending"]') return null;
@@ -57,8 +57,8 @@ test('a create-error alert does not count as a loaded workloads view', () => {
 test('pending-only create state is ready for exact-name cleanup, but not while the list is loading', () => {
   const pendingOnly = {
     querySelector(selector) {
-      if (selector === 'table:not([aria-busy="true"]) tbody') return null;
-      if (selector === 'table[aria-busy="true"]') return null;
+      if (selector === '[role="table"]') return null;
+      if (selector === '[aria-busy="true"]') return null;
       if (selector === '[data-testid="no-workloads"]') return null;
       if (selector === '[data-testid="no-server"]') return null;
       if (selector === '[data-testid="create-pending"]') return {};
@@ -69,7 +69,7 @@ test('pending-only create state is ready for exact-name cleanup, but not while t
   const loadingPending = {
     ...pendingOnly,
     querySelector(selector) {
-      if (selector === 'table[aria-busy="true"]') return {};
+      if (selector === '[aria-busy="true"]') return {};
       return pendingOnly.querySelector(selector);
     },
   };
@@ -85,9 +85,9 @@ test('a server-starting state is not treated as a settled workload view', () => 
 test('a loading workload table is not treated as settled even when a create is pending', () => {
   const document = makeWorkloadsDocument();
   document.querySelector = selector => {
-    if (selector === 'table[aria-busy="true"]') return {};
+    if (selector === '[aria-busy="true"]') return {};
     if (selector === '[data-testid="create-pending"]') return {};
-    if (selector === 'table:not([aria-busy="true"]) tbody') return null;
+    if (selector === '[role="table"]') return null;
     if (selector === '[data-testid="no-workloads"]' || selector === '[data-testid="no-server"]') return null;
     throw new Error(`Unexpected selector: ${selector}`);
   };
