@@ -211,6 +211,23 @@ describe('WorkloadDetail · Overview (F4-01)', () => {
     render(WorkloadDetail, { name: 'gone' });
     expect(await screen.findByText('gone is not reported by ToolHive.')).toBeInTheDocument();
   });
+
+  test('header shows the MCP glyph next to the workload name, green for exact running', async () => {
+    await mountOverview();
+    const icon = screen.getByTestId('detail-server-icon');
+    expect(icon.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(icon).toHaveClass('detail-icon-running');
+    // Same header title as before the glyph: the icon sits beside the h1, not inside it.
+    expect(screen.getByRole('heading', { name: 'slack', level: 1 })).toBeInTheDocument();
+  });
+
+  test('header glyph stays muted for every non-running status (no inference)', async () => {
+    api.getWorkloads.mockResolvedValue([localWorkload({ status: 'unhealthy' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'unhealthy' });
+    await mountOverview();
+    expect(screen.getByTestId('detail-server-icon')).not.toHaveClass('detail-icon-running');
+    expect(screen.getByTestId('detail-status')).toHaveTextContent('unhealthy');
+  });
 });
 
 describe('WorkloadDetail · edit configuration (F5)', () => {

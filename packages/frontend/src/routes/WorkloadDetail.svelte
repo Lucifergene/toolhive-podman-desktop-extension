@@ -75,6 +75,17 @@
   color: var(--pd-default-text, inherit);
 }
 
+/* The MCP glyph in the page header (next to the workload name): same
+   exact-status color rule as the Servers table rows. */
+.detail-icon {
+  display: inline-flex;
+  color: var(--thv-muted);
+}
+
+.detail-icon-running {
+  color: var(--thv-success);
+}
+
 .callout {
   padding: 12px 15px;
   border-left: 2px solid var(--thv-accent);
@@ -106,6 +117,7 @@ import DetailOverview from '../lib/DetailOverview.svelte';
 import EditConfigurationDialog from '../lib/EditConfigurationDialog.svelte';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import LogViewer from '../lib/LogViewer.svelte';
+import McpServerIcon from '../lib/McpServerIcon.svelte';
 import ReauthDialog from '../lib/ReauthDialog.svelte';
 
 /**
@@ -367,6 +379,13 @@ onDestroy(() => {
 
 <div {@attach focusPageHeading}>
   <DetailsPage title={name} breadcrumbLeftPart="MCP Servers" onbreadcrumbClick={backToList} onclose={closeDetail}>
+    {#snippet iconSnippet()}
+      <span
+        class="detail-icon {displayStatus === 'running' ? 'detail-icon-running' : ''}"
+        data-testid="detail-server-icon">
+        <McpServerIcon />
+      </span>
+    {/snippet}
     {#snippet actionsSnippet()}
       <div class="actions">
         {#if editAction}
