@@ -503,12 +503,16 @@ input[type='radio'] {
   margin-top: auto;
 }
 
-/* GLM-R2 follow-up (coordinator): the Refresh catalog ring's top stroke
-   clipped at the NavPage content scroll boundary — the same clearance
-   pattern as the Servers .filters fix (4px padding / -4px margin). */
+/* GLM-R2 follow-up, revised after review 3 (R08): the Refresh catalog
+   button's top focus stroke clipped at the NavPage overflow-auto scroll
+   ORIGIN — a local 4px/-4px margin trick paints the runway above the clip
+   line. The actual fix is the wrapper's 4px top padding (pt-1, the S1
+   rhythm), which shifts the toolbar into the scrollable content and gives
+   the ring room. The .registry-toolbar-row class is kept only as the
+   stable hook for the geometry guard below. */
 .registry-toolbar-row {
-  padding: 4px 0;
-  margin: -4px 0;
+  padding: 0;
+  margin: 0;
 }
 
 .registry-card-foot .thv-link,

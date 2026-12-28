@@ -277,7 +277,7 @@ function focusPageHeading(node: HTMLElement): void {
     {/snippet}
 
     {#snippet content()}
-      <div class="flex flex-col gap-4 px-5 pb-5">
+      <div class="flex flex-col gap-4 px-5 pt-1 pb-5">
         {#if authBanner}
           <RegistryAuthBanner
             state={authBanner}
