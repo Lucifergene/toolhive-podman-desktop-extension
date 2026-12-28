@@ -59,7 +59,18 @@ check('workloads view settled', workloadsSettled, workloadsSettled ? '' : 'still
 const backendReachable = workloadsSettled && (await s.eval(`(${backendReachableInDocument.toString()})(document)`));
 check('backend reachable (no startup or connection error)', backendReachable);
 
-const rows = await s.eval(`document.querySelectorAll('[role="row"][aria-label]').length`);
+// The thv server repopulates its workload state asynchronously after a
+// Podman Desktop restart; a settled-but-empty list can be a startup race.
+// Wait (bounded) for rows to appear before counting; a genuinely empty
+// server still passes (the rows>0 gate only guards the Start-button check).
+let rows = 0;
+for (let i = 0; i < 40 && rows === 0; i += 1) {
+  rows = await s.eval(`document.querySelectorAll('[role="row"][aria-label]').length`);
+  if (rows === 0) {
+    await sleep(500);
+    await s.eval(`location.hash = '#/'; 1`); // a navigation nudge re-runs the poll-backed render
+  }
+}
 console.log(`      ${rows} workload row(s)`);
 
 // Stopped workloads must be listed, otherwise their Start action is unreachable.
