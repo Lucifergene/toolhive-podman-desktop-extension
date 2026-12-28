@@ -87,6 +87,12 @@ implementation) and its *Test* column is filled when the test exists.
 | US4 | adoption Stage 4 | Modal for small confirms + modal-* wide shells; dialog family --thv-* free | dialog focus-restore suites, Playwright pass on all flows | **done** — merged in `ef8ea5b`; adoption complete |
 | FR-B | final review | RG false-confirm blocker fixed (source-string matching + stale-window test); openContainerView additivity pin | `Settings.spec.ts` (same-bucket slow apply), `types.spec.ts` pin | **done** — fixed in `923bfe0` |
 | FR-A | final review | checkbox focus (WCAG 2.4.7), Escape ownership, in-table headers — all fixed with regression tests | `Workloads.spec.ts` (rowgroup adoption), `WorkloadDetail.spec.ts` (Escape pair) | **done** — fixed in `7cb057a`; NOTEs resolved |
+| VP-GLM-1 | visual cycle | MCP row icon (green-when-running) + native nav tabs | icon/nav specs (+13) | **done** — merged in `674bb9d` |
+| VP-A | visual cycle | Detail Tools/Configuration tabs + Logs search/copy/refresh | 54 new detail specs | **done** — merged in `d28f599` |
+| VP-B | visual cycle | Settings Secrets section + secrets RPCs (upstream-verified) + bulk parity | 26 new tests | **done** — merged in `9282801`; deep link superseded `d7dc077` in `4a958f7` |
+| VP-C | visual cycle | Configure source restored, "Image / endpoint" label, fixture parity | registry/table specs (+4) | **done** — merged in `0459ee4` |
+| VP-F | visual cycle | page-local nav, accent filter states, opaque modals | appStyles guards (+2), nav specs | **done** — merged in `83a04f5` |
+| LUNA 1→2→3 | visual verification | gpt-6-luna: screenshot evidence + delta reports per pass; pass 2 CONVERGED (3 mediums), pass 3 CONVERGED (0 findings) | `docs/research/2026-12-28-visual-pass-{1,2,3}.md` + 97 screenshots | **done** — cycle complete |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
