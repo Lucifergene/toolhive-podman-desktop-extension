@@ -174,3 +174,18 @@ re-litigated during implementation:
 - Bulk-start spec: [`../../../superpowers/specs/2026-12-27-toolhive-bulk-start-design.md`](../../../superpowers/specs/2026-12-27-toolhive-bulk-start-design.md)
 - Studio parity research: [`../../../research/2026-12-27-studio-parity-and-podman-integration.md`](../../../research/2026-12-27-studio-parity-and-podman-integration.md)
 - Podman-native UI research: [`../../../research/2026-12-27-podman-native-ui-research.md`](../../../research/2026-12-27-podman-native-ui-research.md)
+
+## Decisions ratified by the owner (2026-12-28 morning)
+
+- **Design direction: full `@podman-desktop/ui-svelte` adoption** — supersedes
+  the locked mockup's hand-rolled styling as the shipped look. A spike
+  (package availability, component inventory, token mapping, and the
+  version-floor consequence) gates the adoption work; the mockup remains
+  the behavioral authority.
+- **Ship path: polish first, then PR.**
+- **Polish in scope for the PR:** delete-confirm modal + keyboard focus,
+  View-logs deep link, a11y micro-items (RowMenu aria-controls, StatusInfo
+  announcement, Settings ErrorBanner unification).
+- **Follow-up feature order:** container links (started immediately —
+  independent of styling), remote registry installs, async edit status,
+  registry OAuth configure.
