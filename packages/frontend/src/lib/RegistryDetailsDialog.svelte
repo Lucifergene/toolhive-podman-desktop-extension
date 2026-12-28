@@ -71,7 +71,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <div
-  class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6"
+  class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--pd-modal-fade,#ffffff)]/60 p-3 sm:p-6"
   role="presentation"
   onclick={event => event.target === event.currentTarget && onClose()}>
   <div
@@ -80,12 +80,13 @@ function onKeydown(event: KeyboardEvent): void {
     aria-modal="true"
     aria-labelledby="registry-details-title"
     tabindex="-1"
-    class="registry-dialog flex max-h-[min(92vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[var(--thv-border)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
+    class="registry-dialog flex max-h-[min(92vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--pd-modal-border,#c8c8c8)] bg-[var(--pd-modal-bg,#f9fafb)] text-[var(--pd-default-text,inherit)]"
     onkeydown={onKeydown}>
-    <header class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--thv-border)] p-5">
+    <header
+      class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-content-table-border,#e4e4e4)] p-5">
       <div>
         <h2 id="registry-details-title" class="text-xl font-semibold outline-none" {@attach focusHeading}>{title}</h2>
-        <p class="text-sm text-[var(--thv-muted)]">{server.name}</p>
+        <p class="text-sm text-[var(--pd-content-card-text,#535051)]">{server.name}</p>
       </div>
       <button
         type="button"
@@ -149,7 +150,7 @@ function onKeydown(event: KeyboardEvent): void {
       {/if}
     </div>
 
-    <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--thv-border)] p-4">
+    <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--pd-content-table-border,#e4e4e4)] p-4">
       <Button type="secondary" onclick={() => onClose()}>Close</Button>
       <Button type="primary" onclick={() => onConfigure(server)}>Configure installation</Button>
     </footer>

@@ -6,7 +6,7 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: color-mix(in srgb, #000 60%, transparent);
+  background: color-mix(in srgb, var(--pd-modal-fade, #ffffff) 60%, transparent);
 }
 
 .groups-dialog {
@@ -15,9 +15,9 @@
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   padding: 20px;
-  border: 1px solid var(--thv-border);
-  border-radius: 9px;
-  background: var(--pd-content-bg, #fff);
+  border: 1px solid var(--pd-modal-border, #c8c8c8);
+  border-radius: 0.75rem;
+  background: var(--pd-modal-bg, #f9fafb);
   color: var(--pd-default-text, inherit);
 }
 
@@ -29,7 +29,7 @@
 
 .groups-dialog-intro {
   margin: 0 0 14px;
-  color: var(--thv-muted);
+  color: var(--pd-content-card-text, #535051);
 }
 
 .group-create {
@@ -38,13 +38,13 @@
   align-items: center;
   flex-wrap: wrap;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--thv-border);
+  border-bottom: 1px solid var(--pd-content-table-border, #e4e4e4);
 }
 
 .group-create input {
   width: 240px;
   max-width: 100%;
-  border: 1px solid var(--thv-border);
+  border: 1px solid var(--pd-content-table-border, #e4e4e4);
   border-radius: 4px;
   padding: 6px 9px;
   background: var(--pd-content-bg, transparent);
@@ -63,7 +63,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--thv-border);
+  border-bottom: 1px solid var(--pd-content-table-border, #e4e4e4);
 }
 
 .group-row:last-child {
@@ -76,16 +76,16 @@
 
 .group-count {
   flex: 1;
-  color: var(--thv-muted);
+  color: var(--pd-content-card-text, #535051);
   font-size: 11px;
 }
 
 .delete-confirm {
   margin-top: 14px;
   padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--thv-danger) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pd-state-error, #b1380b) 45%, transparent);
   border-radius: 7px;
-  background: color-mix(in srgb, var(--thv-danger) 6%, var(--pd-content-bg, transparent));
+  background: color-mix(in srgb, var(--pd-state-error, #b1380b) 6%, var(--pd-modal-bg, #f9fafb));
 }
 
 .delete-confirm h3 {

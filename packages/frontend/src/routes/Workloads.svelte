@@ -521,9 +521,9 @@ function clearTextFilter() {
 function requestDelete(name: string) {
   // H1-C: picking Delete unmounts the ⋮ menu's focused menu item, which would strand
   // keyboard focus on <body>. Focus the row's ⋮ trigger BEFORE the modal mounts so the
-  // modal's dialogFocus capture records it and every close path (Confirm, Cancel,
-  // Escape) restores focus there. The library Table's rows carry the workload name as
-  // their accessible name (no data-testid passthrough).
+  // library Modal's instantiation-time focus capture records it and every close path
+  // (Confirm, Cancel, Escape) restores focus there. The library Table's rows carry the
+  // workload name as their accessible name (no data-testid passthrough).
   document
     .querySelector(`[role="row"][aria-label="${CSS.escape(name)}"]`)
     ?.querySelector<HTMLElement>('button[aria-haspopup="menu"]')

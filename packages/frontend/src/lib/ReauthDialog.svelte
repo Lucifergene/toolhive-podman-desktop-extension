@@ -1,21 +1,29 @@
 <script lang="ts">
-import { onDestroy, onMount } from 'svelte';
-import { Button } from '@podman-desktop/ui-svelte';
-import { dialogFocus } from './dialogFocus';
+import { onDestroy } from 'svelte';
+import { Button, Modal } from '@podman-desktop/ui-svelte';
 import { toolhiveClient } from '../api/client';
 import { ToolHiveConnectionError, ToolHiveNoServerError } from '/@shared/src/types';
 
 /**
  * The remote re-authentication dialog (F6-01). ToolHive has NO per-workload re-auth
- * endpoint (spike §3.4): the supported remediation is RESTART, which reloads the persisted
- * config and re-runs the server-side authentication — a valid cached token refreshes
- * silently, otherwise the OAuth flow opens in a browser on the host.
+ * endpoint (spike §3.4): the supported remediation is RESTART, which reloads the
+ * persisted config and re-runs the server-side authentication — a valid cached token
+ * refreshes silently, otherwise the OAuth flow opens in a browser on the host.
  *
  * `restartWorkload` resolving only proves the request was ACCEPTED — it never proves
  * authentication. Success is only reported when ToolHive shows the server as Running
  * again, which the MCP Servers poll observes; that is why an accepted restart closes
  * this dialog and returns to the table instead of claiming success here. Credential
  * CHANGES are edit territory (F5), never this dialog.
+ *
+ * Stage 4 hosts it in the library `Modal` (its 32rem cap fits: the old shell was
+ * max-w-lg). The Modal owns the shell contract the custom shell used to implement:
+ * overlay + `role="dialog"`/`aria-modal`, the accessible name (`name` prop →
+ * aria-label "Re-authenticate {name}"), the Tab focus trap, Escape and overlay
+ * clicks → `onclose`, and the focus-restore pattern — `document.activeElement` is
+ * captured at instantiation and restored on destroy, the same timing the shared
+ * `dialogFocus` helper had (Escape, Cancel and the accepted-restart handoff all
+ * unmount it in the parent). `focusContainer` moves focus into the dialog on open.
  */
 let {
   name,
@@ -36,13 +44,7 @@ let pending = $state(false);
 let unavailable = $state(false);
 let timeoutNote = $state(false);
 let fieldError = $state<string>();
-let dialogElement = $state<HTMLDivElement | undefined>();
 let closed = false;
-
-// Focus restore: the trigger that opened this dialog gets focus back on close (Escape,
-// Cancel and the accepted-restart handoff all unmount it in the parent).
-const focus = dialogFocus();
-focus.capture();
 
 function errMsg(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -60,12 +62,8 @@ function isRpcTimeout(e: unknown): boolean {
   );
 }
 
-onMount(() => {
-  dialogElement?.focus();
-});
 onDestroy(() => {
   closed = true;
-  focus.restore();
 });
 
 async function submit(): Promise<void> {
@@ -99,50 +97,14 @@ function close(): void {
   closed = true;
   onClose();
 }
-
-function onDialogKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    close();
-    return;
-  }
-  if (event.key !== 'Tab' || !dialogElement) return;
-  const focusable = [
-    ...(dialogElement?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]',
-    ) ?? []),
-  ].filter(element => !element.hidden);
-  if (!focusable.length) return;
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (
-    event.shiftKey &&
-    (document.activeElement === first ||
-      document.activeElement === dialogElement ||
-      document.activeElement?.id === 'reauth-dialog-title')
-  ) {
-    event.preventDefault();
-    last?.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first?.focus();
-  }
-}
 </script>
 
-<div
-  class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6"
-  role="presentation"
-  onclick={event => event.target === event.currentTarget && close()}>
-  <div
-    bind:this={dialogElement}
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="reauth-dialog-title"
-    tabindex="-1"
-    data-testid="reauth-dialog"
-    class="flex max-h-[min(92vh,900px)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-[var(--pd-content-table-border,#e4e4e4)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
-    onkeydown={onDialogKeydown}>
+<Modal name={`Re-authenticate ${name}`} focusContainer onclose={close}>
+  <!-- The dialog's scroll contract (header/body/footer with a capped, scrolling body)
+       moves inside the Modal: the wrapper caps itself to the Modal's own viewport
+       bound so long content always scrolls in the body region instead of visually
+       overflowing the shell (the Modal itself is overflow-visible). -->
+  <div data-testid="reauth-dialog" class="flex max-h-[calc(100vh-4rem)] w-full flex-col overflow-hidden">
     <header
       class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-content-table-border,#e4e4e4)] p-5">
       <div>
@@ -210,4 +172,4 @@ function onDialogKeydown(event: KeyboardEvent): void {
         onclick={() => void submit()}>{pending ? 'Restarting…' : 'Restart and re-authenticate'}</button>
     </footer>
   </div>
-</div>
+</Modal>

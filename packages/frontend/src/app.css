@@ -44,12 +44,14 @@
   --thv-warning-text: color-mix(in srgb, var(--thv-warning) 40%, var(--pd-default-text, #222222));
 
   /*
-   * Local alias for a --pd-* name no Podman Desktop release registers (verified
-   * against the v1.31.0 color registry): AddServerDialog and
-   * RegistryConfigureDialog (the remote-installs worker's files) still reference
-   * it. RunForm, EditConfigurationDialog and ReauthDialog migrated to real host
-   * tokens in Stage 2; remove this alias together with those remaining usages in
-   * the follow-up that swaps their primitives.
+   * Stage 4 (dialogs + forms): the entire dialog family no longer consumes the
+   * alias layer — the small confirmations (DeleteConfirmDialog, ReauthDialog)
+   * are hosted in the library Modal, and every other dialog shell is restyled
+   * onto the host modal-* tokens with real content tokens for internals. The
+   * aliases above survive only for the non-dialog consumers (status chips,
+   * registry cards, Nav, StatusInfo, DetailOverview, BulkStartFeedback,
+   * RowMenu, the server-table cells and their app.css homes) until those
+   * surfaces migrate.
    */
 }
 

@@ -133,3 +133,50 @@ test('RI dialogs no longer reference the --thv-* or pseudo --pd-* alias layer', 
     }
   }
 });
+
+/**
+ * Stage 4 (dialogs + forms): the small confirmations (DeleteConfirmDialog,
+ * ReauthDialog) are hosted in the library Modal, which owns the shell contract the
+ * custom shell used to implement — role=dialog/aria-modal, the accessible name
+ * (`name` prop → aria-label), the Tab focus trap, Escape → `onclose`, and the
+ * focus-restore pattern (activeElement captured at instantiation, restored on
+ * destroy; `focusContainer` moves focus in on open).
+ */
+const MODAL_HOSTED_DIALOGS = ['lib/DeleteConfirmDialog.svelte', 'lib/ReauthDialog.svelte'];
+
+test('small confirmations are hosted in the library Modal with its focus contract', () => {
+  const sourceRoot = resolve(cssPath, '..');
+  for (const rel of MODAL_HOSTED_DIALOGS) {
+    const source = readFileSync(resolve(sourceRoot, rel), 'utf8');
+    expect(source, `${rel} must render the library Modal`).toMatch(/<Modal\b/);
+    expect(source, `${rel} must move focus into the dialog on open`).toContain('focusContainer');
+    expect(source, `${rel} must not use --thv-* aliases`).not.toContain('--thv-');
+  }
+});
+
+/**
+ * Stage 4: every dialog that stays custom (the 32rem Modal cap makes the library
+ * Modal unusable for their bodies) is restyled onto the host modal-* tokens —
+ * overlay fade, panel background, panel border — and no longer consumes the
+ * `--thv-*` alias layer.
+ */
+const RESTYLED_DIALOG_SHELLS = [
+  'lib/AddServerDialog.svelte',
+  'lib/BulkStartDialog.svelte',
+  'lib/EditConfigurationDialog.svelte',
+  'lib/GroupsDialog.svelte',
+  'lib/RegistryConfigureDialog.svelte',
+  'lib/RegistryDetailsDialog.svelte',
+  'lib/RunForm.svelte',
+];
+
+test('wide dialog shells are restyled onto the host modal-* tokens', () => {
+  const sourceRoot = resolve(cssPath, '..');
+  for (const rel of RESTYLED_DIALOG_SHELLS) {
+    const source = readFileSync(resolve(sourceRoot, rel), 'utf8');
+    expect(source, `${rel} shell must use the modal background`).toContain('--pd-modal-bg');
+    expect(source, `${rel} shell must use the modal border`).toContain('--pd-modal-border');
+    expect(source, `${rel} overlay must use the modal fade`).toContain('--pd-modal-fade');
+    expect(source, `${rel} must not use --thv-* aliases`).not.toContain('--thv-');
+  }
+});

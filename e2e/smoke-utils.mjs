@@ -177,16 +177,17 @@ export async function runSmokeFormCheck(session) {
     // slip between the check and the action that establishes ownership.
     openedBySmoke = true;
     markOpened();
-    // The Add server dialog opens; drive it to the RunForm hand-off.
+    // The Add server dialog opens; drive it to the RunForm hand-off. The source
+    // type is the library Dropdown (US2b): its trigger button shows the current
+    // selection and every fresh open defaults to 'local', so the flow only needs
+    // the reference input — the native select[aria-label="Server type"] it used
+    // to drive no longer exists (the Dropdown's hidden select carries no label).
     const dialogUp = await session.until(
-      `document.querySelector('[role="dialog"] select[aria-label="Server type"]') !== null`,
+      `document.querySelector('[role="dialog"] input[aria-label="Image, package, or upstream URL"]') !== null`,
       { timeoutMs: 10_000, intervalMs: 250 },
     );
     if (!dialogUp) return { formOpened: false, detail: 'ADD_DIALOG_DID_NOT_OPEN' };
     await session.eval(`(() => {
-      const select = document.querySelector('[role="dialog"] select[aria-label="Server type"]');
-      select.value = 'local';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
       const input = document.querySelector('[role="dialog"] input[aria-label="Image, package, or upstream URL"]');
       input.value = 'ghcr.io/example/mcp-server:1.0.0';
       input.dispatchEvent(new Event('input', { bubbles: true }));

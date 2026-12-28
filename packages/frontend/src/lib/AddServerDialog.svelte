@@ -186,7 +186,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <div
-  class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6"
+  class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--pd-modal-fade,#ffffff)]/60 p-3 sm:p-6"
   role="presentation"
   onclick={event => event.target === event.currentTarget && close()}>
   <div
@@ -195,7 +195,7 @@ function onKeydown(event: KeyboardEvent): void {
     aria-modal="true"
     aria-labelledby="add-server-title"
     tabindex="-1"
-    class="flex max-h-[min(92vh,900px)] w-full max-w-[620px] flex-col overflow-hidden rounded-lg border border-[var(--pd-content-table-border,#e4e4e4)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
+    class="flex max-h-[min(92vh,900px)] w-full max-w-[620px] flex-col overflow-hidden rounded-xl border border-[var(--pd-modal-border,#c8c8c8)] bg-[var(--pd-modal-bg,#f9fafb)] text-[var(--pd-default-text,inherit)]"
     onkeydown={onKeydown}>
     <header
       class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-content-table-border,#e4e4e4)] p-5">

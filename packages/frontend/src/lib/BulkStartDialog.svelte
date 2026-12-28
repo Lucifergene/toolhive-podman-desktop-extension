@@ -6,7 +6,7 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: color-mix(in srgb, #000 60%, transparent);
+  background: color-mix(in srgb, var(--pd-modal-fade, #ffffff) 60%, transparent);
 }
 
 .bulk-dialog {
@@ -15,9 +15,9 @@
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   padding: 20px;
-  border: 1px solid var(--thv-border);
-  border-radius: 9px;
-  background: var(--pd-content-bg, #fff);
+  border: 1px solid var(--pd-modal-border, #c8c8c8);
+  border-radius: 0.75rem;
+  background: var(--pd-modal-bg, #f9fafb);
   color: var(--pd-default-text, inherit);
 }
 
@@ -29,7 +29,7 @@
 
 .bulk-dialog-intro {
   margin: 0 0 12px;
-  color: var(--thv-muted);
+  color: var(--pd-content-card-text, #535051);
 }
 
 .bulk-dialog h3 {
@@ -48,14 +48,14 @@
 }
 
 .target-list .status {
-  color: var(--thv-muted);
+  color: var(--pd-content-card-text, #535051);
   font-size: 10px;
   text-transform: uppercase;
 }
 
 .honesty-note {
   margin: 12px 0 0;
-  color: var(--thv-muted);
+  color: var(--pd-content-card-text, #535051);
   font-size: 11px;
 }
 
