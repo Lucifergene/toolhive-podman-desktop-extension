@@ -70,6 +70,12 @@ test('tailwind scans the ui-svelte sources for the production build', () => {
   expect(css).toMatch(/@source\s+['"][^'"]*node_modules\/@podman-desktop\/ui-svelte\/dist['"]/);
 });
 
+test('legacy .thv-table* rules are gone (Stage 3 adopted the library Table)', () => {
+  // US1 flagged the custom-table rules unused; Stage 3 replaced the last
+  // custom-table markup (the Servers table is the library Table adapter now).
+  expect(css).not.toMatch(/\.thv-table/);
+});
+
 test('the font stack is local; --pd-font-family is not pretended to be a host token', () => {
   expect(css, 'the host injects colors only, never fonts').not.toContain('--pd-font-family');
   expect(css).toMatch(/font-family:\s*system-ui/);

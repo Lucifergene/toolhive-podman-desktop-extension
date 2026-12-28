@@ -83,12 +83,14 @@ async function setInput(session, selector, value) {
 
 async function rowInfo(session, name) {
   return session.eval(`(() => {
-    const row = [...document.querySelectorAll('tr[data-testid="workload-row"]')]
-      .find(candidate => candidate.getAttribute('data-name') === ${JSON.stringify(name)});
+    // Stage 3: rows are div[role="row"] elements whose accessible name is the
+    // workload name; the name cell (3rd [role="cell"]) carries name + status.
+    const row = [...document.querySelectorAll('[role="row"][aria-label]')]
+      .find(candidate => candidate.getAttribute('aria-label') === ${JSON.stringify(name)});
     if (!row) return undefined;
     return {
       text: row.innerText,
-      status: row.cells[1]?.innerText ?? '',
+      status: row.querySelectorAll('[role="cell"]')[2]?.innerText ?? '',
       error: row.querySelector('[data-testid="row-error"]')?.innerText ?? '',
     };
   })()`);
@@ -96,8 +98,8 @@ async function rowInfo(session, name) {
 
 async function workloadObservation(session, name, fresh = false) {
   const view = await session.eval(`(() => {
-    const row = [...document.querySelectorAll('tr[data-testid="workload-row"]')]
-      .find(candidate => candidate.getAttribute('data-name') === ${JSON.stringify(name)});
+    const row = [...document.querySelectorAll('[role="row"][aria-label]')]
+      .find(candidate => candidate.getAttribute('aria-label') === ${JSON.stringify(name)});
     const failedCreate = [...document.querySelectorAll('[data-testid="create-error"]')]
       .find(candidate => candidate.innerText.includes(${JSON.stringify(name)}));
     const pending = [...document.querySelectorAll('[data-testid="create-pending"]')]
@@ -109,7 +111,7 @@ async function workloadObservation(session, name, fresh = false) {
       failedCreate: failedCreate?.innerText,
       row: row ? {
         text: row.innerText,
-        status: row.cells[1]?.innerText ?? '',
+        status: row.querySelectorAll('[role="cell"]')[2]?.innerText ?? '',
         error: row.querySelector('[data-testid="row-error"]')?.innerText ?? '',
       } : undefined,
     };
@@ -251,8 +253,8 @@ async function waitForRunning(session, name) {
   let lastState = '';
   while (Date.now() < deadline) {
     const state = await session.eval(`(() => {
-      const row = [...document.querySelectorAll('tr[data-testid="workload-row"]')]
-        .find(candidate => candidate.getAttribute('data-name') === ${JSON.stringify(name)});
+      const row = [...document.querySelectorAll('[role="row"][aria-label]')]
+        .find(candidate => candidate.getAttribute('aria-label') === ${JSON.stringify(name)});
       if (row) return 'ROW:' + row.innerText;
       const error = [...document.querySelectorAll('[data-testid="create-error"]')]
         .find(candidate => candidate.innerText.includes(${JSON.stringify(name)}));
@@ -456,7 +458,7 @@ try {
   await assertWorkloadsBackendReachable(session);
   report('ToolHive backend is reachable', true);
   const baselineNames = await session.eval(
-    `[...document.querySelectorAll('tr[data-testid="workload-row"]')].map(row => row.getAttribute('data-name'))`,
+    `[...document.querySelectorAll('[role="row"][aria-label]')].map(row => row.getAttribute('aria-label'))`,
   );
 
   await navigate(session, '#/registry');
@@ -483,7 +485,7 @@ try {
   await waitForWorkloadsView(session);
   await assertWorkloadsBackendReachable(session);
   const remainingNames = new Set(
-    await session.eval(`[...document.querySelectorAll('tr[data-testid="workload-row"]')].map(row => row.getAttribute('data-name'))`),
+    await session.eval(`[...document.querySelectorAll('[role="row"][aria-label]')].map(row => row.getAttribute('aria-label'))`),
   );
   const missingExisting = baselineNames.filter(name => !remainingNames.has(name));
   report(

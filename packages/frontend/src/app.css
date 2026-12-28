@@ -197,7 +197,6 @@ textarea {
   color: var(--pd-button-disabled-text, #9c9c9c);
 }
 
-.thv-table-frame,
 .thv-card {
   overflow: hidden;
   border: 1px solid var(--thv-border);
@@ -205,37 +204,6 @@ textarea {
   background: var(--pd-content-bg, transparent);
 }
 
-.thv-table-frame {
-  overflow-x: auto;
-}
-
-.thv-table {
-  width: 100%;
-  min-width: 46rem;
-  border-collapse: collapse;
-  text-align: left;
-}
-
-.thv-table th {
-  padding: 0.75rem 1rem;
-  background: color-mix(in srgb, var(--pd-default-text, #777) 5%, var(--pd-content-bg, transparent));
-  color: var(--thv-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.035em;
-}
-
-.thv-table td {
-  border-top: 1px solid var(--thv-border);
-  padding: 0.875rem 1rem;
-  vertical-align: middle;
-}
-
-.thv-table tbody tr:hover {
-  background: color-mix(in srgb, var(--pd-default-text, #777) 3%, transparent);
-}
-
-.thv-table a,
 .thv-link {
   color: var(--pd-default-text, inherit);
   text-decoration: underline;
