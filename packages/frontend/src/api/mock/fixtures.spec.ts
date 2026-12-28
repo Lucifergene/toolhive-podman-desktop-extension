@@ -7,6 +7,7 @@ import {
   MOCK_LOGS,
   MOCK_PROXY_LOGS,
   MOCK_REGISTRY_AUTH_STATUS,
+  MOCK_REGISTRY_AUTH_CONFIGURED,
   MOCK_REGISTRY_SERVERS,
   MOCK_SECRET_KEYS,
   MOCK_SERVER_INFO,
@@ -249,8 +250,21 @@ describe('groups, server state and config fixtures', () => {
     expect(JSON.stringify(github)).not.toContain('ghp_');
   });
 
-  test('registry auth fixture is the live-probed none state; secret keys match the live store', () => {
-    expect(MOCK_REGISTRY_AUTH_STATUS).toEqual({ auth_status: 'none', auth_type: '' });
+  test('registry auth fixtures mirror the live envelope; secret keys match the live store', () => {
+    // Live-probed none state, extended with the source fields upstream registryInfo always
+    // carries (RG story): built-in default registry, empty source, no auth_config.
+    expect(MOCK_REGISTRY_AUTH_STATUS).toEqual({
+      auth_status: 'none',
+      auth_type: '',
+      registry_name: 'default',
+      registry_type: 'default',
+      registry_source: '',
+    });
+    expect(MOCK_REGISTRY_AUTH_CONFIGURED.auth_config).toMatchObject({
+      client_id: 'registry-app',
+      issuer: 'https://accounts.example.test',
+    });
+    expect(MOCK_REGISTRY_AUTH_CONFIGURED.auth_status).toBe('configured');
     expect(MOCK_SECRET_KEYS).toEqual(['github']);
   });
 

@@ -46,6 +46,7 @@ const FULL_SURFACE = [
   'getRegistryAuthStatus',
   'registryLogin',
   'registryLogout',
+  'updateRegistryConfig',
   'openContainerView',
 ];
 
@@ -316,13 +317,125 @@ describe('mock groups API', () => {
 });
 
 describe('mock registry auth and structured registry errors', () => {
-  test('login/logout transitions the auth status', async () => {
+  test('login/logout transitions the auth status, keeping the envelope fields', async () => {
     const client = createMockToolHiveClient();
-    await expect(client.getRegistryAuthStatus()).resolves.toEqual({ auth_status: 'none', auth_type: '' });
+    // The live-probed default envelope: built-in default registry, no auth.
+    await expect(client.getRegistryAuthStatus()).resolves.toEqual({
+      auth_status: 'none',
+      auth_type: '',
+      registry_name: 'default',
+      registry_type: 'default',
+      registry_source: '',
+    });
     await expect(client.registryLogin()).resolves.toEqual({ status: 'authenticated' });
-    await expect(client.getRegistryAuthStatus()).resolves.toEqual({ auth_status: 'authenticated', auth_type: 'oauth' });
+    await expect(client.getRegistryAuthStatus()).resolves.toEqual({
+      auth_status: 'authenticated',
+      auth_type: 'oauth',
+      registry_name: 'default',
+      registry_type: 'default',
+      registry_source: '',
+    });
+    // Logout clears cached TOKENS, not the configuration: with no auth_config set the state
+    // falls back to 'none' (a configured registry would read 'configured' after logout).
     await expect(client.registryLogout()).resolves.toEqual({ status: 'logged_out' });
-    await expect(client.getRegistryAuthStatus()).resolves.toEqual({ auth_status: 'none', auth_type: '' });
+    await expect(client.getRegistryAuthStatus()).resolves.toEqual({
+      auth_status: 'none',
+      auth_type: '',
+      registry_name: 'default',
+      registry_type: 'default',
+      registry_source: '',
+    });
+  });
+
+  test('logout after configuring auth keeps the configuration and reports configured', async () => {
+    const client = createMockToolHiveClient();
+    await client.updateRegistryConfig({
+      auth: { client_id: 'registry-app', issuer: 'https://accounts.example.test', scopes: ['openid'] },
+    });
+    await client.registryLogin();
+    await expect(client.getRegistryAuthStatus()).resolves.toMatchObject({
+      auth_status: 'authenticated',
+      auth_type: 'oauth',
+      auth_config: { client_id: 'registry-app', issuer: 'https://accounts.example.test' },
+    });
+    await client.registryLogout();
+    // Upstream logout clears cached tokens; the OAuth configuration survives it.
+    await expect(client.getRegistryAuthStatus()).resolves.toMatchObject({
+      auth_status: 'configured',
+      auth_type: 'oauth',
+      auth_config: { client_id: 'registry-app' },
+    });
+  });
+
+  test('updateRegistryConfig applies source and auth, mirroring the upstream handler', async () => {
+    const client = createMockToolHiveClient();
+    // Remote JSON catalog: .json-suffixed URLs detect as type 'url' upstream.
+    await expect(
+      client.updateRegistryConfig({
+        url: 'https://registry.example.test/catalog.json',
+        allow_private_ip: true,
+        auth: {
+          client_id: 'registry-app',
+          issuer: 'https://accounts.example.test',
+          scopes: ['openid'],
+          audience: 'registry',
+        },
+      }),
+    ).resolves.toEqual({ type: 'url' });
+    await expect(client.getRegistryAuthStatus()).resolves.toEqual({
+      auth_status: 'configured',
+      auth_type: 'oauth',
+      registry_name: 'default',
+      registry_type: 'url',
+      registry_source: 'https://registry.example.test/catalog.json',
+      auth_config: {
+        client_id: 'registry-app',
+        issuer: 'https://accounts.example.test',
+        scopes: ['openid'],
+        audience: 'registry',
+      },
+    });
+
+    // An API URL without the .json suffix detects as 'api' (upstream probes; the mock mirrors).
+    await expect(client.updateRegistryConfig({ api_url: 'https://registry.example.test' })).resolves.toEqual({
+      type: 'api',
+    });
+    const cleared = await client.getRegistryAuthStatus();
+    expect(cleared).toMatchObject({
+      registry_type: 'api',
+      registry_source: 'https://registry.example.test',
+      // No auth in the request ⇒ CLEARED (upstream overwrites auth on every update).
+      auth_status: 'none',
+      auth_type: '',
+    });
+    expect(cleared.auth_config).toBeUndefined();
+
+    // Local file sources detect as 'file'; private IPs are not applicable upstream.
+    await expect(client.updateRegistryConfig({ local_path: '/Users/demo/registry.json' })).resolves.toEqual({
+      type: 'file',
+    });
+    await expect(client.getRegistryAuthStatus()).resolves.toMatchObject({
+      registry_type: 'file',
+      registry_source: '/Users/demo/registry.json',
+    });
+
+    // No source fields ⇒ RESET to the built-in default (upstream UnsetRegistry).
+    await expect(client.updateRegistryConfig({})).resolves.toEqual({ type: 'default' });
+    await expect(client.getRegistryAuthStatus()).resolves.toMatchObject({
+      registry_type: 'default',
+      registry_source: '',
+    });
+  });
+
+  test('updateRegistryConfig rejects typed when auth lacks issuer or client_id', async () => {
+    const client = createMockToolHiveClient();
+    await expect(
+      client.updateRegistryConfig({ auth: { issuer: 'https://accounts.example.test' } }),
+    ).rejects.toMatchObject({
+      name: 'ToolHiveApiError',
+      status: 400,
+      message: expect.stringContaining('auth.issuer and auth.client_id are required'),
+    });
   });
 
   test('registryError rejects with the typed structured error the frontend branches on', async () => {

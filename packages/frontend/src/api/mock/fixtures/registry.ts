@@ -115,5 +115,32 @@ export const MOCK_GROUPS: RegistryGroup[] = [
   { name: 'engineering', registered_clients: ['vscode'], plugins: ['policy-checker'], skills: ['compliance-skill'] },
 ];
 
-/** Registry auth state as live-probed on this machine (no registry OAuth configured). */
-export const MOCK_REGISTRY_AUTH_STATUS: RegistryAuthStatus = { auth_status: 'none', auth_type: '' };
+/**
+ * Registry auth state + source fields as the live GET /registry envelope reports them
+ * (no registry OAuth configured on the probed machine): the built-in default registry
+ * (empty source) with `auth_status: 'none'`. The name/type/source fields mirror upstream
+ * registryInfo, which always carries them (no omitempty); `auth_config` is omitempty —
+ * absent means "not configured", never "configured but hidden".
+ */
+export const MOCK_REGISTRY_AUTH_STATUS: RegistryAuthStatus = {
+  auth_status: 'none',
+  auth_type: '',
+  registry_name: 'default',
+  registry_type: 'default',
+  registry_source: '',
+};
+
+/** A configured registry OAuth state (the envelope after PUT /registry/default with `auth`). */
+export const MOCK_REGISTRY_AUTH_CONFIGURED: RegistryAuthStatus = {
+  auth_status: 'configured',
+  auth_type: 'oauth',
+  registry_name: 'default',
+  registry_type: 'default',
+  registry_source: '',
+  auth_config: {
+    client_id: 'registry-app',
+    issuer: 'https://accounts.example.test',
+    scopes: ['openid'],
+    audience: 'registry',
+  },
+};

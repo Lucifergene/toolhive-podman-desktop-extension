@@ -13,6 +13,7 @@ import {
   type RegistryGroup,
   type RegistryServer,
   type ServerInfo,
+  type UpdateRegistryAuthConfig,
   type UpdateWorkloadRequest,
   type VolumePathSelectionResult,
   type Workload,
@@ -64,8 +65,7 @@ import {
  * - `registryAuth` / `registryError`: the registry auth state to start from, and an optional
  *   structured error code that makes `listRegistry`/`searchRegistry` reject with
  *   `ToolHiveRegistryError` (503, or 502 for registry_legacy_format).
- * - `volumeSelectionOutcome` / `volumeSelectionPath`: what the native path picker does.
- *
+ * - `volumeSelectionOutcome` / `volumeSelectionPath`: what the native path picker does. *
  * Rejections use the shared typed error classes (`ToolHiveApiError`, `ToolHiveRegistryError`),
  * i.e. the hydrated shapes the real client produces after crossing the RPC boundary.
  */
@@ -88,7 +88,7 @@ export interface MockScenario {
   createOutcome?: 'succeed' | 'fail' | 'stay-pending';
   /** What updateWorkload does. @default 'succeed' */
   editOutcome?: 'succeed' | 'fail' | 'stay-pending';
-  /** Initial registry auth status. @default { auth_status: 'none', auth_type: '' } (live-probed) */
+  /** Initial registry auth + source envelope. @default the live-probed default registry (no auth) */
   registryAuth?: RegistryAuthStatus;
   /** When set, listRegistry/searchRegistry/refreshRegistry reject with this structured registry error. */
   registryError?: RegistryErrorCode;
@@ -577,13 +577,74 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
     },
 
     async registryLogin(): Promise<{ status: 'authenticated' }> {
-      state.registryAuth = { auth_status: 'authenticated', auth_type: 'oauth' };
+      // Only the sign-in state flips; the envelope's source fields and auth_config survive
+      // (upstream login resolves tokens against the existing configuration).
+      state.registryAuth = {
+        ...state.registryAuth,
+        auth_status: 'authenticated',
+        auth_type: state.registryAuth.auth_type || 'oauth',
+      };
       return { status: 'authenticated' };
     },
 
     async registryLogout(): Promise<{ status: 'logged_out' }> {
-      state.registryAuth = { auth_status: 'none', auth_type: '' };
+      // Upstream logout clears cached TOKENS, not the configuration: a configured registry
+      // reads 'configured' after logout; one that was never configured stays 'none'.
+      const configured = !!state.registryAuth.auth_config;
+      state.registryAuth = {
+        ...state.registryAuth,
+        auth_status: configured ? 'configured' : 'none',
+        auth_type: configured ? state.registryAuth.auth_type || 'oauth' : '',
+      };
       return { status: 'logged_out' };
+    },
+
+    /**
+     * Applies PUT /registry/default, mirroring the upstream handler (registry.go v0.80.0):
+     * source first, then auth — an auth rejection leaves the source applied but the auth
+     * state untouched (the mock throws before writing auth). Absence carries meaning: no
+     * source field resets to the built-in default; no `auth` CLEARS the OAuth configuration.
+     * DetectRegistryType is mirrored: .json-suffixed URLs are 'url', other URLs 'api'
+     * (upstream probes), local paths 'file'. Resolves immediately with the new type —
+     * the real backend only falls back to kick-off when the server-side fetch is slow.
+     */
+    async updateRegistryConfig(request: UpdateRegistryAuthConfig): Promise<{ type: string }> {
+      if (request.url === undefined && request.api_url === undefined && request.local_path === undefined) {
+        state.registryAuth = { ...state.registryAuth, registry_type: 'default', registry_source: '' };
+      } else if (request.local_path !== undefined) {
+        state.registryAuth = { ...state.registryAuth, registry_type: 'file', registry_source: request.local_path };
+      } else {
+        const input = request.url ?? request.api_url ?? '';
+        state.registryAuth = {
+          ...state.registryAuth,
+          registry_type: input.endsWith('.json') ? 'url' : 'api',
+          registry_source: input,
+        };
+      }
+      if (request.auth !== undefined) {
+        if (!request.auth.issuer || !request.auth.client_id) {
+          throw new ToolHiveApiError(
+            400,
+            'auth.issuer and auth.client_id are required',
+            'PUT',
+            '/api/v1beta/registry/default',
+          );
+        }
+        state.registryAuth = {
+          ...state.registryAuth,
+          auth_status: 'configured',
+          auth_type: 'oauth',
+          auth_config: { ...request.auth },
+        };
+      } else {
+        state.registryAuth = {
+          ...state.registryAuth,
+          auth_status: 'none',
+          auth_type: '',
+          auth_config: undefined,
+        };
+      }
+      return { type: state.registryAuth.registry_type ?? 'default' };
     },
 
     /**

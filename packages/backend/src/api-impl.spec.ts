@@ -5,11 +5,13 @@ import {
   ToolHiveConnectionError,
   ToolHiveRegistryError,
   type CreateWorkloadRequest,
+  type UpdateRegistryAuthConfig,
   type UpdateWorkloadRequest,
 } from '/@shared/src/types';
 import {
   findWorkloadContainer,
   REGISTRY_LOGIN_FAST_WINDOW_MS,
+  REGISTRY_UPDATE_FAST_WINDOW_MS,
   ToolHiveApiImpl,
   type ContainerInfoLike,
   type ContainerNavigation,
@@ -939,6 +941,66 @@ describe('ToolHiveApiImpl', () => {
     }
   });
 
+  // -------------------------------------------------------------------------
+  // RG registry configure surface (PUT /registry/default via the REST client)
+  // -------------------------------------------------------------------------
+
+  test('updateRegistryConfig passes a fast 200 through unchanged with the resolved type', async () => {
+    const updateRegistryConfig = vi.fn().mockResolvedValue({ type: 'url' });
+    const { api } = setup({ updateRegistryConfig });
+    const request: UpdateRegistryAuthConfig = {
+      url: 'https://registry.example.test/catalog.json',
+      auth: { client_id: 'registry-app', issuer: 'https://accounts.example.test' },
+    };
+    expect(await api.updateRegistryConfig(request)).toEqual({ type: 'url' });
+    expect(updateRegistryConfig).toHaveBeenCalledExactlyOnceWith(request);
+  });
+
+  test('updateRegistryConfig rejects typed on a fast 400 (missing issuer or client_id)', async () => {
+    const updateRegistryConfig = vi
+      .fn()
+      .mockRejectedValue(
+        new ToolHiveApiError(400, 'auth.issuer and auth.client_id are required', 'PUT', '/api/v1beta/registry/default'),
+      );
+    const { api } = setup({ updateRegistryConfig });
+    await expect(api.updateRegistryConfig({ auth: {} })).rejects.toMatchObject({
+      name: 'ToolHiveApiError',
+      status: 400,
+    });
+  });
+
+  test('updateRegistryConfig resolves promptly as a kick-off ack once the update runs long, swallowing the late outcome', async () => {
+    vi.useFakeTimers();
+    try {
+      const update = deferred<{ type: string }>();
+      const updateRegistryConfig = vi.fn(() => update.promise);
+      const { api } = setup({ updateRegistryConfig });
+      let settled: string | undefined;
+      const pending = api.updateRegistryConfig({ url: 'https://slow.example.test/catalog.json' }).then(
+        (result: { type: string }) => {
+          settled = result.type;
+        },
+        () => (settled = 'rejected'),
+      );
+
+      await vi.advanceTimersByTimeAsync(REGISTRY_UPDATE_FAST_WINDOW_MS - 1);
+      expect(settled).toBeUndefined(); // still inside the fast-answer window
+
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+      // Kick-off acknowledgment: the type is the literal 'pending' sentinel — the server
+      // detects the registry type, so the client must never fabricate it on this path.
+      expect(settled).toBe('pending');
+
+      // The update continues server-side; a late failure must never surface as an unhandled
+      // rejection — getRegistryAuthStatus is the poll surface and the source of truth.
+      update.reject(new ToolHiveApiError(504, 'registry unreachable', 'PUT', '/api/v1beta/registry/default'));
+      await vi.advanceTimersByTimeAsync(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('structured registry errors reject with the serialized ToolHiveRegistryError envelope', async () => {
     const listRegistry = vi
       .fn()
@@ -968,6 +1030,7 @@ describe('ToolHiveApiImpl', () => {
     ['getRegistryAuthStatus', (api: ToolHiveApiImpl) => api.getRegistryAuthStatus()],
     ['registryLogin', (api: ToolHiveApiImpl) => api.registryLogin()],
     ['registryLogout', (api: ToolHiveApiImpl) => api.registryLogout()],
+    ['updateRegistryConfig', (api: ToolHiveApiImpl) => api.updateRegistryConfig({})],
   ] as const)('%s rejects with the ToolHiveNoServerError envelope when no server', async (_method, invoke) => {
     const { api } = setup({}, { getClient: () => undefined });
     await expect(invoke(api)).rejects.toMatchObject({ name: 'ToolHiveNoServerError' });

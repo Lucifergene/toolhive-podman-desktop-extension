@@ -15,6 +15,7 @@ import {
   type LogsPayload,
   type RegistryAuthStatus,
   type RegistryGroup,
+  type RegistryOAuthConfig,
   type RegistryServer,
   type RemoteOAuthConfig,
   type RegistryErrorCode,
@@ -22,6 +23,7 @@ import {
   type ServerInfo,
   type ToolHiveCapabilities,
   type ToolHiveCreateWorkloadRequest,
+  type UpdateRegistryAuthConfig,
   type UpdateWorkloadRequest,
   type Workload,
   type WorkloadConfig,
@@ -286,10 +288,77 @@ describe('types compile-time usage', () => {
     expect(legacy.edits).toBeUndefined();
   });
 
+  test('RG: registry configure request carries the B3-01 wire shape (spike §3.1)', () => {
+    // Full PUT /registry/default body per the spike: source fields + allow_private_ip + auth.
+    const full: UpdateRegistryAuthConfig = {
+      url: 'https://registry.example.test/catalog.json',
+      allow_private_ip: false,
+      auth: {
+        client_id: 'registry-app',
+        issuer: 'https://accounts.example.test',
+        scopes: ['openid'],
+        audience: 'registry',
+      },
+    };
+    expect(full.auth?.issuer).toBe('https://accounts.example.test');
+    // Auth-only subset (a request that keeps a custom source must re-send it, but the
+    // shape itself allows auth-only — upstream then RESETS the source to the default).
+    const authOnly: UpdateRegistryAuthConfig = {
+      auth: { client_id: 'registry-app', issuer: 'https://accounts.example.test' },
+    };
+    expect(authOnly.auth?.scopes).toBeUndefined();
+    // Local-file subset with the private-IP flag (ignored upstream for files, still wire-legal).
+    const localFile: UpdateRegistryAuthConfig = {
+      local_path: '/Users/demo/registry.json',
+      allow_private_ip: true,
+    };
+    expect(localFile.local_path).toBe('/Users/demo/registry.json');
+    // The reset-to-default request is the empty body: no source fields, no auth.
+    const reset: UpdateRegistryAuthConfig = {};
+    expect(Object.keys(reset)).toHaveLength(0);
+    // OAuth config has ONLY the public fields — no secret ever crosses this surface.
+    expectTypeOf<
+      Extract<keyof RegistryOAuthConfig, 'client_secret' | 'bearer_token' | 'value'>
+    >().toEqualTypeOf<never>();
+    expectTypeOf<UpdateRegistryAuthConfig['auth']>().toEqualTypeOf<RegistryOAuthConfig | undefined>();
+  });
+
+  test('RG: RegistryAuthStatus gains the registry source envelope fields additively', () => {
+    // The extended read shape: the GET /registry envelope entry (upstream registryInfo) now
+    // surfaces through the existing status probe.
+    const extended: RegistryAuthStatus = {
+      auth_status: 'configured',
+      auth_type: 'oauth',
+      registry_name: 'default',
+      registry_type: 'url',
+      registry_source: 'https://registry.example.test/catalog.json',
+      auth_config: {
+        client_id: 'registry-app',
+        issuer: 'https://accounts.example.test',
+        scopes: ['openid'],
+        audience: 'registry',
+      },
+    };
+    expect(extended.registry_type).toBe('url');
+    expect(extended.auth_config?.client_id).toBe('registry-app');
+    // Additive: the historical shape keeps compiling and reading identically.
+    const legacy: RegistryAuthStatus = { auth_status: 'none', auth_type: '' };
+    expect(legacy.auth_status).toBe('none');
+    expect(legacy.registry_type).toBeUndefined();
+    expect(legacy.auth_config).toBeUndefined();
+    // auth_config is the same public OAuth shape the update request writes.
+    expectTypeOf<RegistryAuthStatus['auth_config']>().toEqualTypeOf<RegistryOAuthConfig | undefined>();
+  });
+
   test('redesign API signatures match the spike-documented shapes and stay additive', () => {
     expectTypeOf<ToolHiveRedesignApi>().toExtend<ToolHiveApi>();
     expectTypeOf<ToolHiveRedesignApi['bulkStartWorkloads']>().toEqualTypeOf<
       (names: string[]) => Promise<BulkStartResult[]>
+    >();
+    // RG: PUT /registry/default — resolution is a fast answer {type} or the kick-off ack
+    // (type 'pending'); getRegistryAuthStatus is the poll surface.
+    expectTypeOf<ToolHiveRedesignApi['updateRegistryConfig']>().toEqualTypeOf<
+      (request: UpdateRegistryAuthConfig) => Promise<{ type: string }>
     >();
     // H1-A: edit is kick-off — the RPC proves the edit was queued, never acceptance; the REST
     // {name, port} acceptance is observed by the background task and surfaces via edits[]/poll.
@@ -307,6 +376,9 @@ describe('types compile-time usage', () => {
     expectTypeOf<ToolHiveRedesignApi['getRegistryAuthStatus']>().toEqualTypeOf<() => Promise<RegistryAuthStatus>>();
     expectTypeOf<ToolHiveRedesignApi['registryLogin']>().toEqualTypeOf<() => Promise<{ status: 'authenticated' }>>();
     expectTypeOf<ToolHiveRedesignApi['registryLogout']>().toEqualTypeOf<() => Promise<{ status: 'logged_out' }>>();
+    expectTypeOf<ToolHiveRedesignApi['updateRegistryConfig']>().toEqualTypeOf<
+      (request: UpdateRegistryAuthConfig) => Promise<{ type: string }>
+    >();
     // Existing surface is untouched: the base interface still satisfies its historical contract.
     expectTypeOf<ToolHiveApi['getWorkloads']>().toEqualTypeOf<() => Promise<Workload[]>>();
     expectTypeOf<ToolHiveApi['startWorkload']>().toEqualTypeOf<(name: string) => Promise<void>>();
@@ -329,6 +401,7 @@ describe('types compile-time usage', () => {
         | 'getRegistryAuthStatus'
         | 'registryLogin'
         | 'registryLogout'
+        | 'updateRegistryConfig'
       >
     >().toEqualTypeOf<never>();
   });
@@ -337,6 +410,9 @@ describe('types compile-time usage', () => {
     expectTypeOf<WorkloadStatus>().toEqualTypeOf<(typeof CONTRACTS.workloadStatuses)[number]>();
     expectTypeOf<RegistryErrorCode>().toEqualTypeOf<(typeof CONTRACTS.registryErrorCodes)[number]>();
     expectTypeOf<RegistryAuthStatus['auth_status']>().toEqualTypeOf<(typeof CONTRACTS.registryAuthStatuses)[number]>();
+    expectTypeOf<NonNullable<RegistryAuthStatus['registry_type']>>().toEqualTypeOf<
+      (typeof CONTRACTS.registryTypes)[number]
+    >();
     expectTypeOf<RegistryServer['tier']>().toEqualTypeOf<'Official' | 'Community' | undefined>();
     expectTypeOf<RegistryServer['status']>().toEqualTypeOf<'Active' | 'Deprecated' | undefined>();
   });

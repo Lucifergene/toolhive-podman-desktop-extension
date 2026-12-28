@@ -9,6 +9,10 @@ const api = vi.hoisted(() => ({
   installThv: vi.fn(),
   getConfiguration: vi.fn(),
   updateConfiguration: vi.fn(),
+  getRegistryAuthStatus: vi.fn(),
+  updateRegistryConfig: vi.fn(),
+  registryLogin: vi.fn(),
+  registryLogout: vi.fn(),
 }));
 vi.mock('../api/client', () => ({
   toolhiveClient: api,
@@ -22,6 +26,43 @@ beforeEach(() => {
   api.updateConfiguration.mockResolvedValue(undefined);
   api.startServer.mockResolvedValue({ starting: true });
 });
+
+/** Full v0.80.0 capability set (the mock's own server fixture shape). */
+const CAPABILITIES = {
+  packages: true,
+  secrets: true,
+  volumes: true,
+  networkProfiles: true,
+  podmanHostAccess: true,
+  workloadEdit: true,
+  groups: true,
+  remoteAuth: true,
+  registryAuth: true,
+};
+
+/** The live-probed default envelope: built-in registry, no auth. */
+const DEFAULT_ENVELOPE = {
+  auth_status: 'none',
+  auth_type: '',
+  registry_name: 'default',
+  registry_type: 'default',
+  registry_source: '',
+};
+
+/** A configured remote-URL registry with OAuth (the shape after a prior configure). */
+const CONFIGURED_URL_ENVELOPE = {
+  auth_status: 'configured',
+  auth_type: 'oauth',
+  registry_name: 'default',
+  registry_type: 'url',
+  registry_source: 'https://old.example.test/catalog.json',
+  auth_config: {
+    client_id: 'old-app',
+    issuer: 'https://old.accounts.example.test',
+    scopes: ['openid'],
+    audience: 'old-registry',
+  },
+};
 afterEach(cleanup);
 
 describe('Settings', () => {
@@ -294,5 +335,230 @@ describe('Settings', () => {
     api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
     render(Settings);
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Settings' }));
+  });
+});
+
+describe('Settings — Registry tab (RG)', () => {
+  test('the Registry tab is absent when the registryAuth capability is not advertised', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: { ...CAPABILITIES, registryAuth: false } });
+    render(Settings);
+    await screen.findByRole('button', { name: 'Connection & startup' });
+    expect(screen.queryByRole('button', { name: 'Registry' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('registry-settings')).not.toBeInTheDocument();
+    expect(api.getRegistryAuthStatus).not.toHaveBeenCalled();
+  });
+
+  test('the Registry tab is absent when capabilities are not advertised at all', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+    render(Settings);
+    await screen.findByRole('button', { name: 'Connection & startup' });
+    expect(screen.queryByRole('button', { name: 'Registry' })).not.toBeInTheDocument();
+  });
+
+  test('shows the current registry source state and prefills the OAuth form from the envelope', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.getRegistryAuthStatus.mockResolvedValue(CONFIGURED_URL_ENVELOPE);
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+    const section = await screen.findByTestId('registry-settings');
+    expect(section).toHaveTextContent('Registry source');
+    // The current-state card renders once the mount probe resolves the envelope.
+    expect(await screen.findByText('https://old.example.test/catalog.json')).toBeInTheDocument();
+    expect(section).toHaveTextContent('configured');
+    // OAuth form prefilled from the non-secret auth_config — never a credential value.
+    expect(screen.getByLabelText(/issuer/i)).toHaveValue('https://old.accounts.example.test');
+    expect(screen.getByLabelText(/client id/i)).toHaveValue('old-app');
+    expect(screen.getByLabelText(/scopes/i)).toHaveValue('openid');
+    expect(screen.getByLabelText(/audience/i)).toHaveValue('old-registry');
+  });
+
+  test('form → review → apply round-trip sends the typed request and confirms from the envelope', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+      api.getRegistryAuthStatus
+        .mockResolvedValueOnce(DEFAULT_ENVELOPE) // mount probe
+        .mockResolvedValueOnce(DEFAULT_ENVELOPE) // apply poll probe 1: change not visible yet
+        .mockResolvedValueOnce(DEFAULT_ENVELOPE) // apply poll probe 2: change not visible yet
+        .mockResolvedValue({
+          auth_status: 'configured',
+          auth_type: 'oauth',
+          registry_name: 'default',
+          registry_type: 'url',
+          registry_source: 'https://registry.example.test/catalog.json',
+          auth_config: {
+            client_id: 'registry-app',
+            issuer: 'https://accounts.example.test',
+            scopes: ['openid', 'profile'],
+            audience: 'registry',
+          },
+        });
+      api.updateRegistryConfig.mockResolvedValue({ type: 'url' });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+
+      // Edit: remote JSON URL source + OAuth configuration.
+      fireEvent.change(screen.getByLabelText(/source type/i), { target: { value: 'url' } });
+      fireEvent.input(screen.getByLabelText(/registry url/i), {
+        target: { value: 'https://registry.example.test/catalog.json' },
+      });
+      fireEvent.input(screen.getByLabelText(/issuer/i), { target: { value: 'https://accounts.example.test' } });
+      fireEvent.input(screen.getByLabelText(/client id/i), { target: { value: 'registry-app' } });
+      fireEvent.input(screen.getByLabelText(/scopes/i), { target: { value: 'openid, profile' } });
+      fireEvent.input(screen.getByLabelText(/audience/i), { target: { value: 'registry' } });
+
+      // Review: summary states what will change before anything is sent.
+      fireEvent.click(screen.getByRole('button', { name: 'Review source change' }));
+      const review = screen.getByTestId('registry-review');
+      expect(review).toHaveTextContent('https://registry.example.test/catalog.json');
+      expect(review).toHaveTextContent('registry-app');
+      expect(api.updateRegistryConfig).not.toHaveBeenCalled();
+
+      // Apply: kick-off accepted, then the poll confirms from ToolHive's own report.
+      fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
+      expect(api.updateRegistryConfig).toHaveBeenCalledExactlyOnceWith({
+        url: 'https://registry.example.test/catalog.json',
+        allow_private_ip: false,
+        auth: {
+          issuer: 'https://accounts.example.test',
+          client_id: 'registry-app',
+          scopes: ['openid', 'profile'],
+          audience: 'registry',
+        },
+      });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(screen.getByTestId('registry-apply-status')).toHaveTextContent('Applying');
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(screen.getByTestId('registry-apply-status')).toHaveTextContent('applied');
+      expect(screen.queryByTestId('registry-review')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('review states the reset-to-default and auth-clear overwrite semantics', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.getRegistryAuthStatus.mockResolvedValue(CONFIGURED_URL_ENVELOPE);
+    api.updateRegistryConfig.mockResolvedValue({ type: 'default' });
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+    await screen.findByTestId('registry-settings');
+
+    // Switch back to the built-in default and empty every OAuth field.
+    fireEvent.change(screen.getByLabelText(/source type/i), { target: { value: 'default' } });
+    fireEvent.input(screen.getByLabelText(/issuer/i), { target: { value: '' } });
+    fireEvent.input(screen.getByLabelText(/client id/i), { target: { value: '' } });
+    fireEvent.input(screen.getByLabelText(/scopes/i), { target: { value: '' } });
+    fireEvent.input(screen.getByLabelText(/audience/i), { target: { value: '' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review source change' }));
+    const review = screen.getByTestId('registry-review');
+    expect(review).toHaveTextContent(/resets to the built-in ToolHive default/);
+    expect(review).toHaveTextContent(/OAuth configuration is cleared/);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
+    // Sparse pointer semantics: an empty body resets the source AND clears auth.
+    expect(api.updateRegistryConfig).toHaveBeenCalledExactlyOnceWith({});
+  });
+
+  test('apply surfaces typed rejections through the shared ErrorBanner', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.getRegistryAuthStatus.mockResolvedValue(DEFAULT_ENVELOPE);
+    api.updateRegistryConfig.mockRejectedValue(
+      Object.assign(
+        new Error('PUT /api/v1beta/registry/default failed: 400 auth.issuer and auth.client_id are required'),
+        {
+          name: 'ToolHiveApiError',
+        },
+      ),
+    );
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+    await screen.findByTestId('registry-settings');
+    fireEvent.input(screen.getByLabelText(/issuer/i), { target: { value: 'https://accounts.example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Review source change' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('auth.issuer and auth.client_id are required');
+  });
+
+  test('an apply that never confirms ends in the honest not-confirmed state', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+      api.getRegistryAuthStatus.mockResolvedValue(DEFAULT_ENVELOPE); // never reflects the change
+      api.updateRegistryConfig.mockResolvedValue({ type: 'pending' }); // kick-off ack
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+      fireEvent.change(screen.getByLabelText(/source type/i), { target: { value: 'url' } });
+      fireEvent.input(screen.getByLabelText(/registry url/i), {
+        target: { value: 'https://registry.example.test/catalog.json' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Review source change' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
+      await vi.advanceTimersByTimeAsync(60_000);
+      const status = screen.getByTestId('registry-apply-status');
+      expect(status).toHaveTextContent(/not confirmed/i);
+      expect(status).toHaveTextContent(/current reported state/i);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('sign-in wiring: kick-off, then confirmed only by reported authenticated', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+      api.getRegistryAuthStatus.mockReturnValueOnce(Promise.resolve(DEFAULT_ENVELOPE));
+      api.registryLogin.mockResolvedValue({ status: 'authenticated' });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in…' }));
+      expect(api.registryLogin).toHaveBeenCalledExactlyOnceWith();
+      // Kick-off resolution is NOT sign-in: the busy state stays until the poll sees it.
+      expect(screen.getByTestId('registry-sign-in-state')).toHaveTextContent(/Waiting for registry sign-in/);
+      api.getRegistryAuthStatus.mockReturnValue(
+        Promise.resolve({ ...DEFAULT_ENVELOPE, auth_status: 'authenticated', auth_type: 'oauth' }),
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(screen.getByTestId('registry-sign-in-state')).toHaveTextContent(/Signed in to the registry/);
+      expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('sign-in surfaces the typed failure when the kick-off rejects', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.getRegistryAuthStatus.mockResolvedValue(DEFAULT_ENVELOPE);
+    api.registryLogin.mockRejectedValue(
+      Object.assign(new Error('oauth is not configured for this registry: PUT /api/v1beta/registry/default'), {
+        name: 'ToolHiveApiError',
+      }),
+    );
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in…' }));
+    // Wait for the typed rejection to replace the pending state, then assert both surfaces.
+    expect(await screen.findByText(/oauth is not configured/)).toBeInTheDocument();
+    const state = screen.getByTestId('registry-sign-in-state');
+    expect(state).toHaveAttribute('role', 'alert');
+    expect(screen.getByRole('button', { name: 'Try sign-in again' })).toBeInTheDocument();
+  });
+
+  test('sign out clears the reported state and refreshes the envelope', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.getRegistryAuthStatus
+      .mockResolvedValueOnce({ ...DEFAULT_ENVELOPE, auth_status: 'authenticated', auth_type: 'oauth' })
+      .mockResolvedValueOnce(DEFAULT_ENVELOPE);
+    api.registryLogout.mockResolvedValue({ status: 'logged_out' });
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(api.registryLogout).toHaveBeenCalledExactlyOnceWith();
+    const state = await screen.findByTestId('registry-sign-in-state');
+    expect(state).toHaveTextContent(/Signed out of the registry/);
   });
 });

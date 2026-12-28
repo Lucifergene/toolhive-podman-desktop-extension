@@ -113,13 +113,20 @@ re-litigated during implementation:
   (upstream `tools` is a filter, not a discovered inventory — B3-01/E0)
   and "Copy to group…" (no upstream copy/move endpoint — B3-01). Each is
   spike-justified; recorded here so success criterion 1 stays satisfied.
-- **Mockup Settings tabs "Registry" and "ToolHive Secrets"** — not
-  implemented: registry-source OAuth configuration has no backend surface
-  in v1 (B3 deliberately scoped to status/login/logout; the configure
-  endpoint `PUT /registry/default` exists upstream — H1-A known
-  limitation), and Secrets management already ships via the existing
-  create/edit secret-reference flows. Re-open with the registry-configure
-  backend story.
+- **Mockup Settings tab "ToolHive Secrets"** — still deferred: Secrets
+  management already ships via the existing create/edit
+  secret-reference flows. The sibling **"Registry" tab is now shipped**
+  (RG story, 2026-12-28), closing the H1-A known limitation:
+  `PUT /registry/default` joined the contract as `updateRegistryConfig`
+  (registry source + OAuth configuration; sparse pointer semantics — no
+  source field resets to the built-in default, no `auth` clears the
+  OAuth configuration; kick-off + poll like `registryLogin` because
+  upstream validates remote sources server-side), the GET /registry
+  envelope's source fields (`registry_type`, `registry_source`,
+  `auth_config` — public OAuth fields only, no secrets) surface through
+  `getRegistryAuthStatus`, and the Settings page grew the mockup's tab
+  navigation with the capability-gated Registry tab (source select,
+  OAuth form, review → apply flow, sign in/out with the F6 semantics).
 - **Mockup detail "Tools" tab** — impossible at thv v0.80.0 (`tools` is a
   filter, never a discovered inventory — payload spike §5; the mockup's
   own Tools callout says so). Same bound as "Customize tools…".

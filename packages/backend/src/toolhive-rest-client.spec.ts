@@ -13,6 +13,7 @@ import {
   ToolHiveConnectionError,
   ToolHiveRegistryError,
   type CreateWorkloadRequest,
+  type UpdateRegistryAuthConfig,
   type UpdateWorkloadRequest,
   type Workload,
 } from '/@shared/src/types';
@@ -21,6 +22,7 @@ import {
   CREATE_TIMEOUT_MS,
   EDIT_TIMEOUT_MS,
   REGISTRY_LOGIN_TIMEOUT_MS,
+  REGISTRY_UPDATE_TIMEOUT_MS,
   REQUEST_TIMEOUT_MS,
   ToolHiveRestClient,
   toToolHiveCreateWorkloadRequest,
@@ -497,6 +499,10 @@ describe('ToolHiveRestClient', () => {
     // registry login blocks on a human browser dance. Neither may use the 8s hot-path deadline.
     expect(EDIT_TIMEOUT_MS).toBeGreaterThanOrEqual(6 * 60_000);
     expect(REGISTRY_LOGIN_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+    // The registry update runs under the registry router's 60s middleware timeout upstream
+    // (server.go middlewareTimeout) — the client deadline mirrors that bound, never the 8s
+    // hot path; api-impl never waits for it on the RPC path (kick-off + poll).
+    expect(REGISTRY_UPDATE_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
   });
 
   // -------------------------------------------------------------------------
@@ -568,7 +574,11 @@ describe('ToolHiveRestClient', () => {
 
   test('getRegistryAuthStatus maps registries[0] (live-probed none with empty auth_type)', async () => {
     reply(200, '{"registries":[{"name":"default","auth_status":"none","auth_type":""}]}');
-    expect(await new ToolHiveRestClient(sock).getRegistryAuthStatus()).toEqual({ auth_status: 'none', auth_type: '' });
+    expect(await new ToolHiveRestClient(sock).getRegistryAuthStatus()).toEqual({
+      auth_status: 'none',
+      auth_type: '',
+      registry_name: 'default',
+    });
     expect(recorded).toEqual([{ method: 'GET', url: '/api/v1beta/registry', body: '' }]);
   });
 
@@ -577,11 +587,13 @@ describe('ToolHiveRestClient', () => {
     expect(await new ToolHiveRestClient(sock).getRegistryAuthStatus()).toEqual({
       auth_status: 'configured',
       auth_type: 'oauth',
+      registry_name: 'default',
     });
     reply(200, '{"registries":[{"name":"default","auth_status":"authenticated","auth_type":"oauth"}]}');
     expect(await new ToolHiveRestClient(sock).getRegistryAuthStatus()).toEqual({
       auth_status: 'authenticated',
       auth_type: 'oauth',
+      registry_name: 'default',
     });
   });
 
@@ -608,6 +620,103 @@ describe('ToolHiveRestClient', () => {
     reply(200, '{"status":"logged_out"}');
     expect(await new ToolHiveRestClient(sock).registryLogout()).toEqual({ status: 'logged_out' });
     expect(recorded).toEqual([{ method: 'POST', url: '/api/v1beta/registry/auth/logout', body: '' }]);
+  });
+
+  // -------------------------------------------------------------------------
+  // RG registry configure surface — PUT /registry/default (spike §3.1; upstream
+  // UpdateRegistryRequest/registryInfo shapes verified against v0.80.0 source)
+  // -------------------------------------------------------------------------
+
+  test('getRegistryAuthStatus maps the registry source fields and auth_config from the envelope', async () => {
+    // Full registryInfo shape: name/version/last_updated/server_count are always present
+    // upstream (no omitempty), source is '' for the built-in default, auth_config only when
+    // auth is configured (omitempty — nil when auth_status is 'none').
+    reply(
+      200,
+      '{"registries":[{"name":"default","version":"v0.1","last_updated":"2026-12-27T10:00:00Z","server_count":109,' +
+        '"type":"url","source":"https://registry.example.test/catalog.json","auth_status":"configured","auth_type":"oauth",' +
+        '"auth_config":{"issuer":"https://accounts.example.test","client_id":"registry-app","scopes":["openid"],"audience":"registry"}}]}',
+    );
+    expect(await new ToolHiveRestClient(sock).getRegistryAuthStatus()).toEqual({
+      auth_status: 'configured',
+      auth_type: 'oauth',
+      registry_name: 'default',
+      registry_type: 'url',
+      registry_source: 'https://registry.example.test/catalog.json',
+      auth_config: {
+        issuer: 'https://accounts.example.test',
+        client_id: 'registry-app',
+        scopes: ['openid'],
+        audience: 'registry',
+      },
+    });
+  });
+
+  test('updateRegistryConfig issues PUT /registry/default with the full wire body and resolves {type}', async () => {
+    reply(200, '{"type":"url"}');
+    const request: UpdateRegistryAuthConfig = {
+      url: 'https://registry.example.test/catalog.json',
+      allow_private_ip: false,
+      auth: {
+        client_id: 'registry-app',
+        issuer: 'https://accounts.example.test',
+        scopes: ['openid'],
+        audience: 'registry',
+      },
+    };
+    expect(await new ToolHiveRestClient(sock).updateRegistryConfig(request)).toEqual({ type: 'url' });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0].method).toBe('PUT');
+    expect(recorded[0].url).toBe('/api/v1beta/registry/default');
+    expect(JSON.parse(recorded[0].body)).toEqual(request);
+  });
+
+  test('updateRegistryConfig sends the auth-only subset verbatim (sparse pointer semantics)', async () => {
+    // Only the set fields cross the wire: an absent source field is ABSENT in the body (upstream
+    // reads pointer presence — no source fields means reset-to-default, no auth means clear).
+    reply(200, '{"type":"default"}');
+    const request: UpdateRegistryAuthConfig = {
+      auth: { client_id: 'registry-app', issuer: 'https://accounts.example.test' },
+    };
+    expect(await new ToolHiveRestClient(sock).updateRegistryConfig(request)).toEqual({ type: 'default' });
+    expect(JSON.parse(recorded[0].body)).toEqual(request);
+  });
+
+  test('updateRegistryConfig sends an empty body for the reset-to-default request', async () => {
+    reply(200, '{"type":"default"}');
+    expect(await new ToolHiveRestClient(sock).updateRegistryConfig({})).toEqual({ type: 'default' });
+    expect(JSON.parse(recorded[0].body)).toEqual({});
+  });
+
+  test('updateRegistryConfig surfaces the typed plain-text failures of the update handler', async () => {
+    // The upstream update handler answers http.Error (plain text): 400 invalid body / missing
+    // auth.issuer or auth.client_id, 502 invalid registry JSON, 504 unreachable registry.
+    reply(400, 'auth.issuer and auth.client_id are required');
+    await expect(new ToolHiveRestClient(sock).updateRegistryConfig({ auth: {} })).rejects.toMatchObject({
+      name: 'ToolHiveApiError',
+      status: 400,
+    });
+    reply(502, 'registry at https://registry.example.test/catalog.json is not a valid registry');
+    await expect(
+      new ToolHiveRestClient(sock).updateRegistryConfig({ url: 'https://registry.example.test/catalog.json' }),
+    ).rejects.toMatchObject({ name: 'ToolHiveApiError', status: 502 });
+    reply(504, 'registry at https://down.example.test/catalog.json is unreachable');
+    await expect(
+      new ToolHiveRestClient(sock).updateRegistryConfig({ url: 'https://down.example.test/catalog.json' }),
+    ).rejects.toMatchObject({ name: 'ToolHiveApiError', status: 504 });
+  });
+
+  test('updateRegistryConfig keeps the registry-scoped structured error hydration', async () => {
+    // errorFromResponse scopes structured {code,message} parsing to /registry paths: a body
+    // carrying a known code hydrates to ToolHiveRegistryError, anything else stays ApiError.
+    reply(503, JSON.stringify({ code: 'registry_unavailable', message: 'registry unavailable' }));
+    const err = await new ToolHiveRestClient(sock).updateRegistryConfig({}).catch(e => e);
+    expect(err).toBeInstanceOf(ToolHiveRegistryError);
+    expect(err.code).toBe('registry_unavailable');
+    reply(500, JSON.stringify({ code: 'brand_new_code', message: 'not in the v0.80.0 set' }));
+    const unknown = await new ToolHiveRestClient(sock).updateRegistryConfig({}).catch(e => e);
+    expect(unknown).toBeInstanceOf(ToolHiveApiError);
+    expect(unknown).not.toBeInstanceOf(ToolHiveRegistryError);
   });
 
   test('structured registry 503 registry_auth_required hydrates to ToolHiveRegistryError with the code', async () => {
