@@ -66,6 +66,41 @@ test('status chips follow the host wash pairing instead of white-on-color fills'
   expect(css).not.toMatch(/\.status-running\s*\{[^}]*color:\s*white/);
 });
 
+/**
+ * R02: the global keyboard indicator resolves to the host's native focus-ring
+ * role (--pd-button-focus-ring), not the generic accent. The danger-flavored
+ * buttons keep their own danger focus role. The fallback keeps the standalone
+ * webview rendering.
+ */
+test('the global focus indicator uses the native focus-ring role', () => {
+  expect(css).toMatch(
+    /:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--pd-button-focus-ring,\s*var\(--thv-accent\)/,
+  );
+  expect(css).toMatch(
+    /label:has\(input\[type='checkbox'\]:focus-visible\)\s*\{[^}]*var\(--pd-button-focus-ring,\s*var\(--thv-accent\)/,
+  );
+  expect(css).toMatch(
+    /\.thv-button-danger:focus-visible\s*\{[^}]*var\(--pd-button-focus-ring-danger,\s*var\(--thv-danger\)/,
+  );
+});
+
+/**
+ * R05: the Registry view toggle reaches the native action geometry — 28px
+ * minimum hit area, 6px action radius (S8) — and the Refresh catalog action
+ * carries the same 28px minimum as the card-foot link.
+ */
+test('registry controls meet the native 28px/6px action geometry', () => {
+  expect(css).toMatch(/\.registry-view-toggle button\s*\{[^}]*min-height:\s*28px[^}]*\}/);
+  expect(css).toMatch(/\.registry-view-toggle button\s*\{[^}]*border-radius:\s*6px[^}]*\}/);
+  expect(css).toMatch(/\.registry-card-foot \.thv-link,\s*\n\.registry-refresh\s*\{[^}]*min-height:\s*28px/s);
+});
+
+/** R06: the toolbar's internal gap resolves to the 4px rhythm (12px). */
+test('the registry toolbar gap follows the 4px rhythm', () => {
+  expect(css).toMatch(/\.registry-toolbar-left\s*\{[^}]*gap:\s*12px/s);
+  expect(css).not.toMatch(/\.registry-toolbar-left\s*\{[^}]*gap:\s*14px/s);
+});
+
 test('tailwind scans the ui-svelte sources for the production build', () => {
   expect(css).toMatch(/@source\s+['"][^'"]*node_modules\/@podman-desktop\/ui-svelte\/dist['"]/);
 });

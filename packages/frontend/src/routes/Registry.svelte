@@ -297,7 +297,7 @@ function focusPageHeading(node: HTMLElement): void {
             in catalog</strong>
           <button
             type="button"
-            class="thv-link"
+            class="thv-link registry-refresh"
             disabled={refreshing}
             aria-label="Refresh catalog"
             aria-busy={refreshing}

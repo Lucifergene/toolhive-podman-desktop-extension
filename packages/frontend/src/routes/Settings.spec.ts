@@ -139,6 +139,32 @@ describe('Settings', () => {
     expect(await screen.findByRole('checkbox', { name: /connect only/i })).toBeChecked();
   });
 
+  test('unchecking connect-only persists false through the boolean callback (R03 seam)', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+    api.getConfiguration.mockResolvedValue({ connectOnly: true });
+    render(Settings);
+    const box = await screen.findByRole('checkbox', { name: 'Connect only to an existing ToolHive server' });
+    expect(box).toBeChecked();
+    await fireEvent.click(box);
+    expect(api.updateConfiguration).toHaveBeenCalledExactlyOnceWith('toolhive', { connectOnly: false });
+    expect(box).not.toBeChecked();
+  });
+
+  test('a rejected connect-only toggle rolls the checkbox back to the persisted state (R03 seam)', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+    api.getConfiguration.mockResolvedValue({ connectOnly: true });
+    api.updateConfiguration.mockRejectedValue(new Error('boom'));
+    render(Settings);
+    const box = await screen.findByRole('checkbox', { name: 'Connect only to an existing ToolHive server' });
+    expect(box).toBeChecked();
+    await fireEvent.click(box);
+    // The optimistic flip reverts on rejection and the shared banner states the failure.
+    await vi.waitFor(() => expect(box).toBeChecked());
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('boom');
+    expect(api.updateConfiguration).toHaveBeenCalledExactlyOnceWith('toolhive', { connectOnly: false });
+  });
+
   test('settings shows download hint when no binary', async () => {
     vi.useFakeTimers();
     try {
@@ -445,6 +471,116 @@ describe('Settings — Registry tab (RG)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('private-IP checkbox: checked → review → apply carries allow_private_ip: true, then resets on confirm (R03)', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+      api.getRegistryAuthStatus
+        .mockResolvedValueOnce(DEFAULT_ENVELOPE) // mount probe
+        .mockResolvedValueOnce(DEFAULT_ENVELOPE) // apply poll 1: change not visible yet
+        .mockResolvedValue({
+          ...DEFAULT_ENVELOPE,
+          registry_type: 'url',
+          registry_source: 'https://registry.example.test/catalog.json',
+        });
+      api.updateRegistryConfig.mockResolvedValue({ type: 'url' });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+
+      fireEvent.change(screen.getByLabelText(/source type/i), { target: { value: 'url' } });
+      fireEvent.input(screen.getByLabelText(/registry url/i), {
+        target: { value: 'https://registry.example.test/catalog.json' },
+      });
+
+      // The restored stable testid wraps the native checkbox seam; the
+      // accessible name drives the interaction.
+      const wrapper = screen.getByTestId('registry-allow-private-ip');
+      const box = within(wrapper).getByRole('checkbox', { name: 'Allow private IP addresses' });
+      expect(box).not.toBeChecked();
+      await fireEvent.click(box);
+      expect(box).toBeChecked();
+
+      // Review states what will change before anything is sent — no write before apply.
+      fireEvent.click(screen.getByRole('button', { name: 'Review source change' }));
+      expect(screen.getByTestId('registry-review')).toBeInTheDocument();
+      expect(api.updateRegistryConfig).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
+      expect(api.updateRegistryConfig).toHaveBeenCalledExactlyOnceWith({
+        url: 'https://registry.example.test/catalog.json',
+        allow_private_ip: true,
+      });
+
+      // The poll confirms from ToolHive's own report; the checkbox resets —
+      // the flag is not reported upstream, so the operator re-decides per change.
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(screen.getByTestId('registry-apply-status')).toHaveTextContent('Applying');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(screen.getByTestId('registry-apply-status')).toHaveTextContent('applied');
+      expect(screen.queryByTestId('registry-review')).not.toBeInTheDocument();
+      expect(box).not.toBeChecked();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('the private-IP checkbox is disabled while an apply is in flight (R03)', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+      api.getRegistryAuthStatus.mockResolvedValue(DEFAULT_ENVELOPE);
+      // The kick-off never settles: applying stays true for the whole test.
+      api.updateRegistryConfig.mockImplementation(() => new Promise(() => undefined));
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+
+      fireEvent.change(screen.getByLabelText(/source type/i), { target: { value: 'url' } });
+      fireEvent.input(screen.getByLabelText(/registry url/i), {
+        target: { value: 'https://registry.example.test/catalog.json' },
+      });
+      const box = screen.getByRole('checkbox', { name: 'Allow private IP addresses' });
+      expect(box).toBeEnabled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Review source change' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(screen.getByTestId('registry-apply-status')).toHaveTextContent('Applying');
+      // The in-flight apply locks the checkbox and both review actions.
+      expect(box).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Applying…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a checked private-IP box never leaks into other source kinds: the seam and the request key are url/api-only (R03)', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.getRegistryAuthStatus.mockResolvedValue(DEFAULT_ENVELOPE);
+    api.updateRegistryConfig.mockResolvedValue({ type: 'default' });
+    render(Settings);
+    fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+    await screen.findByTestId('registry-settings');
+
+    fireEvent.change(screen.getByLabelText(/source type/i), { target: { value: 'url' } });
+    fireEvent.input(screen.getByLabelText(/registry url/i), {
+      target: { value: 'https://registry.example.test/catalog.json' },
+    });
+    const box = screen.getByRole('checkbox', { name: 'Allow private IP addresses' });
+    await fireEvent.click(box);
+    expect(box).toBeChecked();
+
+    // Resetting to the built-in default removes the checkbox from the form
+    // and drops allow_private_ip from the sparse-pointer request body.
+    fireEvent.change(screen.getByLabelText(/source type/i), { target: { value: 'default' } });
+    expect(screen.queryByTestId('registry-allow-private-ip')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Review source change' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
+    expect(api.updateRegistryConfig).toHaveBeenCalledExactlyOnceWith({});
   });
 
   test('review states the reset-to-default and auth-clear overwrite semantics', async () => {

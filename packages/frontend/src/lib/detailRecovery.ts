@@ -1,5 +1,6 @@
 import type { Workload } from '/@shared/src/types';
 import { WARNING_STATUSES, isZeroTimestamp } from '/@shared/src/types';
+import { isErrorStatus } from './serverTable';
 
 /**
  * Pure logic of the server detail page (F4, locked mockup:
@@ -134,12 +135,15 @@ export function recoveryGuidance(status: string, remote: boolean): RecoveryGuida
 }
 
 /**
- * Status tone of the detail meta line, on the shared WARNING_STATUSES (the attention set
- * minus `auth_retrying` — automatic recovery in progress and ordinary `stopped` deliberately
- * stay muted, and only `running` is green, exactly as the mockup styles it).
+ * Status tone of the detail meta line (R01: `error` renders the error tone,
+ * distinct from the advisory warning). The shared WARNING_STATUSES drives the
+ * advisory tone — automatic recovery in progress (`auth_retrying`) and
+ * ordinary `stopped` deliberately stay muted, and only `running` is green,
+ * exactly as the mockup styles it.
  */
-export function statusTone(status: string): 'ok' | 'warning' | '' {
+export function statusTone(status: string): 'ok' | 'error' | 'warning' | '' {
   if (status === 'running') return 'ok';
+  if (isErrorStatus(status)) return 'error';
   if (WARNING_STATUSES.has(status)) return 'warning';
   return '';
 }

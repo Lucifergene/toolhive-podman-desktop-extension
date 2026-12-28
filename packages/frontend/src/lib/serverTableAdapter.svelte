@@ -37,24 +37,41 @@
   text-transform: uppercase;
 }
 
+/* R02: the header cell is the native Table's flex composition (Table.svelte
+   1.31.0: `flex flex-row items-center whitespace-nowrap` + a
+   `overflow-hidden text-ellipsis` label box) instead of an overflow-hidden
+   cell. The focusable sort button and the Select-all checkbox must paint
+   their complete 2px/2px focus ring: the cell no longer clips, and the
+   ellipsis lives on the label inside the control. */
 .srv-head-cell {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
   white-space: nowrap;
 }
 
+.srv-head-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .selection-heading {
-  display: flex;
   justify-content: center;
 }
 
 .actions-heading {
+  justify-content: flex-end;
   padding-right: 16px;
-  text-align: right;
 }
 
+/* R04: label and glyph share the line — the native Table composes its sort
+   header as a flex row of an ellipsized label box and an inline glyph. */
 .sort-button {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -75,12 +92,22 @@
   border-radius: 2px;
 }
 
+.sort-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* D12: the native Table's sort marks — FontAwesome solid glyphs (faSort /
    faSortUp / faSortDown) through svelte-fa — replace the 9px text arrows.
    The svg is svelte-fa's own, so the rules go through :global; height drives
-   width through the glyph's aspect ratio. */
+   width through the glyph's aspect ratio. The 2px inset is the native
+   header's own pl-0.5 glyph padding (a library internal per S1), not a new
+   custom spacing value. */
 .sort-button :global(.sort-mark) {
-  margin-left: 3px;
+  flex: none;
+  margin-left: 2px;
   width: auto;
   height: 11px;
 }
@@ -322,20 +349,20 @@ $effect(() => {
     {#each sortableColumns as col (col.key)}
       <div role="columnheader" class="srv-head-cell {col.className}" aria-sort={ariaSortFor(col.key)}>
         {#if loading}
-          {col.label}
+          <span class="srv-head-text">{col.label}</span>
         {:else}
           <button
             type="button"
             class="sort-button"
             aria-label="Sort by {col.key}; currently {sortBy === col.key ? sortDir : 'unsorted'}"
             onclick={() => onSort?.(col.key)}>
-            {col.label}
+            <span class="sort-label">{col.label}</span>
             <Fa icon={sortIcon(col.key)} class="sort-mark{sortBy === col.key ? '' : ' sort-mark-unsorted'}" />
           </button>
         {/if}
       </div>
     {/each}
-    <div role="columnheader" class="srv-head-cell actions-heading">Actions</div>
+    <div role="columnheader" class="srv-head-cell actions-heading"><span class="srv-head-text">Actions</span></div>
     <div role="columnheader" class="srv-head-cell"></div>
   </div>
 

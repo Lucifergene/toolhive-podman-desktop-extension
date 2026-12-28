@@ -24,9 +24,24 @@
   color: var(--thv-warning-text);
 }
 
+/* R01: the hard-failure status text takes the error tone, distinct from the
+   advisory warning tone above. */
+.meta-line .error {
+  color: var(--thv-danger-text);
+}
+
 .filters {
   display: flex;
   overflow: auto;
+  /* R02 focus paint clearance: the 2px outline + 2px offset around a focused
+     tab must paint inside the scroll box instead of being clipped at its
+     edge. The 4px padding provides the runway (exactly outline + offset);
+     the -4px margin keeps the tabs' visual position — and therefore the
+     D11-measured geometry — unchanged. Scrolling still works: outlines are
+     not part of scrollable overflow, and out-of-view tabs clip exactly as
+     any scrolled content does. */
+  padding: 4px;
+  margin: -4px;
 }
 
 /* D11: the native detail-section tab roles (Tab.svelte consumes the

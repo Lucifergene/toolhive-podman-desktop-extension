@@ -9,10 +9,11 @@ import type { ServerTableContext } from './serverTableContext';
  * The Name cell renders inside the library Table, so its spec mounts the real
  * adapter (which provides the row-scoped table context) and asserts per row:
  * the D06 status tile before the name link — green (filled) exactly for the
- * `running` status, degraded for the warning statuses, a spinner for the
- * transitions and a neutral outline for everything else — including remote
- * rows. The tile is a visual mapping only: the exact backend status text and
- * the warning text tone keep their own assertions below.
+ * `running` status, the distinct host error fill for `error` (R01), degraded
+ * for the advisory warning statuses, a spinner for the transitions and a
+ * neutral outline for everything else — including remote rows. The tile is a
+ * visual mapping only: the exact backend status text and the error/warning
+ * text tones keep their own assertions below.
  */
 
 const w = (name: string, status = 'running', extra: Partial<Workload> = {}): Workload => ({
@@ -78,23 +79,35 @@ describe('ServerTableNameCell status tile (D06)', () => {
       expect(icon).toHaveClass('status-tile-running');
       expect(icon).toHaveClass('status-tile-solid');
       expect(icon).not.toHaveClass('status-tile-degraded');
+      expect(icon).not.toHaveClass('status-tile-error');
       expect(icon).toHaveAttribute('title', 'running');
     }
   });
 
-  test('warning statuses get the degraded filled tile, distinguishable from stopped', async () => {
+  test('error takes the distinct error tile role, never degraded amber or green (R01)', async () => {
+    await mountTable([w('alpha', 'error'), remote('bravo', 'error')]);
+    for (const name of ['alpha', 'bravo']) {
+      const icon = iconOf(name);
+      expect(icon).toHaveClass('status-tile-error');
+      expect(icon).toHaveClass('status-tile-solid');
+      expect(icon).not.toHaveClass('status-tile-degraded');
+      expect(icon).not.toHaveClass('status-tile-running');
+    }
+  });
+
+  test('advisory warning statuses get the degraded filled tile, distinct from stopped and error', async () => {
     await mountTable([
       w('alpha', 'unhealthy'),
-      w('bravo', 'error'),
       remote('charlie', 'unauthenticated'),
       w('delta', 'unknown'),
       w('echo', 'policy_stopped'),
     ]);
-    for (const name of ['alpha', 'bravo', 'charlie', 'delta', 'echo']) {
+    for (const name of ['alpha', 'charlie', 'delta', 'echo']) {
       const icon = iconOf(name);
       expect(icon).toHaveClass('status-tile-degraded');
       expect(icon).toHaveClass('status-tile-solid');
       expect(icon).not.toHaveClass('status-tile-running');
+      expect(icon).not.toHaveClass('status-tile-error');
     }
   });
 
@@ -107,6 +120,7 @@ describe('ServerTableNameCell status tile (D06)', () => {
         expect(icon).toHaveClass('status-tile-outline');
         expect(icon).not.toHaveClass('status-tile-running');
         expect(icon).not.toHaveClass('status-tile-degraded');
+        expect(icon).not.toHaveClass('status-tile-error');
         // The native in-flight treatment: a spinner in place of the glyph.
         expect(icon.querySelector('[role="status"]')).not.toBeNull();
       }
@@ -120,14 +134,20 @@ describe('ServerTableNameCell status tile (D06)', () => {
       expect(icon).toHaveClass('status-tile-outline');
       expect(icon).not.toHaveClass('status-tile-running');
       expect(icon).not.toHaveClass('status-tile-degraded');
+      expect(icon).not.toHaveClass('status-tile-error');
     }
   });
 
   test('the exact backend status text keeps its own tone beside the tile', async () => {
-    await mountTable([w('alpha', 'unhealthy'), w('bravo', 'auth_retrying')]);
-    expect(within(rowOf('alpha')).getByTestId('row-status')).toHaveClass('warning');
-    expect(within(rowOf('alpha')).getByTestId('row-status')).toHaveTextContent('unhealthy');
-    expect(within(rowOf('bravo')).getByTestId('row-status')).not.toHaveClass('warning');
-    expect(within(rowOf('bravo')).getByTestId('row-status')).toHaveTextContent('auth retrying');
+    await mountTable([w('alpha', 'error'), w('bravo', 'unhealthy'), w('charlie', 'auth_retrying')]);
+    // R01: the hard failure takes the error text tone; the advisory keeps the warning tone.
+    expect(within(rowOf('alpha')).getByTestId('row-status')).toHaveClass('error');
+    expect(within(rowOf('alpha')).getByTestId('row-status')).not.toHaveClass('warning');
+    expect(within(rowOf('alpha')).getByTestId('row-status')).toHaveTextContent('error');
+    expect(within(rowOf('bravo')).getByTestId('row-status')).toHaveClass('warning');
+    expect(within(rowOf('bravo')).getByTestId('row-status')).not.toHaveClass('error');
+    expect(within(rowOf('bravo')).getByTestId('row-status')).toHaveTextContent('unhealthy');
+    expect(within(rowOf('charlie')).getByTestId('row-status')).not.toHaveClass('warning');
+    expect(within(rowOf('charlie')).getByTestId('row-status')).toHaveTextContent('auth retrying');
   });
 });

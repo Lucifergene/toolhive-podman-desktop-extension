@@ -88,8 +88,16 @@ textarea {
   font: inherit;
 }
 
+/*
+ * R02: the global keyboard indicator uses the host's native focus-ring role
+ * (--pd-button-focus-ring: #7000ed light / #9f78ff dark in the reference),
+ * with the accent alias as the standalone-webview fallback. Danger-flavored
+ * controls keep their own danger focus role (.thv-button-danger below); the
+ * library Button/Checkbox/Input families carry their own native focus
+ * treatment internally.
+ */
 :focus-visible {
-  outline: 2px solid var(--thv-accent);
+  outline: 2px solid var(--pd-button-focus-ring, var(--thv-accent));
   outline-offset: 2px;
 }
 
@@ -99,7 +107,7 @@ textarea {
    focus indicator onto the visible label instead. Every checkbox in the app is
    the library Checkbox, so this rule is global by design. */
 label:has(input[type='checkbox']:focus-visible) {
-  outline: 2px solid var(--thv-accent);
+  outline: 2px solid var(--pd-button-focus-ring, var(--thv-accent));
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -331,7 +339,9 @@ input[type='radio'] {
 
 .registry-toolbar-left {
   display: flex;
-  gap: 14px;
+  /* R06: the 4px reference rhythm — 12px between the toolbar's own controls
+     (the off-rhythm 14px custom value is retired). */
+  gap: 12px;
   align-items: center;
   flex-wrap: wrap;
 }
@@ -362,7 +372,12 @@ input[type='radio'] {
   border: 0;
   background: none;
   padding: 4px 9px;
-  border-radius: 0.1875rem;
+  /* R05: the native action geometry — 28px minimum hit area and the 6px
+     action radius (S8), replacing the sub-native 25.97px/3px custom values.
+     Labels, pressed states and the toggle's independent view state are
+     unchanged. */
+  min-height: 28px;
+  border-radius: 6px;
   color: var(--thv-muted);
   cursor: pointer;
 }
@@ -488,12 +503,14 @@ input[type='radio'] {
   margin-top: auto;
 }
 
-.registry-card-foot .thv-link {
+.registry-card-foot .thv-link,
+.registry-refresh {
   white-space: nowrap;
   /* Carryover from TERRA-1 (AC06 28px interactive minimum): the text-styled
      More-details action measured ~18px tall in the single-column layout. The
      link look and the foot's space-between placement are unchanged — only the
-     hit box grows to the native action minimum. */
+     hit box grows to the native action minimum. R05 extends the same minimum
+     to the Registry page's Refresh catalog control. */
   display: inline-flex;
   align-items: center;
   min-height: 28px;

@@ -59,7 +59,9 @@
 
 .filters {
   display: flex;
-  gap: 5px;
+  /* R06: the 4px reference rhythm — the off-rhythm 5px custom gap is
+     retired (the library tab buttons' own geometry is untouched). */
+  gap: 4px;
   overflow: auto;
   padding: 0 8px;
 }

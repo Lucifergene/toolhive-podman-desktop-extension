@@ -1,11 +1,22 @@
 <style>
 /* Mockup's settings-nav tabs, same styling as the WorkloadDetail section tabs. */
 .settings-tabs {
-  display: flex;
-  gap: 5px;
+  /* R06: the 4px reference rhythm — the divider-holding shell keeps the
+     mockup's 16px breathing room below, the 5px custom gap is retired. */
   border-bottom: 1px solid var(--thv-border);
-  overflow: auto;
   margin-bottom: 16px;
+}
+
+/* R02: the scroll row is a separate layer so the tab focus ring (2px outline
+   + 2px offset) paints inside the scroll box instead of being clipped by
+   overflow:auto — the same clearance the detail-page tab row carries. The
+   -4px margin keeps the tabs' visual position unchanged. */
+.settings-tabs-scroll {
+  display: flex;
+  gap: 4px;
+  overflow: auto;
+  padding: 4px;
+  margin: -4px;
 }
 
 .tab {
@@ -13,7 +24,8 @@
   border-bottom: 3px solid transparent;
   background: none;
   color: var(--thv-muted);
-  padding: 8px 13px;
+  /* R06: 4px rhythm — the off-rhythm 13px horizontal padding becomes 12px. */
+  padding: 8px 12px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -698,37 +710,39 @@ async function confirmDeleteSecret(): Promise<void> {
        the failed operation), so the banner renders without onRetry per its props. -->
   {#if error}<ErrorBanner error={error} />{/if}
   <div class="settings-tabs" role="group" aria-label="Settings sections">
-    <button
-      type="button"
-      class="tab"
-      data-testid="settings-tab-connection"
-      aria-pressed={activeTab === 'connection'}
-      onclick={() => (activeTab = 'connection')}>Connection &amp; startup</button>
-    {#if registryAuthSupported}
+    <div class="settings-tabs-scroll">
       <button
         type="button"
         class="tab"
-        data-testid="settings-tab-registry"
-        aria-pressed={activeTab === 'registry'}
-        onclick={() => (activeTab = 'registry')}>Registry</button>
-    {/if}
-    {#if secretsSupported}
+        data-testid="settings-tab-connection"
+        aria-pressed={activeTab === 'connection'}
+        onclick={() => (activeTab = 'connection')}>Connection &amp; startup</button>
+      {#if registryAuthSupported}
+        <button
+          type="button"
+          class="tab"
+          data-testid="settings-tab-registry"
+          aria-pressed={activeTab === 'registry'}
+          onclick={() => (activeTab = 'registry')}>Registry</button>
+      {/if}
+      {#if secretsSupported}
+        <button
+          type="button"
+          class="tab"
+          data-testid="settings-tab-secrets"
+          aria-pressed={activeTab === 'secrets'}
+          onclick={() => {
+            activeTab = 'secrets';
+            void loadSecretKeys();
+          }}>ToolHive Secrets</button>
+      {/if}
       <button
         type="button"
         class="tab"
-        data-testid="settings-tab-secrets"
-        aria-pressed={activeTab === 'secrets'}
-        onclick={() => {
-          activeTab = 'secrets';
-          void loadSecretKeys();
-        }}>ToolHive Secrets</button>
-    {/if}
-    <button
-      type="button"
-      class="tab"
-      data-testid="settings-tab-diagnostics"
-      aria-pressed={activeTab === 'diagnostics'}
-      onclick={() => (activeTab = 'diagnostics')}>Diagnostics</button>
+        data-testid="settings-tab-diagnostics"
+        aria-pressed={activeTab === 'diagnostics'}
+        onclick={() => (activeTab = 'diagnostics')}>Diagnostics</button>
+    </div>
   </div>
 
   {#if activeTab === 'connection'}
@@ -881,13 +895,20 @@ async function confirmDeleteSecret(): Promise<void> {
           </label>
         {/if}
         {#if sourceKind === 'url' || sourceKind === 'api'}
-          <Checkbox
-            class="text-sm"
-            bind:checked={allowPrivateIp}
-            disabled={applying}
-            title="Allow private IP addresses">
-            <span>Allow private IP addresses</span>
-          </Checkbox>
+          <!-- R03: the library Checkbox takes no rest props, so it drops the
+               raw input's data-testid. The retired registry-allow-private-ip
+               ID is restored through this wrapper so tests keep a stable seam
+               around the native checkbox (accessible name + bind:checked +
+               disabled-during-apply all unchanged). -->
+          <span data-testid="registry-allow-private-ip">
+            <Checkbox
+              class="text-sm"
+              bind:checked={allowPrivateIp}
+              disabled={applying}
+              title="Allow private IP addresses">
+              <span>Allow private IP addresses</span>
+            </Checkbox>
+          </span>
         {/if}
 
         <h3 class="mt-2 text-base font-semibold">OAuth configuration</h3>

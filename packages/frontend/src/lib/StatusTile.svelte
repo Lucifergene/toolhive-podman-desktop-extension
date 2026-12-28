@@ -34,12 +34,18 @@
 .status-tile-degraded {
   background: var(--pd-status-degraded, #b45309);
 }
+
+/* R01: the hard-failure role — the host error tone, separate from the
+   advisory/degraded amber above. */
+.status-tile-error {
+  background: var(--pd-state-error, #b1380b);
+}
 </style>
 
 <script lang="ts">
 import { Spinner } from '@podman-desktop/ui-svelte';
 import { WARNING_STATUSES, isTransitioningStatus } from '/@shared/src/types';
-import { formatStatus } from './serverTable';
+import { formatStatus, isErrorStatus } from './serverTable';
 import McpServerIcon from './McpServerIcon.svelte';
 
 /**
@@ -52,8 +58,11 @@ import McpServerIcon from './McpServerIcon.svelte';
  * - `running` → green filled tile, MCP glyph in the contrast color. Green
  *   stays EXACTLY on `running` — the app's long-standing truthfulness
  *   contract (never inferred from transitions).
- * - WARNING_STATUSES (error, unhealthy, unknown, unauthenticated,
- *   policy_stopped) → degraded filled tile — attention states are
+ * - `error` (R01) → error filled tile in the host error role
+ *   (--pd-state-error): a hard failure is visually distinct from an
+ *   advisory, exactly as AC07 requires.
+ * - the remaining WARNING_STATUSES (unhealthy, unknown, unauthenticated,
+ *   policy_stopped) → degraded filled tile — advisory attention states stay
  *   distinguishable from stopped, sharing the one display-tone set the
  *   status text already uses.
  * - transitioning (starting, stopping, removing) → neutral outlined tile
@@ -76,15 +85,18 @@ let {
 }: { status: string; size?: number; class?: string } & Record<string, unknown> = $props();
 
 const running = $derived(status === 'running');
-const degraded = $derived(!running && WARNING_STATUSES.has(status));
-const transitioning = $derived(!running && !degraded && isTransitioningStatus(status));
-const solid = $derived(running || degraded);
+const error = $derived(!running && isErrorStatus(status));
+const degraded = $derived(!running && !error && WARNING_STATUSES.has(status));
+const transitioning = $derived(!running && !error && !degraded && isTransitioningStatus(status));
+const solid = $derived(running || error || degraded);
 const label = $derived(formatStatus(status));
 </script>
 
 <div
   class="status-tile {solid ? 'status-tile-solid' : 'status-tile-outline'}
-    {running ? 'status-tile-running' : ''}{degraded ? 'status-tile-degraded' : ''} {className}"
+    {running ? 'status-tile-running' : ''}{error ? 'status-tile-error' : ''}{degraded
+    ? 'status-tile-degraded'
+    : ''} {className}"
   title={label}
   {...rest}>
   {#if transitioning}

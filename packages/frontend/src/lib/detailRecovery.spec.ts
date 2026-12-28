@@ -108,8 +108,12 @@ describe('statusTone', () => {
     expect(statusTone('running')).toBe('ok');
   });
 
-  test('the attention statuses render the warning tone', () => {
-    for (const status of ['error', 'unhealthy', 'unknown', 'unauthenticated', 'policy_stopped']) {
+  test('the hard error status takes the distinct error tone (R01)', () => {
+    expect(statusTone('error')).toBe('error');
+  });
+
+  test('the advisory attention statuses render the warning tone, never the error tone', () => {
+    for (const status of ['unhealthy', 'unknown', 'unauthenticated', 'policy_stopped']) {
       expect(statusTone(status)).toBe('warning');
     }
   });

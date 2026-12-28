@@ -34,11 +34,12 @@
   color: var(--thv-accent);
 }
 
+/* R06: 4px rhythm — the status row's gap and its offset under the name. */
 .status-row {
   display: flex;
   align-items: center;
-  gap: 5px;
-  margin-top: 3px;
+  gap: 4px;
+  margin-top: 4px;
 }
 
 .status {
@@ -49,6 +50,12 @@
 
 .status.warning {
   color: var(--thv-warning-text);
+}
+
+/* R01: the hard-failure status text takes the error tone, distinct from the
+   advisory warning tone above. */
+.status.error {
+  color: var(--thv-danger-text);
 }
 
 .row-error {
@@ -71,7 +78,7 @@
 import { getContext } from 'svelte';
 import { WARNING_STATUSES } from '/@shared/src/types';
 import { serverTableContextKey, type ServerRow, type ServerTableContext } from './serverTableContext';
-import { formatStatus } from './serverTable';
+import { formatStatus, isErrorStatus } from './serverTable';
 import StatusTile from './StatusTile.svelte';
 import StatusInfo from './StatusInfo.svelte';
 
@@ -84,15 +91,21 @@ import StatusInfo from './StatusInfo.svelte';
  * with its dismiss control (was a full-width row under the row in the
  * custom table; same role="alert", testid and copy).
  *
- * Mockup fidelity: only the shared WARNING_STATUSES render in the warning
- * tone; auth_retrying is automatic recovery in progress and stays muted.
- * The tile's severity mirrors that same display-tone set (degraded fill
- * for warning statuses, green exactly for `running`).
+ * Display tones (R01): a hard `error` takes the error tone; the remaining
+ * WARNING_STATUSES (unhealthy, unknown, unauthenticated, policy_stopped)
+ * keep the warning tone. `auth_retrying` is automatic recovery in progress
+ * and stays muted. The tile's severity mirrors the same split (error fill
+ * for `error`, degraded fill for the advisory set, green exactly for
+ * `running`).
  */
 let { object }: { object: ServerRow } = $props();
 const ctx = getContext(serverTableContextKey) as ServerTableContext;
 
-const isWarningStatus = (status: string): boolean => WARNING_STATUSES.has(status);
+/** R01 display tone: error first, then the advisory warning set. */
+function statusToneClass(status: string): string {
+  if (isErrorStatus(status)) return 'error';
+  return WARNING_STATUSES.has(status) ? 'warning' : '';
+}
 
 function navigate(event: Event, href: string): void {
   event.preventDefault();
@@ -110,7 +123,7 @@ function navigate(event: Event, href: string): void {
         {#if object.deleting}
           <span class="status" data-testid="row-deleting">Deleting…</span>
         {:else}
-          <span class="status {isWarningStatus(object.workload.status) ? 'warning' : ''}" data-testid="row-status"
+          <span class="status {statusToneClass(object.workload.status)}" data-testid="row-status"
             >{formatStatus(object.workload.status)}</span>
           {#if object.workload.status_context}
             <StatusInfo name={object.name} status={object.workload.status} context={object.workload.status_context} />

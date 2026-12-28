@@ -249,14 +249,30 @@ describe('WorkloadDetail · Overview (F4-01)', () => {
     expect(screen.getByRole('heading', { name: 'slack', level: 1 })).toBeInTheDocument();
   });
 
-  test('header tile takes the degraded role for warning statuses, never green (no inference)', async () => {
+  test('header tile takes the degraded role for advisory warning statuses, never green (no inference)', async () => {
     api.getWorkloads.mockResolvedValue([localWorkload({ status: 'unhealthy' })]);
     api.getWorkloadStatus.mockResolvedValue({ status: 'unhealthy' });
     await mountOverview();
     const icon = screen.getByTestId('detail-server-icon');
     expect(icon).toHaveClass('status-tile-degraded');
+    expect(icon).not.toHaveClass('status-tile-error');
     expect(icon).not.toHaveClass('status-tile-running');
     expect(screen.getByTestId('detail-status')).toHaveTextContent('unhealthy');
+    expect(screen.getByTestId('detail-status')).toHaveClass('warning');
+  });
+
+  test('header tile and meta line take the distinct error role for a hard failure (R01)', async () => {
+    api.getWorkloads.mockResolvedValue([localWorkload({ status: 'error' })]);
+    api.getWorkloadStatus.mockResolvedValue({ status: 'error' });
+    await mountOverview();
+    const icon = screen.getByTestId('detail-server-icon');
+    expect(icon).toHaveClass('status-tile-error');
+    expect(icon).toHaveClass('status-tile-solid');
+    expect(icon).not.toHaveClass('status-tile-degraded');
+    expect(icon).not.toHaveClass('status-tile-running');
+    expect(screen.getByTestId('detail-status')).toHaveTextContent('error');
+    expect(screen.getByTestId('detail-status')).toHaveClass('error');
+    expect(screen.getByTestId('detail-status')).not.toHaveClass('warning');
   });
 });
 

@@ -81,6 +81,18 @@ export function formatStatus(status: string): string {
   return status.replaceAll('_', ' ');
 }
 
+/**
+ * R01 display role: hard-failure statuses take the host ERROR visual tone
+ * (`--pd-state-error`), distinct from the advisory/degraded WARNING_STATUSES
+ * amber. VISUAL MAPPING ONLY — the exact backend status still drives every
+ * surface (text, recovery guidance, action eligibility) and the shared
+ * taxonomy is untouched. `error` is the only v0.80.0 member; a status outside
+ * the enum invents no role.
+ */
+export function isErrorStatus(status: string): boolean {
+  return status === 'error';
+}
+
 export interface WorkloadQuery {
   status: StatusFilter;
   type: TypeFilter;

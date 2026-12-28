@@ -256,7 +256,7 @@ describe('Workloads', () => {
     expect(statuses).toEqual(expect.arrayContaining(['starting', 'error', 'auth retrying']));
   });
 
-  test('styles attention statuses in the warning tone; auth retrying stays muted (mockup fidelity)', async () => {
+  test('styles hard failures in the error tone, advisory attention in the warning tone; auth retrying stays muted (R01)', async () => {
     await mountWith([
       w('err', 'error'),
       w('unhealthy', 'unhealthy'),
@@ -266,10 +266,16 @@ describe('Workloads', () => {
       w('retry', 'auth_retrying'),
     ]);
 
-    for (const name of ['err', 'unhealthy', 'unknown', 'unauth', 'policy']) {
+    // R01: `error` takes the distinct error role, never the advisory warning tone.
+    expect(within(rowOf('err')).getByTestId('row-status')).toHaveClass('error');
+    expect(within(rowOf('err')).getByTestId('row-status')).not.toHaveClass('warning');
+    // The remaining WARNING_STATUSES keep the shared advisory warning tone.
+    for (const name of ['unhealthy', 'unknown', 'unauth', 'policy']) {
       expect(within(rowOf(name)).getByTestId('row-status')).toHaveClass('warning');
+      expect(within(rowOf(name)).getByTestId('row-status')).not.toHaveClass('error');
     }
     expect(within(rowOf('retry')).getByTestId('row-status')).not.toHaveClass('warning');
+    expect(within(rowOf('retry')).getByTestId('row-status')).not.toHaveClass('error');
   });
 
   test('stop button calls stopWorkload', async () => {
