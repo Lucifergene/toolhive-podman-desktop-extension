@@ -93,6 +93,15 @@ implementation) and its *Test* column is filled when the test exists.
 | VP-C | visual cycle | Configure source restored, "Image / endpoint" label, fixture parity | registry/table specs (+4) | **done** — merged in `0459ee4` |
 | VP-F | visual cycle | page-local nav, accent filter states, opaque modals | appStyles guards (+2), nav specs | **done** — merged in `83a04f5` |
 | LUNA 1→2→3 | visual verification | gpt-6-luna: screenshot evidence + delta reports per pass; pass 2 CONVERGED (3 mediums), pass 3 CONVERGED (0 findings) | `docs/research/2026-12-28-visual-pass-{1,2,3}.md` + 97 screenshots | **done** — cycle complete |
+| SOL spec | native design | gpt-6.1-sol: source-backed reference spec, 12 discrepancies, 13 acceptance criteria, 53 theme-paired captures | `docs/design/native-reference/spec.md` + `discrepancies.md` | **done** — merged in `e092d9d` |
+| TERRA-1 | native design | D02–D05, D07–D09 structural alignment + toolchain scoping | measured gutter/density/height/spacing evidence | **done** — merged in `03654af` |
+| GLM wave | native design | D01, D06, D10–D12 refinement + hit-area carryover | 18 new tests (683 frontend) | **done** — merged in `bab15f5` |
+| SOL review 1 | acceptance | 93 screenshots; ITERATE on AC03/06/07/09/12 (6 residuals R01–R06) | `acceptance-review-1.md` | **done** — merged in `53743bd` |
+| GLM-R | acceptance | R01–R06: error role split, focus rings, private-IP tests, inline glyph, 28px controls, 4px rhythm | 11 new tests (694 frontend) | **done** — merged in `16f87c8` |
+| SOL review 2 | acceptance | 101 PNGs; ITERATE narrowed to AC06/AC09 (3 remainders) | `acceptance-review-2.md` | **done** — merged in `6bd859c` |
+| GLM-R2 + follow-up | acceptance | detail-tab z-lift, .filters clearance, 6px radius, scroll-origin clearance | Playwright pixel-verified rings | **done** — merged in `b23d925` + `340218e` + `cb5d49f` |
+| SOL review 3 | acceptance | 103 PNGs; ITERATE on R08 only (scroll-origin clip) | `acceptance-review-3.md` | **done** — merged in `9b9ad60` |
+| SOL review 4 | acceptance | **ACCEPTED** — R08 closed, no regressions, loop complete | `acceptance-review-4.md` | **done** — the native design quality loop is CLOSED |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
