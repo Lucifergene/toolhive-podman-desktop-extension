@@ -736,26 +736,40 @@ describe('ToolHiveApiImpl', () => {
   });
 
   // -------------------------------------------------------------------------
-  // B3-03 workload edit: async-accepted (kick-off) semantics — the promise proves
-  // acceptance only; the starting→running swap is observed via status polling.
+  // B3-03 workload edit, H1-A background status: kick-off + getServerInfo().edits —
+  // the creates[] pattern for edits. The promise proves the edit was queued only;
+  // REST failures land in the entry, success drops it, the workload list poll is
+  // the source of truth for starting → running.
   // -------------------------------------------------------------------------
 
-  test('updateWorkload passes the full-replace request through and resolves at acceptance', async () => {
-    const updateWorkload = vi.fn().mockResolvedValue({ name: 'exa', port: 12544 });
+  test('updateWorkload kicks off and resolves before the POST settles', async () => {
+    let settle!: { ok: (v: unknown) => void; fail: (e: Error) => void };
+    const updateWorkload = vi.fn(() => new Promise((ok, fail) => (settle = { ok, fail: fail as (e: Error) => void })));
     const { api, client } = setup({ updateWorkload });
     const request: UpdateWorkloadRequest = {
       image: 'https://mcp.exa.ai/mcp',
       network_isolation: false, // MUST be explicit: omitted means ON upstream
       group: 'default',
     };
-    expect(await api.updateWorkload('exa', request)).toEqual({ name: 'exa', port: 12544 });
+    expect(await api.updateWorkload('exa', request)).toEqual({ name: 'exa' });
     expect(updateWorkload).toHaveBeenCalledExactlyOnceWith('exa', request);
-    // Kick-off: acceptance only — the backend never polls status itself, and never waits for running.
+    expect((await api.getServerInfo()).edits).toEqual([{ name: 'exa', state: 'editing' }]);
+    // One edit at a time per workload: a second kick-off rejects while the first is in flight,
+    // and never reaches the REST client.
+    await expect(api.updateWorkload('exa', request)).rejects.toMatchObject({
+      message: expect.stringContaining('already'),
+    });
+    expect(updateWorkload).toHaveBeenCalledOnce();
+    // Kick-off never claims success: no status calls of its own, ever.
     expect(client.getWorkloadStatus).not.toHaveBeenCalled();
     expect(client.listWorkloads).not.toHaveBeenCalled();
+    // Success drops the entry — the workload list poll is the source of truth from here.
+    settle.ok({ name: 'exa', port: 12544 });
+    await new Promise(r => setTimeout(r, 0));
+    expect((await api.getServerInfo()).edits).toBeUndefined();
   });
 
-  test('updateWorkload propagates typed edit rejections (400 unknown group, 404 unknown workload)', async () => {
+  test('updateWorkload REST rejections (400 unknown group, 404 unknown workload) land in edits[].error', async () => {
     const updateWorkload = vi
       .fn()
       .mockRejectedValueOnce(
@@ -765,12 +779,45 @@ describe('ToolHiveApiImpl', () => {
         new ToolHiveApiError(404, 'workload not found', 'POST', '/api/v1beta/workloads/ghost/edit'),
       );
     const { api } = setup({ updateWorkload });
-    await expect(api.updateWorkload('exa', {})).rejects.toMatchObject({
-      name: 'ToolHiveApiError',
-      status: 400,
-      message: expect.stringContaining(`group 'nope' does not exist`),
+    // The kick-off resolves for both — the REST answer arrives in the background.
+    await expect(api.updateWorkload('exa', {})).resolves.toEqual({ name: 'exa' });
+    await expect(api.updateWorkload('ghost', {})).resolves.toEqual({ name: 'ghost' });
+    await new Promise(r => setTimeout(r, 0));
+    expect((await api.getServerInfo()).edits).toEqual([
+      { name: 'exa', state: 'failed', error: expect.stringContaining(`group 'nope' does not exist`) },
+      { name: 'ghost', state: 'failed', error: expect.stringContaining('404') },
+    ]);
+  });
+
+  test('failed background edit surfaces via getServerInfo and is dismissible', async () => {
+    const err = new ToolHiveApiError(500, 'image pull failed', 'POST', '/api/v1beta/workloads/bad/edit');
+    const { api } = setup({ updateWorkload: vi.fn().mockRejectedValue(err) });
+    await api.updateWorkload('bad', {});
+    await new Promise(r => setTimeout(r, 0));
+    expect((await api.getServerInfo()).edits).toEqual([
+      { name: 'bad', state: 'failed', error: expect.stringContaining('image pull failed') },
+    ]);
+    await api.dismissEdit('bad');
+    expect((await api.getServerInfo()).edits).toBeUndefined();
+  });
+
+  test('a pending edit is not dismissible — only a failed entry is', async () => {
+    const { api } = setup({ updateWorkload: vi.fn().mockReturnValue(new Promise(() => {})) });
+    await api.updateWorkload('busy', {});
+    await api.dismissEdit('busy');
+    expect((await api.getServerInfo()).edits).toEqual([{ name: 'busy', state: 'editing' }]);
+  });
+
+  test('background edits and creates coexist in getServerInfo', async () => {
+    const { api } = setup({
+      updateWorkload: vi.fn().mockReturnValue(new Promise(() => {})),
+      createWorkload: vi.fn().mockReturnValue(new Promise(() => {})),
     });
-    await expect(api.updateWorkload('ghost', {})).rejects.toMatchObject({ name: 'ToolHiveApiError', status: 404 });
+    await api.updateWorkload('exa', {});
+    await api.createWorkload({ name: 'fresh', image: 'mcp/fetch' });
+    const { edits, creates } = await api.getServerInfo();
+    expect(creates).toEqual([{ name: 'fresh', state: 'creating' }]);
+    expect(edits).toEqual([{ name: 'exa', state: 'editing' }]);
   });
 
   test('getWorkloadConfig and exportWorkload delegate to the client', async () => {

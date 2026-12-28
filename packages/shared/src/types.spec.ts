@@ -9,7 +9,9 @@ import {
   ToolHiveNoServerError,
   ToolHiveRegistryError,
   type BulkStartResult,
+  type CreateStatus,
   type CreateWorkloadRequest,
+  type EditStatus,
   type LogsPayload,
   type RegistryAuthStatus,
   type RegistryGroup,
@@ -265,14 +267,36 @@ describe('types compile-time usage', () => {
     ]).toHaveLength(7);
   });
 
+  test('AE: EditStatus mirrors CreateStatus for background edits; ServerInfo.edits stays optional', () => {
+    const editing: EditStatus = { name: 'slack', state: 'editing' };
+    const failed: EditStatus = {
+      name: 'slack',
+      state: 'failed',
+      error: `POST /api/v1beta/workloads/slack/edit failed: 400 group 'nope' does not exist`,
+    };
+    const info: ServerInfo = { mode: 'discovered', edits: [editing, failed] };
+    expect(info.edits?.map(e => e.state)).toEqual(['editing', 'failed']);
+    expect(info.edits?.[1].error).toContain('400');
+    // The states stay operation-specific: EditStatus never admits 'creating', CreateStatus never
+    // 'editing' — a consumer of either list can branch on the full union without dead cases.
+    expectTypeOf<EditStatus['state']>().toEqualTypeOf<'editing' | 'failed'>();
+    expectTypeOf<CreateStatus['state']>().toEqualTypeOf<'creating' | 'failed'>();
+    // Additive: ServerInfo without edits keeps compiling and reads as "no edit in flight".
+    const legacy: ServerInfo = { mode: 'none' };
+    expect(legacy.edits).toBeUndefined();
+  });
+
   test('redesign API signatures match the spike-documented shapes and stay additive', () => {
     expectTypeOf<ToolHiveRedesignApi>().toExtend<ToolHiveApi>();
     expectTypeOf<ToolHiveRedesignApi['bulkStartWorkloads']>().toEqualTypeOf<
       (names: string[]) => Promise<BulkStartResult[]>
     >();
+    // H1-A: edit is kick-off — the RPC proves the edit was queued, never acceptance; the REST
+    // {name, port} acceptance is observed by the background task and surfaces via edits[]/poll.
     expectTypeOf<ToolHiveRedesignApi['updateWorkload']>().toEqualTypeOf<
-      (name: string, request: UpdateWorkloadRequest) => Promise<{ name: string; port: number }>
+      (name: string, request: UpdateWorkloadRequest) => Promise<{ name: string }>
     >();
+    expectTypeOf<ToolHiveRedesignApi['dismissEdit']>().toEqualTypeOf<(name: string) => Promise<void>>();
     expectTypeOf<ToolHiveRedesignApi['getWorkloadConfig']>().toEqualTypeOf<(name: string) => Promise<WorkloadConfig>>();
     expectTypeOf<ToolHiveRedesignApi['exportWorkload']>().toEqualTypeOf<(name: string) => Promise<unknown>>();
     expectTypeOf<ToolHiveRedesignApi['listGroups']>().toEqualTypeOf<() => Promise<RegistryGroup[]>>();
@@ -296,6 +320,7 @@ describe('types compile-time usage', () => {
         keyof ToolHiveApi,
         | 'bulkStartWorkloads'
         | 'updateWorkload'
+        | 'dismissEdit'
         | 'getWorkloadConfig'
         | 'exportWorkload'
         | 'listGroups'

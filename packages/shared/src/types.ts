@@ -360,11 +360,29 @@ export interface ServerInfo {
   starting?: true;
   /** Background workload creates (image pull can take minutes): pending and failed only; success drops the entry. */
   creates?: CreateStatus[];
+  /**
+   * Background workload edits (POST /workloads/{name}/edit pulls the image before answering):
+   * pending ('editing') and failed only; success DROPS the entry — the workload list poll shows
+   * the starting → running swap instead. Same lifecycle rules as `creates`.
+   */
+  edits?: EditStatus[];
 }
 
 export interface CreateStatus {
   name: string;
   state: 'creating' | 'failed';
+  error?: string;
+}
+
+/**
+ * Background edit status (H1-A): the `creates[]` pattern applied to edits. Kept a SEPARATE
+ * interface from CreateStatus on purpose — the lifecycle is identical but the states are
+ * operation-specific ('editing', never 'creating'), and widening CreateStatus.state to carry
+ * 'editing' would force every creates[] consumer to handle a state that can never occur there.
+ */
+export interface EditStatus {
+  name: string;
+  state: 'editing' | 'failed';
   error?: string;
 }
 

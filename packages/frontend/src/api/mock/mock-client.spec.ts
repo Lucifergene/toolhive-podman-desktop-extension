@@ -37,6 +37,7 @@ const FULL_SURFACE = [
   'updateConfiguration',
   'bulkStartWorkloads',
   'updateWorkload',
+  'dismissEdit',
   'getWorkloadConfig',
   'exportWorkload',
   'listGroups',
@@ -188,25 +189,33 @@ describe('mock edit round-trip (updateWorkload / getWorkloadConfig / exportWorkl
     const config: WorkloadConfig = await client.getWorkloadConfig('playwright');
     const { name, ...request } = config;
     const update: UpdateWorkloadRequest = request;
-    const result = await client.updateWorkload(name, update);
-    expect(result).toEqual({ name: 'playwright', port: 60045 });
-    await vi.advanceTimersByTimeAsync(300);
+    // Kick-off only: the promise proves the edit was queued, never acceptance or running.
+    expect(await client.updateWorkload(name, update)).toEqual({ name: 'playwright' });
+    await vi.advanceTimersByTimeAsync(600); // acceptance (300) then the swap's start (300)
     await expect(client.getWorkloadStatus('playwright')).resolves.toEqual({ status: 'running' });
+    const updated = (await client.getWorkloads()).find(w => w.name === 'playwright');
+    expect(updated?.port).toBe(60045); // preserved: the echoed proxy_port rides the round-trip
   });
 
   test('updateWorkload is a full-replace recreate with upstream semantics', async () => {
     const client = createMockToolHiveClient({ transitionDelayMs: 300 });
-    // Group must already exist; a missing group resets to default; port 0/omitted preserves the port;
-    // network_isolation omitted means ON.
+    // Group must already exist; a missing group resets to default; port 0/omitted preserves the
+    // port; network_isolation omitted means ON. REST failures are BACKGROUND outcomes now: they
+    // land in the edit entry, never in the kick-off promise.
     await expect(
       client.updateWorkload('kubernetes-server', { image: 'ghcr.io/x/new:1', group: 'nope' }),
-    ).rejects.toMatchObject({ status: 400 });
-    const { port } = await client.updateWorkload('kubernetes-server', {
+    ).resolves.toEqual({ name: 'kubernetes-server' });
+    await vi.advanceTimersByTimeAsync(300);
+    expect((await client.getServerInfo()).edits).toEqual([
+      { name: 'kubernetes-server', state: 'failed', error: expect.stringContaining(`group 'nope' does not exist`) },
+    ]);
+    // A failed entry does not block a retry: only an in-flight edit does.
+    await client.dismissEdit('kubernetes-server');
+    await client.updateWorkload('kubernetes-server', {
       image: 'ghcr.io/x/new:1',
       tools: ['list', 'get'],
     });
-    expect(port).toBe(64397);
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(600);
     const updated = (await client.getWorkloads()).find(w => w.name === 'kubernetes-server');
     expect(updated).toMatchObject({
       package: 'ghcr.io/x/new:1',
@@ -217,12 +226,56 @@ describe('mock edit round-trip (updateWorkload / getWorkloadConfig / exportWorkl
     });
     const echo = await client.getWorkloadConfig('kubernetes-server');
     expect(echo.network_isolation).toBe(true);
-    // Editing into a remote workload flips the remote markers.
+    // Editing into a remote workload flips the remote markers once the edit applies.
     await client.updateWorkload('playwright', { url: 'https://mcp.example.test/pw', transport: 'streamable-http' });
+    await vi.advanceTimersByTimeAsync(600);
     const asRemote = (await client.getWorkloads()).find(w => w.name === 'playwright');
     expect(asRemote?.remote).toBe(true);
     expect(asRemote?.package).toBe('remote');
-    await expect(client.updateWorkload('ghost', { image: 'x:1' })).rejects.toMatchObject({ status: 404 });
+    // A ghost edit kicks off too, and its typed 404 lands in the entry.
+    await expect(client.updateWorkload('ghost', { image: 'x:1' })).resolves.toEqual({ name: 'ghost' });
+    await vi.advanceTimersByTimeAsync(300);
+    expect((await client.getServerInfo()).edits).toEqual([
+      { name: 'ghost', state: 'failed', error: expect.stringContaining('404') },
+    ]);
+  });
+
+  test('updateWorkload kicks off: edits reports the in-flight edit and drops the entry on success', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10 });
+    await client.updateWorkload('playwright', { image: 'mcr.microsoft.com/playwright/mcp:latest' });
+    expect((await client.getServerInfo()).edits).toEqual([{ name: 'playwright', state: 'editing' }]);
+    // The duplicate guard mirrors the backend's synchronous rejection.
+    await expect(client.updateWorkload('playwright', {})).rejects.toThrow(/already being edited/);
+    // Until acceptance the workload keeps its current status (upstream pulls the image first).
+    await expect(client.getWorkloadStatus('playwright')).resolves.toEqual({ status: 'stopped' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await client.getServerInfo()).edits ?? []).toHaveLength(0);
+    await expect(client.getWorkloadStatus('playwright')).resolves.toEqual({ status: 'starting' });
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(client.getWorkloadStatus('playwright')).resolves.toEqual({ status: 'running' });
+  });
+
+  test('editOutcome=fail surfaces a failed entry dismissEdit clears', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10, editOutcome: 'fail' });
+    await client.updateWorkload('playwright', { image: 'x:1' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await client.getServerInfo()).edits).toEqual([
+      { name: 'playwright', state: 'failed', error: 'edit failed: simulated failure' },
+    ]);
+    // The edit never applied: the workload keeps its pre-edit state.
+    await expect(client.getWorkloadStatus('playwright')).resolves.toEqual({ status: 'stopped' });
+    await client.dismissEdit('playwright');
+    expect((await client.getServerInfo()).edits ?? []).toHaveLength(0);
+  });
+
+  test('editOutcome=stay-pending keeps the entry editing and not dismissible', async () => {
+    const client = createMockToolHiveClient({ transitionDelayMs: 10, editOutcome: 'stay-pending' });
+    await client.updateWorkload('playwright', { image: 'x:1' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await client.getServerInfo()).edits).toEqual([{ name: 'playwright', state: 'editing' }]);
+    // A pending edit must run its course: dismissEdit only clears failed entries.
+    await client.dismissEdit('playwright');
+    expect((await client.getServerInfo()).edits).toEqual([{ name: 'playwright', state: 'editing' }]);
   });
 
   test('exportWorkload returns an opaque redacted blob; unknown names reject', async () => {

@@ -6,6 +6,7 @@ import {
   type BulkStartResult,
   type CreateStatus,
   type CreateWorkloadRequest,
+  type EditStatus,
   type LogsPayload,
   type RegistryAuthStatus,
   type RegistryErrorCode,
@@ -56,6 +57,10 @@ import {
  *   names with unknown names (404 per item).
  * - `createOutcome`: what `createWorkload` does — 'succeed' (default), 'fail' (the create
  *   entry turns failed and surfaces via `getServerInfo().creates`), or 'stay-pending'.
+ * - `editOutcome`: what `updateWorkload` does — 'succeed' (default), 'fail' (the edit entry
+ *   turns failed and surfaces via `getServerInfo().edits`), or 'stay-pending'. Mirrors the
+ *   real backend's H1-A kick-off: the workload keeps its current status until the edit is
+ *   accepted, then swaps to `starting` → `running`.
  * - `registryAuth` / `registryError`: the registry auth state to start from, and an optional
  *   structured error code that makes `listRegistry`/`searchRegistry` reject with
  *   `ToolHiveRegistryError` (503, or 502 for registry_legacy_format).
@@ -81,6 +86,8 @@ export interface MockScenario {
   startFailures?: Record<string, { status?: number; message: string }>;
   /** What createWorkload does. @default 'succeed' */
   createOutcome?: 'succeed' | 'fail' | 'stay-pending';
+  /** What updateWorkload does. @default 'succeed' */
+  editOutcome?: 'succeed' | 'fail' | 'stay-pending';
   /** Initial registry auth status. @default { auth_status: 'none', auth_type: '' } (live-probed) */
   registryAuth?: RegistryAuthStatus;
   /** When set, listRegistry/searchRegistry/refreshRegistry reject with this structured registry error. */
@@ -91,6 +98,8 @@ export interface MockScenario {
   volumeSelectionPath?: string;
   /** Pre-loaded create entries surfaced via getServerInfo().creates. */
   creates?: CreateStatus[];
+  /** Pre-loaded edit entries surfaced via getServerInfo().edits. */
+  edits?: EditStatus[];
 }
 
 type VolumePickerOperation = { state: 'pending' } | { state: 'selected'; path: string } | { state: 'cancelled' };
@@ -101,6 +110,7 @@ interface MockState {
   groups: RegistryGroup[];
   registryAuth: RegistryAuthStatus;
   creates: Map<string, CreateStatus>;
+  edits: Map<string, EditStatus>;
   volumeSelections: Map<string, VolumePickerOperation>;
   portSequence: number;
   operationSequence: number;
@@ -110,6 +120,7 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
   const dataset: MockDataset = scenario.dataset ?? 'mockup';
   const delayMs = scenario.transitionDelayMs ?? 300;
   const createOutcome = scenario.createOutcome ?? 'succeed';
+  const editOutcome = scenario.editOutcome ?? 'succeed';
   const volumeOutcome = scenario.volumeSelectionOutcome ?? 'selected';
 
   const state: MockState = {
@@ -118,6 +129,7 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
     groups: clone(MOCK_GROUPS),
     registryAuth: clone(scenario.registryAuth ?? MOCK_REGISTRY_AUTH_STATUS),
     creates: new Map((scenario.creates ?? []).map(create => [create.name, clone(create)])),
+    edits: new Map((scenario.edits ?? []).map(edit => [edit.name, clone(edit)])),
     volumeSelections: new Map(),
     portSequence: 21000,
     operationSequence: 0,
@@ -434,48 +446,91 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
       return Promise.resolve();
     },
 
-    async updateWorkload(name: string, request: UpdateWorkloadRequest): Promise<{ name: string; port: number }> {
-      const workload = find(name);
-      if (!workload) throw notFound(name);
-      if (request.group !== undefined && !state.groups.some(g => g.name === request.group)) {
-        throw new ToolHiveApiError(
-          400,
-          `group '${request.group}' does not exist`,
-          'POST',
-          `/api/v1beta/workloads/${name}/edit`,
-        );
+    /**
+     * H1-A kick-off, mirroring the real backend: the edit entry appears in getServerInfo().edits
+     * immediately, the workload KEEPS its current status until the edit is accepted (upstream
+     * validates + pulls the image first), then the swap applies (starting → running per
+     * transitionDelayMs). REST-shaped failures (404 ghost, 400 unknown group) and the scripted
+     * editOutcome land in the entry's error — never in the kick-off promise, which rejects only
+     * when an edit is already in flight for that name (the backend's synchronous guard).
+     */
+    updateWorkload(name: string, request: UpdateWorkloadRequest): Promise<{ name: string }> {
+      if (state.edits.get(name)?.state === 'editing') {
+        return Promise.reject(new Error(`workload ${name} is already being edited`));
       }
-      // Full-replace recreate with upstream UpdateWorkload semantics: stop → delete → recreate → start.
-      // network_isolation omitted means ON (upstream nil handling); port 0/omitted preserves the port.
-      const port =
-        request.proxy_port && request.proxy_port > 0 ? request.proxy_port : (workload.port ?? ++state.portSequence);
-      const becomesRemote = request.url !== undefined;
-      const recreated: Workload = {
-        name,
-        package: becomesRemote ? 'remote' : (request.image ?? workload.package),
-        url: `http://127.0.0.1:${port}/mcp`,
-        port,
-        transport_type: request.transport ?? workload.transport_type,
-        proxy_mode: request.proxy_mode ?? workload.proxy_mode,
-        status: 'starting',
-        created_at: MOCK_NOW,
-        labels: workload.labels,
-        group: request.group ?? 'default',
-        ...(becomesRemote ? { remote: true as const } : {}),
-        started_at: CONTRACTS.zeroTimestampSentinel,
-        ...(Array.isArray(request.tools) ? { tools: request.tools } : {}),
-      };
-      state.workloads = state.workloads.map(w => (w.name === name ? recreated : w));
-      state.configs[name] = {
-        ...clone(request),
-        name,
-        proxy_port: port,
-        network_isolation: request.network_isolation ?? true,
-      };
-      completeAfterDelay(name, w => {
-        w.status = 'running';
-      });
-      return { name, port };
+      const entry: EditStatus = { name, state: 'editing' };
+      state.edits.set(name, entry);
+
+      setTimeout(() => {
+        if (state.edits.get(name) !== entry) return;
+        const workload = find(name);
+        if (!workload) {
+          state.edits.set(name, {
+            name,
+            state: 'failed',
+            error: new ToolHiveApiError(404, 'workload not found', 'POST', `/api/v1beta/workloads/${name}/edit`)
+              .message,
+          });
+          return;
+        }
+        if (request.group !== undefined && !state.groups.some(g => g.name === request.group)) {
+          state.edits.set(name, {
+            name,
+            state: 'failed',
+            error: new ToolHiveApiError(
+              400,
+              `group '${request.group}' does not exist`,
+              'POST',
+              `/api/v1beta/workloads/${name}/edit`,
+            ).message,
+          });
+          return;
+        }
+        if (editOutcome === 'fail') {
+          state.edits.set(name, { name, state: 'failed', error: 'edit failed: simulated failure' });
+          return; // the edit never applied: the workload is untouched
+        }
+        if (editOutcome === 'stay-pending') return;
+        // ACCEPTED: drop the entry and apply the swap — from here the workload list is the
+        // source of truth (full-replace recreate: stop → delete → recreate → start; port 0/
+        // omitted preserves the port; network_isolation omitted means ON).
+        state.edits.delete(name);
+        const port =
+          request.proxy_port && request.proxy_port > 0 ? request.proxy_port : (workload.port ?? ++state.portSequence);
+        const becomesRemote = request.url !== undefined;
+        const recreated: Workload = {
+          name,
+          package: becomesRemote ? 'remote' : (request.image ?? workload.package),
+          url: `http://127.0.0.1:${port}/mcp`,
+          port,
+          transport_type: request.transport ?? workload.transport_type,
+          proxy_mode: request.proxy_mode ?? workload.proxy_mode,
+          status: 'starting',
+          created_at: MOCK_NOW,
+          labels: workload.labels,
+          group: request.group ?? 'default',
+          ...(becomesRemote ? { remote: true as const } : {}),
+          started_at: CONTRACTS.zeroTimestampSentinel,
+          ...(Array.isArray(request.tools) ? { tools: request.tools } : {}),
+        };
+        state.workloads = state.workloads.map(w => (w.name === name ? recreated : w));
+        state.configs[name] = {
+          ...clone(request),
+          name,
+          proxy_port: port,
+          network_isolation: request.network_isolation ?? true,
+        };
+        completeAfterDelay(name, w => {
+          w.status = 'running';
+        });
+      }, delayMs);
+
+      return Promise.resolve({ name });
+    },
+
+    dismissEdit(name: string): Promise<void> {
+      if (state.edits.get(name)?.state === 'failed') state.edits.delete(name);
+      return Promise.resolve();
     },
 
     async getWorkloadConfig(name: string): Promise<WorkloadConfig> {
@@ -546,6 +601,7 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
     async getServerInfo(): Promise<ServerInfo> {
       const info: ServerInfo = clone(MOCK_SERVER_INFO);
       if (state.creates.size) info.creates = [...state.creates.values()].map(c => clone(c));
+      if (state.edits.size) info.edits = [...state.edits.values()].map(e => clone(e));
       return info;
     },
 

@@ -31,6 +31,7 @@ const api = vi.hoisted(() => ({
   startServer: vi.fn(),
   getConfiguration: vi.fn(),
   dismissCreate: vi.fn(),
+  dismissEdit: vi.fn(),
   getWorkloadConfig: vi.fn(),
   updateWorkload: vi.fn(),
   listGroups: vi.fn(),
@@ -144,8 +145,9 @@ beforeEach(() => {
   api.startServer.mockResolvedValue({ starting: true });
   api.getConfiguration.mockResolvedValue({ connectOnly: false });
   api.dismissCreate.mockResolvedValue(undefined);
+  api.dismissEdit.mockResolvedValue(undefined);
   api.getWorkloadConfig.mockResolvedValue({ name: 'alpha', image: 'img/alpha', group: 'default' });
-  api.updateWorkload.mockResolvedValue({ name: 'alpha', port: 61863 });
+  api.updateWorkload.mockResolvedValue({ name: 'alpha' });
   api.listGroups.mockResolvedValue([{ name: 'default', registered_clients: [] }]);
   api.createGroup.mockResolvedValue({ name: 'qa' });
   api.deleteGroup.mockResolvedValue(undefined);
@@ -679,6 +681,28 @@ describe('Workloads', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Dismiss create error for bad' }));
     expect(api.dismissCreate).toHaveBeenCalledWith('bad');
     expect(screen.queryByTestId('create-error')).toBeNull();
+  });
+
+  test('pending edit shows an edit-pending banner that clears when the edit completes', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', edits: [{ name: 'alpha', state: 'editing' }] });
+    await mountWith();
+    expect(screen.getByTestId('edit-pending')).toHaveTextContent('Editing alpha');
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+    await tick(2000);
+    expect(screen.queryByTestId('edit-pending')).toBeNull();
+  });
+
+  test('failed edit shows a dismissible error banner', async () => {
+    api.getServerInfo.mockResolvedValue({
+      mode: 'discovered',
+      edits: [{ name: 'bad', state: 'failed', error: 'edit failed: simulated failure' }],
+    });
+    await mountWith();
+    expect(screen.getByTestId('edit-error')).toHaveTextContent('edit failed: simulated failure');
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Dismiss edit error for bad' }));
+    expect(api.dismissEdit).toHaveBeenCalledWith('bad');
+    expect(screen.queryByTestId('edit-error')).toBeNull();
   });
 });
 
@@ -1466,7 +1490,7 @@ describe('Workload edit & groups entry points (F5)', () => {
     expect(api.getWorkloadConfig).toHaveBeenCalledWith('github');
   });
 
-  test('a running workload edit requires the downtime acknowledgement; acceptance closes the dialog and the poll shows starting → running', async () => {
+  test('a running workload edit requires the downtime acknowledgement; kick-off closes the dialog and the poll shows starting → running', async () => {
     useMockClient();
     render(Workloads);
     await tick(0);
@@ -1491,7 +1515,7 @@ describe('Workload edit & groups entry points (F5)', () => {
     expect(request.group).toBe('default');
     expect(request.network_isolation).toBe(true); // ALWAYS explicit
     expect(screen.queryByTestId('edit-configuration-dialog')).toBeNull();
-    // ACCEPTED ≠ RUNNING: the table poll observes starting → running with the new group.
+    // KICK-OFF ≠ RUNNING: the table poll observes starting → running with the new group.
     await tick(2000);
     expect(within(rowOf('kubernetes-server')).getByTestId('row-status')).toHaveTextContent('running');
     expect(rowOf('kubernetes-server')).not.toHaveTextContent('engineering');
@@ -1508,7 +1532,44 @@ describe('Workload edit & groups entry points (F5)', () => {
     expect(screen.getByTestId('edit-submit')).toBeEnabled();
   });
 
-  test('an RPC timeout during the edit shows honest still-in-progress copy, never an error', async () => {
+  test('an edit kicked off from the dialog surfaces the edit-pending banner, then clears on success', async () => {
+    useMockClient({ transitionDelayMs: 300 });
+    render(Workloads);
+    await tick(0);
+
+    await openEditDialog('playwright');
+    await fireEvent.click(screen.getByTestId('edit-submit'));
+    await tick(0);
+
+    // Kick-off closes the dialog; the banner tracks the in-flight edit (image-pull phase).
+    expect(screen.queryByTestId('edit-configuration-dialog')).toBeNull();
+    expect(screen.getByTestId('edit-pending')).toHaveTextContent('Editing playwright');
+    // The workload keeps its pre-edit status until the edit is accepted.
+    expect(within(rowOf('playwright')).getByTestId('row-status')).toHaveTextContent('stopped');
+    await tick(2000); // next poll: the entry dropped at acceptance, the swap is under way
+    expect(screen.queryByTestId('edit-pending')).toBeNull();
+    await tick(2000);
+    expect(within(rowOf('playwright')).getByTestId('row-status')).toHaveTextContent('running');
+  });
+
+  test('a failed edit from the dialog surfaces the dismissible edit-error banner', async () => {
+    useMockClient({ editOutcome: 'fail' });
+    render(Workloads);
+    await tick(0);
+
+    await openEditDialog('playwright');
+    await fireEvent.click(screen.getByTestId('edit-submit'));
+    await tick(0);
+    expect(screen.queryByTestId('edit-configuration-dialog')).toBeNull();
+
+    await tick(2000); // the failed entry arrives with the next poll
+    expect(screen.getByTestId('edit-error')).toHaveTextContent('edit failed: simulated failure');
+    await fireEvent.click(screen.getByRole('button', { name: 'Dismiss edit error for playwright' }));
+    expect(api.dismissEdit).toHaveBeenCalledWith('playwright');
+    expect(screen.queryByTestId('edit-error')).toBeNull();
+  });
+
+  test('a kick-off rejection shows the error in the dialog — no RPC-timeout special case remains', async () => {
     useMockClient();
     render(Workloads);
     await tick(0);
@@ -1518,8 +1579,8 @@ describe('Workload edit & groups entry points (F5)', () => {
     await fireEvent.click(screen.getByTestId('edit-submit'));
     await tick(0);
 
-    expect(screen.getByTestId('edit-timeout-note')).toHaveTextContent(/still in progress/i);
-    expect(screen.queryByTestId('edit-error')).toBeNull();
+    expect(screen.getByTestId('edit-error')).toHaveTextContent('Timeout');
+    expect(screen.queryByTestId('edit-timeout-note')).toBeNull();
     expect(screen.getByTestId('edit-configuration-dialog')).toBeInTheDocument();
   });
 

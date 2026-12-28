@@ -5,6 +5,7 @@ import {
   type BulkStartResult,
   type CreateStatus,
   type CreateWorkloadRequest,
+  type EditStatus,
   type LogsPayload,
   type RegistryAuthStatus,
   type RegistryGroup,
@@ -259,6 +260,8 @@ export class ToolHiveApiImpl implements ToolHiveRedesignApi {
   private readonly installer: ToolHiveApiImplOptions['installer'];
   /** Background creates keyed by workload name (pending + failed); merged into getServerInfo(). */
   private readonly creates = new Map<string, CreateStatus>();
+  /** Background edits keyed by workload name (pending + failed); merged into getServerInfo(). */
+  private readonly edits = new Map<string, EditStatus>();
   /** Native user-waiting path selection is independent of create progress and never enters ServerInfo. */
   private readonly volumePickerOperations = new Map<string, VolumePickerOperation>();
   private readonly pickHostPath: ToolHiveApiImplOptions['pickHostPath'];
@@ -318,22 +321,45 @@ export class ToolHiveApiImpl implements ToolHiveRedesignApi {
   }
 
   /**
-   * Full-replace edit (POST /workloads/{name}/edit): the workload is stopped, deleted, recreated and
-   * started — editing a running workload is allowed but always causes downtime, and the swap is
-   * asynchronous. The promise resolves at the 200 {name, port} ACCEPTANCE and never waits for the
-   * workload to reach running (kick-off semantics: poll getWorkloads/getWorkloadStatus for
-   * starting→running; this method issues no status calls of its own). The name is immutable and comes
-   * from the path argument; `network_isolation` MUST be explicit in the request (omitted ⇒ ON
-   * upstream); the group must already exist (400 otherwise); port 0/omitted preserves the port.
-   *
-   * F5/F6 note: upstream validates + pulls the image synchronously before answering (edit route =
-   * long-running class, see EDIT_TIMEOUT_MS). An edit that keeps the existing image answers in well
-   * under the RPC window; an edit that switches to an uncached image can outlast it, in which case
-   * the webview's await falls through to its timeout — observe the outcome via status polling, never
-   * via this promise alone.
+   * Full-replace edit (POST /workloads/{name}/edit) as kick-off (H1-A — the creates[] pattern for
+   * edits): upstream validates and PULLS THE IMAGE before answering — minutes for an uncached
+   * image, far past the 10s RPC window — so the REST call (EDIT_TIMEOUT_MS 7min) runs in the
+   * background and this RPC resolves immediately with {name}. The workload is stopped, deleted,
+   * recreated and started by the swap; editing a running workload is allowed but always causes
+   * downtime. getServerInfo().edits reports the in-flight edit and any failure (REST 400/404/
+   * transport land in the entry's error); success DROPS the entry — the workload list poll is the
+   * source of truth for starting → running (this method issues no status calls of its own). The
+   * promise proves kick-off ONLY, never acceptance: the REST 200 {name, port} acceptance is
+   * observed by the background task alone. The name is immutable and comes from the path
+   * argument; `network_isolation` MUST be explicit in the request (omitted ⇒ ON upstream); the
+   * group must already exist (400 otherwise). A synchronous failure (no server, or an edit
+   * already in flight for that name) still rejects the RPC — every REST-layer failure does not.
    */
-  updateWorkload(name: string, request: UpdateWorkloadRequest): Promise<{ name: string; port: number }> {
-    return withClient(this.manager, c => c.updateWorkload(name, request));
+  updateWorkload(name: string, request: UpdateWorkloadRequest): Promise<{ name: string }> {
+    return withClient(this.manager, async c => {
+      if (this.edits.get(name)?.state === 'editing') {
+        throw new Error(`workload ${name} is already being edited`);
+      }
+      const entry: EditStatus = { name, state: 'editing' };
+      this.edits.set(name, entry);
+
+      // Kick-off: never awaited on the RPC path. The identity check keeps a late settle from
+      // clobbering a newer edit's entry (the same guard the create orchestrator uses).
+      c.updateWorkload(name, request).then(
+        () => {
+          if (this.edits.get(name) === entry) this.edits.delete(name);
+        },
+        err => {
+          if (this.edits.get(name) === entry) this.edits.set(name, { name, state: 'failed', error: errMessage(err) });
+        },
+      );
+      return { name };
+    });
+  }
+
+  /** Mirrors dismissCreate: only a FAILED entry is dismissible; a pending edit must run its course. */
+  async dismissEdit(name: string): Promise<void> {
+    if (this.edits.get(name)?.state === 'failed') this.edits.delete(name);
   }
 
   /**
@@ -570,9 +596,9 @@ export class ToolHiveApiImpl implements ToolHiveRedesignApi {
       ...base,
       capabilities: getToolHiveCapabilities(base.thvVersion),
     };
-    const info: ServerInfo = this.creates.size
-      ? { ...infoWithCapabilities, creates: [...this.creates.values()].map(c => ({ ...c })) }
-      : infoWithCapabilities;
+    let info: ServerInfo = infoWithCapabilities;
+    if (this.creates.size) info = { ...info, creates: [...this.creates.values()].map(c => ({ ...c })) };
+    if (this.edits.size) info = { ...info, edits: [...this.edits.values()].map(e => ({ ...e })) };
     if (!this.installState) return info;
     const merged: ServerInfo = { ...info, installState: this.installState };
     if (this.installError) merged.installError = this.installError;

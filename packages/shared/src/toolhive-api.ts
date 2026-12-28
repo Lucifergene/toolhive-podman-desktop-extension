@@ -75,14 +75,20 @@ export interface ToolHiveRedesignApi extends ToolHiveApi {
    */
   bulkStartWorkloads(names: string[]): Promise<BulkStartResult[]>;
   /**
-   * Full-replace edit (POST /workloads/{name}/edit): the workload is stopped, deleted, recreated
-   * and started — editing a running workload is allowed but always causes downtime, and the swap
-   * is asynchronous (poll status; the promise only proves the request was accepted). The name is
-   * immutable and comes from the path argument. `network_isolation` MUST be sent explicitly
-   * (omitted means ON upstream). The group must already exist. Re-auth/credential changes ride
-   * via oauth_config secret references; there is NO per-workload re-auth endpoint — use restart.
+   * Full-replace edit (POST /workloads/{name}/edit), KICK-OFF ONLY (H1-A — the creates[]
+   * pattern for edits): upstream validates and PULLS THE IMAGE before answering, which can take
+   * minutes — far past the 10s RPC window — so the REST call runs in the background exactly like
+   * createWorkload. The promise resolves as soon as the edit is queued (proof of kick-off ONLY,
+   * never acceptance or success): getServerInfo().edits reports the in-flight edit and any
+   * failure (REST 400/404/transport land in the entry's error), and success DROPS the entry —
+   * poll getWorkloads for the starting → running swap. The name is immutable and comes from the
+   * path argument. `network_isolation` MUST be sent explicitly (omitted means ON upstream). The
+   * group must already exist. The kick-off itself rejects only for synchronous problems (no
+   * server, or an edit already in flight for that name).
    */
-  updateWorkload(name: string, request: UpdateWorkloadRequest): Promise<{ name: string; port: number }>;
+  updateWorkload(name: string, request: UpdateWorkloadRequest): Promise<{ name: string }>;
+  /** Clears a failed edit entry from getServerInfo().edits. */
+  dismissEdit(name: string): Promise<void>;
   /**
    * The GET /workloads/{name} run-config echo: the canonical edit round-trip source
    * (getWorkloadConfig → mutate → updateWorkload). Completely different schema from the list

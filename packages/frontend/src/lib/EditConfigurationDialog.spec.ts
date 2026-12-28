@@ -59,7 +59,7 @@ beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset());
   api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: caps() });
   api.getWorkloadConfig.mockResolvedValue(config());
-  api.updateWorkload.mockResolvedValue({ name: 'slack', port: 61863 });
+  api.updateWorkload.mockResolvedValue({ name: 'slack' });
   api.listGroups.mockResolvedValue([
     { name: 'default', registered_clients: [] },
     { name: 'engineering', registered_clients: [] },
@@ -266,21 +266,19 @@ describe('EditConfigurationDialog (F5-01)', () => {
     expect(api.updateWorkload).not.toHaveBeenCalled();
   });
 
-  test('an accepted edit hands off to the parent with the name — never claims more', async () => {
+  test('a kicked-off edit hands off to the parent with the name — never claims more', async () => {
     const { onClose, onSubmitted } = await mountDialog();
     await fireEvent.click(screen.getByTestId('edit-submit'));
     await waitFor(() => expect(onSubmitted).toHaveBeenCalledWith('slack'));
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  test('the RPC-timeout case gets honest still-in-progress copy, never an error claim', async () => {
+  test('no RPC-timeout special case remains: an untyped rejection is a plain error, never a progress claim', async () => {
     api.updateWorkload.mockRejectedValueOnce(new Error('Timeout'));
     const { onSubmitted } = await mountDialog();
     await fireEvent.click(screen.getByTestId('edit-submit'));
-    const note = await screen.findByTestId('edit-timeout-note');
-    expect(note).toHaveTextContent(/still in progress/i);
-    expect(screen.queryByTestId('edit-error')).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await screen.findByTestId('edit-error')).toHaveTextContent('Timeout');
+    expect(screen.queryByTestId('edit-timeout-note')).toBeNull();
     expect(onSubmitted).not.toHaveBeenCalled();
     expect(screen.getByTestId('edit-configuration-dialog')).toBeInTheDocument();
   });

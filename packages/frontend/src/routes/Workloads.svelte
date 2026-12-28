@@ -430,7 +430,7 @@ function openEdit(w: Workload): void {
 function closeEdit(): void {
   editTarget = undefined;
 }
-/** ACCEPTED only: close, refresh and return to the table whose poll shows starting → running. */
+/** KICK-OFF only: close, refresh and return to the table — the edit banners and the row poll show the outcome. */
 function editSubmitted(): void {
   editTarget = undefined;
   void refresh();
@@ -666,10 +666,20 @@ const failedCreates = $derived((serverInfo?.creates ?? []).filter(c => c.state =
 const pendingCreates = $derived(
   (serverInfo?.creates ?? []).filter(c => c.state === 'creating' && !workloads.some(w => w.name === c.name)),
 );
+// H1-A background edits: unlike creates, an edited workload EXISTS throughout the edit, so the
+// pending banner keys on the state alone — it covers the image-pull phase until the entry drops
+// at acceptance (then the row's starting → running poll takes over).
+const failedEdits = $derived((serverInfo?.edits ?? []).filter(e => e.state === 'failed'));
+const pendingEdits = $derived((serverInfo?.edits ?? []).filter(e => e.state === 'editing'));
 
 async function dismissCreate(name: string) {
   if (serverInfo?.creates) serverInfo = { ...serverInfo, creates: serverInfo.creates.filter(c => c.name !== name) };
   await toolhiveClient.dismissCreate(name).catch(() => undefined);
+}
+
+async function dismissEdit(name: string) {
+  if (serverInfo?.edits) serverInfo = { ...serverInfo, edits: serverInfo.edits.filter(e => e.name !== name) };
+  await toolhiveClient.dismissEdit(name).catch(() => undefined);
 }
 
 // --- Table derivations -------------------------------------------------------------------
@@ -920,6 +930,25 @@ $effect(() => {
   {#each pendingCreates as c (c.name)}
     <div role="status" data-testid="create-pending" class="thv-card flex items-center gap-2 p-3">
       <StatusBadge status="starting" /> Creating {c.name}… pulling the image can take a few minutes.
+    </div>
+  {/each}
+
+  {#each failedEdits as e (e.name)}
+    <div role="alert" data-testid="edit-error" class="thv-card thv-alert-error flex items-center gap-3 p-3">
+      <div class="flex-1">
+        <div class="font-semibold" data-alert-title>Could not edit {e.name}</div>
+        <div class="text-sm opacity-80">{e.error ?? 'Unknown error'}</div>
+      </div>
+      <button
+        type="button"
+        class="thv-button"
+        aria-label="Dismiss edit error for {e.name}"
+        onclick={() => dismissEdit(e.name)}>Dismiss</button>
+    </div>
+  {/each}
+  {#each pendingEdits as e (e.name)}
+    <div role="status" data-testid="edit-pending" class="thv-card flex items-center gap-2 p-3">
+      <StatusBadge status="starting" /> Editing {e.name}… pulling an uncached image can take a few minutes.
     </div>
   {/each}
 

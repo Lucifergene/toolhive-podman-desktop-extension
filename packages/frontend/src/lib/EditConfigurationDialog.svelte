@@ -45,11 +45,13 @@ interface ArgumentRow {
  *
  * Editing always stops, deletes, recreates and starts the workload (downtime, spike
  * §1.3); when the current status is `running` the dialog requires an explicit
- * acknowledgement before the submit. `updateWorkload` resolving only proves the edit
- * was ACCEPTED — the parent navigates to the table whose poll shows starting → running.
- * An edit pulling an uncached image can outlast the 10s RPC window: the rejection
- * `Error('Timeout')` means the edit still proceeds, so it is answered with honest
- * "still in progress" copy — never an error claim.
+ * acknowledgement before the submit. `updateWorkload` is KICK-OFF ONLY (H1-A): the
+ * backend issues the edit in the background (an uncached image pull can take minutes,
+ * far past the RPC window) and the promise resolves immediately — the parent closes
+ * the dialog and navigates to the Servers page, where the edit-pending/failed banners
+ * (getServerInfo().edits) and the row's status poll show the real outcome. A rejection
+ * here means the edit never kicked off (server unavailable, or an edit is already in
+ * flight) — it is never an outcome claim about the edit itself.
  */
 let {
   name,
@@ -62,7 +64,7 @@ let {
   /** Exact backend status snapshot at open time; `running` requires the downtime acknowledgement. */
   status: string;
   onClose: () => void;
-  /** Called once the edit is ACCEPTED ({name, port}); the parent closes and navigates. */
+  /** Called once the edit is KICKED OFF; the parent closes and navigates — progress and failure surface via the Servers page's edits[] banners. */
   onSubmitted: (name: string) => void;
 } = $props();
 
@@ -97,7 +99,6 @@ focus.capture();
 
 let pending = $state(false);
 let unavailable = $state(false);
-let timeoutNote = $state(false);
 let fieldError = $state<string>();
 let fieldErrors = $state<Record<string, string>>({});
 let dialogElement = $state<HTMLDivElement | undefined>();
@@ -126,16 +127,6 @@ function errMsg(e: unknown): string {
   if (e instanceof Error) return e.message;
   if (typeof e === 'string') return e;
   return String((e as { message?: string } | undefined)?.message ?? e);
-}
-
-/** The RPC layer's own 10s-window rejection — a plain Error('Timeout'), never a typed class. */
-function isRpcTimeout(e: unknown): boolean {
-  return (
-    errMsg(e) === 'Timeout' &&
-    !(e instanceof ToolHiveConnectionError) &&
-    !(e instanceof ToolHiveNoServerError) &&
-    (e as { name?: string })?.name !== 'ToolHiveApiError'
-  );
 }
 
 onMount(() => {
@@ -340,21 +331,20 @@ async function submit(event?: Event): Promise<void> {
   pending = true;
   fieldError = undefined;
   unavailable = false;
-  timeoutNote = false;
   const request = buildRequest();
   try {
     await toolhiveClient.updateWorkload(name, request);
     if (closed) return;
-    // ACCEPTED only: the lifecycle swap is asynchronous; never claim more than that.
+    // KICK-OFF only: the edit continues in the background; the Servers page banners and the
+    // row's status poll show the outcome — never this promise alone.
     onSubmitted(name);
   } catch (e) {
     if (closed) return;
-    if (isRpcTimeout(e)) {
-      // The edit proceeds server-side; the promise alone is not the outcome.
-      timeoutNote = true;
-    } else if (e instanceof ToolHiveConnectionError || e instanceof ToolHiveNoServerError) {
+    if (e instanceof ToolHiveConnectionError || e instanceof ToolHiveNoServerError) {
       unavailable = true;
     } else {
+      // The edit never kicked off (e.g. an edit is already in flight, or the RPC layer itself
+      // timed out) — a plain error, no outcome claim about the edit.
       fieldError = sanitize(errMsg(e));
     }
   } finally {
@@ -713,17 +703,6 @@ function onDialogKeydown(event: KeyboardEvent): void {
               {/if}
               {#if fieldErrors.group}<span role="alert" class="text-sm text-red-600">{fieldErrors.group}</span>{/if}
             </fieldset>
-          {/if}
-
-          {#if timeoutNote}
-            <div
-              role="status"
-              data-testid="edit-timeout-note"
-              class="mt-4 rounded border border-amber-600 bg-amber-600/10 p-3">
-              The edit is still in progress — this request exceeded the extension's response window, but ToolHive
-              continues stopping, recreating and starting {name} (an uncached image can take minutes). Close this dialog and
-              refresh to observe the new status.
-            </div>
           {/if}
 
           {#if unavailable}
