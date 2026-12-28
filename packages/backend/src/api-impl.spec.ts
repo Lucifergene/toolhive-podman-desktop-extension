@@ -7,7 +7,13 @@ import {
   type CreateWorkloadRequest,
   type UpdateWorkloadRequest,
 } from '/@shared/src/types';
-import { REGISTRY_LOGIN_FAST_WINDOW_MS, ToolHiveApiImpl } from './api-impl';
+import {
+  findWorkloadContainer,
+  REGISTRY_LOGIN_FAST_WINDOW_MS,
+  ToolHiveApiImpl,
+  type ContainerInfoLike,
+  type ContainerNavigation,
+} from './api-impl';
 import { getToolHiveCapabilities } from './create-workload';
 import { REQUEST_TIMEOUT_MS } from './toolhive-rest-client';
 
@@ -15,6 +21,7 @@ function setup(
   clientOverrides: Record<string, unknown> | null = {},
   managerOverrides: Record<string, unknown> = {},
   pickHostPath?: () => Promise<string | undefined>,
+  containerNavigation?: ContainerNavigation,
 ) {
   const client = clientOverrides
     ? {
@@ -36,7 +43,7 @@ function setup(
   return {
     client: client as any,
     manager: manager as any,
-    api: new ToolHiveApiImpl({ manager: manager as any, pickHostPath } as any),
+    api: new ToolHiveApiImpl({ manager: manager as any, pickHostPath, containerNavigation } as any),
   };
 }
 
@@ -967,5 +974,149 @@ describe('ToolHiveApiImpl', () => {
     await new Promise(r => setTimeout(r, 0));
     const failed = await api.getServerInfo();
     expect(failed).toMatchObject({ installState: 'failed', installError: 'boom', noBinary: true });
+  });
+
+  describe('openContainerView', () => {
+    /** A ToolHive-managed primary container, shaped like Podman Desktop's ContainerInfo. */
+    const managed = (name: string, extra: Partial<ContainerInfoLike> = {}): ContainerInfoLike => ({
+      engineId: 'podman-machine',
+      engineName: 'Podman Machine',
+      Id: `id-${name}`,
+      Names: [`/${name}`],
+      Labels: { toolhive: 'true', 'toolhive-basename': name },
+      State: 'running',
+      ...extra,
+    });
+
+    function navigation(containers: ContainerInfoLike[] = []) {
+      return {
+        listContainers: vi.fn().mockResolvedValue(containers),
+        navigateToContainer: vi.fn().mockResolvedValue(undefined),
+        navigateToContainerLogs: vi.fn().mockResolvedValue(undefined),
+        navigateToContainerInspect: vi.fn().mockResolvedValue(undefined),
+        navigateToContainerTerminal: vi.fn().mockResolvedValue(undefined),
+      };
+    }
+
+    test('findWorkloadContainer matches by the toolhive-basename label (leading-slash names normalized)', () => {
+      const container = managed('alpha', { Names: ['/alpha'] });
+      expect(findWorkloadContainer([container], 'alpha')).toEqual({ state: 'matched', container });
+    });
+
+    test('findWorkloadContainer falls back to the exact container name when the label is absent', () => {
+      // Pre-label containers: exact name (with or without the Dockerode slash) still matches.
+      const container = managed('renamed', {
+        Id: 'id-alpha',
+        Names: ['alpha'],
+        Labels: { toolhive: 'true' },
+      });
+      expect(findWorkloadContainer([container], 'alpha')).toEqual({ state: 'matched', container });
+    });
+
+    test('findWorkloadContainer prefers the single running container among same-basename matches', () => {
+      const stopped = managed('alpha', { Id: 'id-stopped', State: 'exited' });
+      const running = managed('alpha', { Id: 'id-running', State: 'running' });
+      expect(findWorkloadContainer([stopped, running], 'alpha')).toEqual({ state: 'matched', container: running });
+    });
+
+    test('findWorkloadContainer never matches auxiliary sidecar containers', () => {
+      // Sidecars carry toolhive=true and basename <workload>-<suffix> plus the auxiliary-workload
+      // flag; even a sidecar whose basename collides with the workload must be skipped.
+      const sidecar = managed('alpha', {
+        Id: 'id-sidecar',
+        Names: ['/alpha-dns'],
+        Labels: { toolhive: 'true', 'toolhive-basename': 'alpha', 'toolhive-auxiliary-workload': 'true' },
+      });
+      expect(findWorkloadContainer([sidecar], 'alpha')).toEqual({ state: 'not-found' });
+    });
+
+    test('findWorkloadContainer never matches unmanaged containers, even with an identical name', () => {
+      const foreign = managed('alpha', { Labels: {} });
+      expect(findWorkloadContainer([foreign], 'alpha')).toEqual({ state: 'not-found' });
+    });
+
+    test('findWorkloadContainer reports ambiguous when no unique match exists', () => {
+      const a = managed('alpha', { Id: 'id-a', engineId: 'podman' });
+      const b = managed('alpha', { Id: 'id-b', engineId: 'docker' });
+      expect(findWorkloadContainer([a, b], 'alpha')).toEqual({ state: 'ambiguous', count: 2 });
+      const stoppedA = { ...a, State: 'exited' };
+      const stoppedB = { ...b, State: 'exited' };
+      expect(findWorkloadContainer([stoppedA, stoppedB], 'alpha')).toEqual({ state: 'ambiguous', count: 2 });
+    });
+
+    test.each([
+      ['container', 'navigateToContainer'],
+      ['logs', 'navigateToContainerLogs'],
+      ['inspect', 'navigateToContainerInspect'],
+      ['terminal', 'navigateToContainerTerminal'],
+    ] as const)('resolves the id and navigates: view %s calls %s', async (view, navigationMethod) => {
+      const nav = navigation([managed('alpha', { Id: 'id-alpha' })]);
+      const { api } = setup({}, {}, undefined, nav);
+      await api.openContainerView('alpha', view);
+      expect(nav.listContainers).toHaveBeenCalledOnce();
+      expect(nav[navigationMethod]).toHaveBeenCalledExactlyOnceWith('id-alpha');
+      // Only the requested destination is ever called.
+      for (const [name, fn] of Object.entries(nav)) {
+        if (name !== navigationMethod && name !== 'listContainers') expect(fn).not.toHaveBeenCalled();
+      }
+    });
+
+    test('rejects with the typed envelope when no container matches', async () => {
+      const { api } = setup({}, {}, undefined, navigation([managed('beta')]));
+      await expect(api.openContainerView('alpha', 'container')).rejects.toMatchObject({
+        name: 'ToolHiveContainerNavigationError',
+        message: expect.stringContaining('workload alpha has no matching container'),
+      });
+    });
+
+    test('rejects with the typed envelope when the match is ambiguous (never picks the first)', async () => {
+      const nav = navigation([
+        managed('alpha', { Id: 'id-a', engineId: 'podman' }),
+        managed('alpha', { Id: 'id-b', engineId: 'docker' }),
+      ]);
+      const { api } = setup({}, {}, undefined, nav);
+      await expect(api.openContainerView('alpha', 'logs')).rejects.toMatchObject({
+        name: 'ToolHiveContainerNavigationError',
+        message: expect.stringContaining('matches 2 containers'),
+      });
+      expect(nav.navigateToContainerLogs).not.toHaveBeenCalled();
+    });
+
+    test('rejects with the typed envelope when listing the engine fails, preserving the cause', async () => {
+      const nav = navigation();
+      nav.listContainers.mockRejectedValue(new Error('engine offline'));
+      const { api } = setup({}, {}, undefined, nav);
+      await expect(api.openContainerView('alpha', 'container')).rejects.toMatchObject({
+        name: 'ToolHiveContainerNavigationError',
+        message: expect.stringContaining('engine offline'),
+      });
+    });
+
+    test('rejects with the typed envelope when the navigation call fails, preserving the cause', async () => {
+      const nav = navigation([managed('alpha')]);
+      nav.navigateToContainer.mockRejectedValue(new Error('Container with id id-alpha cannot be found.'));
+      const { api } = setup({}, {}, undefined, nav);
+      await expect(api.openContainerView('alpha', 'container')).rejects.toMatchObject({
+        name: 'ToolHiveContainerNavigationError',
+        message: expect.stringContaining('Container with id id-alpha cannot be found.'),
+      });
+    });
+
+    test('rejects typed when the Podman Desktop container APIs are not wired', async () => {
+      const { api } = setup(); // no containerNavigation: headless/test context
+      await expect(api.openContainerView('alpha', 'container')).rejects.toMatchObject({
+        name: 'ToolHiveContainerNavigationError',
+        message: expect.stringContaining('not available'),
+      });
+    });
+
+    test('container matching helpers are not exposed as RPC methods', () => {
+      const { api } = setup({}, {}, undefined, navigation());
+      const registeredRpcMethods = Object.getOwnPropertyNames(ToolHiveApiImpl.prototype).filter(
+        name => name !== 'constructor' && typeof api[name as keyof ToolHiveApiImpl] === 'function',
+      );
+      expect(registeredRpcMethods.filter(name => name.startsWith('openContainerViewIn'))).toEqual([]);
+      expect(registeredRpcMethods).toContain('openContainerView');
+    });
   });
 });

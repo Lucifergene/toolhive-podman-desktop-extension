@@ -62,6 +62,16 @@ async function createDashboard(ctx: ExtensionContext, mgr: ServerManager): Promi
         const selected = await extensionApi.window.showOpenDialog({ selectors: ['openFile', 'openDirectory'] });
         return selected?.[0]?.fsPath;
       },
+      // Native container navigation for the ⋮ menu (openContainerView): both APIs exist since
+      // Podman Desktop v1.12.0 (the support floor). listContainers returns containers from every
+      // registered engine in any state; the navigation calls take the container's Id.
+      containerNavigation: {
+        listContainers: () => extensionApi.containerEngine.listContainers(),
+        navigateToContainer: id => extensionApi.navigation.navigateToContainer(id),
+        navigateToContainerLogs: id => extensionApi.navigation.navigateToContainerLogs(id),
+        navigateToContainerInspect: id => extensionApi.navigation.navigateToContainerInspect(id),
+        navigateToContainerTerminal: id => extensionApi.navigation.navigateToContainerTerminal(id),
+      },
       configProvider: {
         get: async section => {
           const cfg = extensionApi.configuration.getConfiguration(section);

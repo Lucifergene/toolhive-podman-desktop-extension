@@ -36,6 +36,7 @@ const api = vi.hoisted(() => ({
   createGroup: vi.fn(),
   deleteGroup: vi.fn(),
   listSecretKeys: vi.fn(),
+  openContainerView: vi.fn(),
 }));
 vi.mock('../api/client', () => ({
   toolhiveClient: api,
@@ -148,6 +149,7 @@ beforeEach(() => {
   api.createGroup.mockResolvedValue({ name: 'qa' });
   api.deleteGroup.mockResolvedValue(undefined);
   api.listSecretKeys.mockResolvedValue([]);
+  api.openContainerView.mockResolvedValue(undefined);
 });
 afterEach(() => {
   cleanup();
@@ -1064,8 +1066,8 @@ describe('Workloads table: row actions and ⋮ menu (F1-04)', () => {
     const menu = screen.getByRole('menu');
     expect(menu).toHaveAttribute('aria-label', 'Actions for alpha');
     const items = within(menu).getAllByRole('menuitem');
-    expect(items.map(i => i.textContent)).toEqual(['View logs', 'Delete server…']);
-    expect(items[1]).toHaveAttribute('aria-label', 'Delete alpha');
+    expect(items.map(i => i.textContent)).toEqual(['View logs', 'Open container', 'Container logs', 'Delete server…']);
+    expect(items[3]).toHaveAttribute('aria-label', 'Delete alpha');
   });
 
   test('View logs navigates to the detail page', async () => {
@@ -1075,6 +1077,67 @@ describe('Workloads table: row actions and ⋮ menu (F1-04)', () => {
     let path = '';
     router.subscribe(r => (path = r.path))();
     expect(path).toBe('/workloads/alpha');
+  });
+});
+
+describe('Workloads table: native container links in the ⋮ menu (CL)', () => {
+  test('container-backed rows offer Open container and Container logs; remote rows never do', async () => {
+    await mountWith([w('alpha'), remote('echo')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    expect(screen.getByRole('menuitem', { name: 'Open container' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Container logs' })).toBeInTheDocument();
+    // Remote workloads have no local MCP container: the entries are absent, not disabled.
+    await fireEvent.click(document.body);
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for echo' }));
+    expect(screen.queryByRole('menuitem', { name: 'Open container' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Container logs' })).toBeNull();
+  });
+
+  test('Open container and Container logs call openContainerView with the row name and view', async () => {
+    await mountWith([w('alpha')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Open container' }));
+    await tick(0);
+    expect(api.openContainerView).toHaveBeenCalledExactlyOnceWith('alpha', 'container');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Container logs' }));
+    await tick(0);
+    expect(api.openContainerView).toHaveBeenLastCalledWith('alpha', 'logs');
+    expect(api.openContainerView).toHaveBeenCalledTimes(2);
+  });
+
+  test('a failed navigation surfaces the typed error through the row-error pattern', async () => {
+    api.openContainerView.mockRejectedValue({
+      name: 'ToolHiveContainerNavigationError',
+      message: 'workload alpha has no matching container in Podman Desktop',
+    });
+    await mountWith([w('alpha')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Open container' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('row-error')).toHaveTextContent(
+        'workload alpha has no matching container in Podman Desktop',
+      ),
+    );
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    // The row keeps its actions: the failure is transient row state, never a modal.
+    expect(screen.getAllByTestId('workload-row')).toHaveLength(1);
+  });
+
+  test('a successful navigation shows no row error', async () => {
+    await mountWith([w('alpha')]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Open container' }));
+    await tick(0);
+
+    expect(api.openContainerView).toHaveBeenCalledExactlyOnceWith('alpha', 'container');
+    expect(screen.queryByTestId('row-error')).toBeNull();
   });
 });
 
@@ -1344,7 +1407,13 @@ describe('Workload edit & groups entry points (F5)', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
-    expect(items.map(i => i.textContent)).toEqual(['Edit configuration…', 'View logs', 'Delete server…']);
+    expect(items.map(i => i.textContent)).toEqual([
+      'Edit configuration…',
+      'View logs',
+      'Open container',
+      'Container logs',
+      'Delete server…',
+    ]);
   });
 
   test('⋮ menu hides the edit entry when the workloadEdit capability is off', async () => {
@@ -1353,7 +1422,12 @@ describe('Workload edit & groups entry points (F5)', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'More actions for alpha' }));
     expect(screen.queryByRole('menuitem', { name: 'Edit configuration…' })).toBeNull();
-    expect(screen.getAllByRole('menuitem').map(i => i.textContent)).toEqual(['View logs', 'Delete server…']);
+    expect(screen.getAllByRole('menuitem').map(i => i.textContent)).toEqual([
+      'View logs',
+      'Open container',
+      'Container logs',
+      'Delete server…',
+    ]);
   });
 
   test('⋮ menu hides the edit entry when no capabilities are advertised', async () => {

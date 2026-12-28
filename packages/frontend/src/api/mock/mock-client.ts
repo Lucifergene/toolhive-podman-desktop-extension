@@ -1,4 +1,4 @@
-import type { ToolHiveApi, ToolHiveRedesignApi } from '/@shared/src/toolhive-api';
+import type { ContainerView, ToolHiveApi, ToolHiveRedesignApi } from '/@shared/src/toolhive-api';
 import {
   CONTRACTS,
   ToolHiveApiError,
@@ -484,6 +484,18 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
     async registryLogout(): Promise<{ status: 'logged_out' }> {
       state.registryAuth = { auth_status: 'none', auth_type: '' };
       return { status: 'logged_out' };
+    },
+
+    /**
+     * CL mock-mode gap: the fixture mock runs in a plain browser with no Podman Desktop host,
+     * so native container navigation cannot work — reject honestly instead of pretending to
+     * navigate. (Added by the CL worker to keep the typed client surface complete; flagged to
+     * the coordinator as the one mock-client touch this story required.)
+     */
+    openContainerView(name: string, _view: ContainerView): Promise<void> {
+      return Promise.reject(
+        new Error(`opening the container view for ${name} is not available in mock mode (no Podman Desktop host)`),
+      );
     },
 
     async getServerInfo(): Promise<ServerInfo> {
