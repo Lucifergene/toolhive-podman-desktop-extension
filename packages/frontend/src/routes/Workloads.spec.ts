@@ -763,6 +763,10 @@ describe('Workloads table: status tabs and filters (F1-02)', () => {
     expect(screen.getByRole('group', { name: 'Server status filters' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^All$/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Running' })).toHaveAttribute('aria-pressed', 'false');
+    // VP-F: the selected filter alone carries the accent-selected hook (the
+    // library tab tokens give every tab the same dark underline in standalone).
+    expect(screen.getByRole('button', { name: /^All$/ })).toHaveClass('filter-tab-active');
+    expect(screen.getByRole('button', { name: 'Running' })).not.toHaveClass('filter-tab-active');
     expect(screen.getByRole('button', { name: 'Starting / stopping' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Stopped' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Needs attention' })).toBeInTheDocument();
@@ -776,16 +780,21 @@ describe('Workloads table: status tabs and filters (F1-02)', () => {
     expect(rowNames()).toEqual(['a']);
     expect(searchBox()).toHaveValue('is:running');
     expect(screen.getByRole('button', { name: 'Running' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Running' })).toHaveClass('filter-tab-active');
+    expect(screen.getByRole('button', { name: /^All$/ })).not.toHaveClass('filter-tab-active');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Starting / stopping' }));
     await tick(0);
     expect(rowNames()).toEqual(['c']);
     expect(searchBox()).toHaveValue('is:transitioning');
+    expect(screen.getByRole('button', { name: 'Starting / stopping' })).toHaveClass('filter-tab-active');
+    expect(screen.getByRole('button', { name: 'Running' })).not.toHaveClass('filter-tab-active');
 
     await fireEvent.click(screen.getByRole('button', { name: /^All$/ }));
     await tick(0);
     expect(rowNames()).toHaveLength(3);
     expect(searchBox()).toHaveValue('');
+    expect(screen.getByRole('button', { name: /^All$/ })).toHaveClass('filter-tab-active');
   });
 
   test('tab switches preserve ordinary search text; All removes only the token', async () => {

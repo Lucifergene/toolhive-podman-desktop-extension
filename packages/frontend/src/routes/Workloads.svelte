@@ -734,10 +734,14 @@ function focusPageHeading(node: HTMLElement): void {
 
           <div class="filters" role="group" aria-label="Server status filters">
             {#each STATUS_FILTERS as f (f)}
+              <!-- VP-F: filter-tab/filter-tab-active carry the accent-selected /
+                   transparent-unselected underline from app.css; aria-pressed
+                   remains the semantic selected state. -->
               <Button
                 type="tab"
                 selected={query.status === f}
                 pressed={query.status === f}
+                class="filter-tab {query.status === f ? 'filter-tab-active' : ''}"
                 onclick={() => setStatusFilter(f)}>{STATUS_FILTER_LABELS[f]}</Button>
             {/each}
           </div>

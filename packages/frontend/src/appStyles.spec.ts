@@ -83,6 +83,29 @@ test('the pre-adoption .thv-nav rules are gone (the nav strip is library-styled)
   expect(css).not.toMatch(/\.thv-nav-link/);
 });
 
+/**
+ * VP-F (LUNA pass-2, findings 1-2): the library `Button type="tab"` colors its
+ * underline through the --pd-button-tab-* host tokens with no fallbacks, so in
+ * the standalone webview every tab — selected or not — rendered the same dark
+ * underline and the active route/filter was unidentifiable. The .nav-tab /
+ * .filter-tab rules route both states back through the host tokens with the
+ * locked mockup's language as the fallback: transparent underline + muted text
+ * unselected, accent underline + accent text selected.
+ */
+test('nav and filter tabs accent only the selected tab', () => {
+  for (const hook of ['nav-tab', 'filter-tab']) {
+    expect(css, `${hook} must fall back to a transparent unselected underline`).toMatch(
+      new RegExp(`\\.${hook}[^{]*\\{[^}]*border-color:\\s*var\\(--pd-button-tab-border,\\s*transparent\\)`),
+    );
+    expect(css, `${hook}-active must accent the selected tab through the host token`).toMatch(
+      new RegExp(`\\.${hook}-active[^{]*\\{[^}]*var\\(--pd-button-tab-border-selected,\\s*var\\(--thv-accent\\)\\)`),
+    );
+    expect(css, `${hook} unselected text must fall back to the muted tone`).toMatch(
+      new RegExp(`\\.${hook}[^{]*\\{[^}]*color:\\s*var\\(--pd-button-tab-text,\\s*var\\(--thv-muted\\)\\)`),
+    );
+  }
+});
+
 test('the font stack is local; --pd-font-family is not pretended to be a host token', () => {
   expect(css, 'the host injects colors only, never fonts').not.toContain('--pd-font-family');
   expect(css).toMatch(/font-family:\s*system-ui/);
@@ -186,4 +209,25 @@ test('wide dialog shells are restyled onto the host modal-* tokens', () => {
     expect(source, `${rel} overlay must use the modal fade`).toContain('--pd-modal-fade');
     expect(source, `${rel} must not use --thv-* aliases`).not.toContain('--thv-');
   }
+});
+
+/**
+ * VP-F (LUNA pass-2, finding 3): the library Modal renders its panel and fade
+ * layer through bare --pd-modal-* tokens (no fallbacks), so the Modal-hosted
+ * dialogs — Settings' secret write/delete modals, DeleteConfirmDialog,
+ * ReauthDialog — rendered transparent in the standalone webview and the page
+ * behind bled through the surface. The global [role=dialog] / fade-bg rules
+ * give those surfaces the same fallback-decorated values the custom shells
+ * carry above, without touching host themes.
+ */
+test('library Modal surfaces keep the same opaque fallbacks as the custom shells', () => {
+  expect(css, 'every dialog panel must fall back to an opaque modal background').toMatch(
+    /\[role=['"]dialog['"]\]\s*\{[^}]*background-color:\s*var\(--pd-modal-bg,\s*#f9fafb\)/,
+  );
+  expect(css, 'every dialog panel must fall back to the modal border color').toMatch(
+    /\[role=['"]dialog['"]\]\s*\{[^}]*border-color:\s*var\(--pd-modal-border,\s*#c8c8c8\)/,
+  );
+  expect(css, 'the library Modal fade layer must fall back to an opaque fade').toMatch(
+    /\[aria-label=['"]fade-bg['"]\]\s*\{[^}]*background-color:\s*var\(--pd-modal-fade,\s*#ffffff\)/,
+  );
 });

@@ -14,12 +14,17 @@ function currentPath(): string {
 /** The stable hook the tab buttons carry for the active route (the library `selected` prop is visual-only). */
 const activeTab = (label: string) => screen.getByRole('button', { name: label });
 
-test('renders the native tab strip: three tab buttons plus the attribution link', () => {
+test('renders the page-local tab strip: three tab buttons plus the attribution link', () => {
   router.goto('/');
-  render(Nav);
+  const { container } = render(Nav);
   expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['MCP Servers', 'Registry', 'Settings']);
   expect(screen.queryByRole('link', { name: 'MCP Servers' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Powered by ToolHive' })).toBeInTheDocument();
+  // VP-F: the strip must not read as host chrome — the row paints no band of its
+  // own (no divider border) and sits at the pages' content padding rhythm.
+  const strip = container.querySelector('nav > div');
+  expect(strip).toHaveClass('px-5');
+  expect(strip).not.toHaveClass('border-b');
 });
 
 test('marks the active route as the selected tab', () => {

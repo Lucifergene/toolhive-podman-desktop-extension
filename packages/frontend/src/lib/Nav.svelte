@@ -20,14 +20,18 @@ import { onMount } from 'svelte';
 import { Button } from '@podman-desktop/ui-svelte';
 
 /**
- * Top navigation on the library's own tab pattern: `Button type="tab"` is the
- * component the ui-svelte docs sanction for "tab-like filters and navigation"
- * and the one US2 already applied to the status filters, so the strip renders
- * with the host's --pd-button-tab-* / --pd-content-divider tokens instead of
- * the mockup's custom tab CSS. The strip wrapper mirrors the library Page's
- * tabs region (flex row + bottom divider); routing stays tinro's through the
- * button's onclick, and `selected` + `pressed` mark the active route with the
- * same pairing the status-filter tabs use.
+ * Page-local route tabs (VP-F, LUNA pass 2): the live Podman shell already
+ * owns application navigation in its left rail, so this strip must read as a
+ * section selector inside the page, not host chrome. The row paints no band
+ * of its own — no background, no divider border — and the tab cluster sits at
+ * the pages' own content rhythm (`px-5`, the NavPage header padding) instead
+ * of flush to the webview edge. `Button type="tab"` stays the ui-svelte
+ * component sanctioned for "tab-like filters and navigation"; `selected` +
+ * `pressed` mark the active route, and the `nav-tab` / `nav-tab-active` hooks
+ * carry the mockup's transparent-unselected / accent-selected underline
+ * styling from app.css (global, because the library button's own tab tokens
+ * have no standalone fallbacks and its root cannot be reached by scoped
+ * styles). Routing stays tinro's through the button's onclick.
  */
 const items = [
   { label: 'MCP Servers', href: '/' },
@@ -45,7 +49,9 @@ function isActive(href: string): boolean {
 </script>
 
 <nav aria-label="Main">
-  <div class="flex flex-row items-end border-b border-[var(--pd-content-divider)] px-2 pt-4">
+  <!-- VP-F: transparent strip on the page content background — no border-b band
+       separating it from the page like a second header. -->
+  <div class="flex flex-row items-end px-5 pt-4 pb-2">
     {#each items as item (item.href)}
       <Button
         type="tab"
@@ -54,7 +60,7 @@ function isActive(href: string): boolean {
         class="nav-tab {isActive(item.href) ? 'nav-tab-active' : ''}"
         onclick={() => router.goto(item.href)}>{item.label}</Button>
     {/each}
-    <!-- Subtle attribution, right-aligned, exactly as the locked mockup shows it (F1-07). -->
+    <!-- Subtle attribution, right-aligned within the content width (F1-07). -->
     <a class="thv-nav-attribution" href="https://github.com/stacklok/toolhive" target="_blank" rel="noopener noreferrer"
       >Powered by ToolHive</a>
   </div>

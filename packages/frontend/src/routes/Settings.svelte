@@ -1001,7 +1001,10 @@ async function confirmDeleteSecret(): Promise<void> {
   {#if secretDialog}
     <!-- The mockup's "Write a secret" modal: masked value input, value sent once and
          never read back. Replace mode fixes the key (re-naming would create a different
-         secret, not replace this one). -->
+         secret, not replace this one). VP-F: the library Modal renders its panel/fade
+         through bare --pd-modal-* tokens; app.css's [role=dialog]/fade-bg rules give
+         this surface the same opaque fallbacks the custom dialog shells use, so the
+         page behind never bleeds through. -->
     <Modal
       name={secretDialog.mode === 'new' ? 'Write a secret' : `Replace ${secretDialog.key}`}
       focusContainer

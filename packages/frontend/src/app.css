@@ -247,6 +247,59 @@ input[type='radio'] {
   color: var(--pd-default-text, inherit);
 }
 
+/*
+ * VP-F (LUNA pass-2, findings 1-2): the library `Button type="tab"` colors its
+ * 3px underline through --pd-button-tab-border (unselected) and
+ * --pd-button-tab-border-selected (selected) with no fallbacks, so in the
+ * standalone webview every tab renders the same dark currentColor underline
+ * and the active one is unidentifiable from styling alone. Route both states
+ * through the same host tokens with the locked mockup's tab language as the
+ * fallback: unselected tabs carry a transparent underline and muted text, and
+ * only the selected one is accented (mockup .nav button[aria-pressed=true] /
+ * .tab[aria-pressed=true]; the Settings section tabs already render exactly
+ * this pattern). The rules are unlayered so they outrank the library's
+ * utilities, and the var() fallbacks only apply where the host token is
+ * absent — host themes render the native tab colors unchanged.
+ */
+.nav-tab,
+.filter-tab {
+  border-color: var(--pd-button-tab-border, transparent);
+  color: var(--pd-button-tab-text, var(--thv-muted));
+}
+
+/* Keep the library's hover affordance alive under the same rule strength. */
+.nav-tab:not(.nav-tab-active):hover,
+.filter-tab:not(.filter-tab-active):hover {
+  border-color: var(--pd-button-tab-hover-border, color-mix(in srgb, var(--thv-accent) 40%, transparent));
+}
+
+.nav-tab-active,
+.filter-tab-active {
+  border-color: var(--pd-button-tab-border-selected, var(--thv-accent));
+  color: var(--pd-button-tab-text-selected, var(--thv-accent));
+}
+
+/*
+ * VP-F (LUNA pass-2, finding 3): the library Modal renders its panel as
+ * bg-[var(--pd-modal-bg)] and its fade layer as bg-[var(--pd-modal-fade)]
+ * with no fallbacks, so in the standalone webview both compute to transparent
+ * and the page behind bleeds through the dialog (the Write-a-secret modal let
+ * the secrets-page note overlap its heading). The custom shells
+ * (BulkStartDialog, RunForm, ...) all carry fallback-decorated modal tokens;
+ * give the library-hosted surfaces — Settings' secret write/delete modals,
+ * DeleteConfirmDialog, ReauthDialog — the same values. Only role=dialog panels
+ * and the library's fade layer match, and var() fallbacks apply only where the
+ * host token is absent, so host themes are untouched.
+ */
+[role='dialog'] {
+  background-color: var(--pd-modal-bg, #f9fafb);
+  border-color: var(--pd-modal-border, #c8c8c8);
+}
+
+[aria-label='fade-bg'] {
+  background-color: var(--pd-modal-fade, #ffffff);
+}
+
 /* Registry */
 
 /* Search + type filter + Cards/List toggle row (locked mockup: .registry-controls). */
