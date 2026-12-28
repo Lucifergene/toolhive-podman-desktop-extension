@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   NO_STATUS_CONTEXT,
   UPSTREAM_UNAVAILABLE,
+  filterLogLines,
   formatCreatedAt,
   recoveryGuidance,
   statusTone,
@@ -196,6 +197,45 @@ describe('formatCreatedAt', () => {
     expect(formatCreatedAt(undefined)).toBeUndefined();
     expect(formatCreatedAt('')).toBeUndefined();
     expect(formatCreatedAt('  ')).toBeUndefined();
+  });
+});
+
+describe('filterLogLines', () => {
+  test('a blank query passes every line through, order preserved', () => {
+    expect(filterLogLines('INFO starting\nWARN timeout\nINFO ready', '')).toEqual({
+      text: 'INFO starting\nWARN timeout\nINFO ready',
+      matchCount: 3,
+      lineCount: 3,
+    });
+  });
+
+  test('matching is a case-insensitive substring per line, preserving order', () => {
+    expect(filterLogLines('INFO starting\nWARN timeout\ninfo ready', 'InFo')).toEqual({
+      text: 'INFO starting\ninfo ready',
+      matchCount: 2,
+      lineCount: 3,
+    });
+  });
+
+  test('a query that matches nothing yields empty text but keeps the full line count', () => {
+    expect(filterLogLines('alpha\nbeta\ngamma', 'zzz')).toEqual({ text: '', matchCount: 0, lineCount: 3 });
+  });
+
+  test('whitespace-only queries are treated as blank (no filtering)', () => {
+    expect(filterLogLines('alpha\nbeta', '   ')).toEqual({ text: 'alpha\nbeta', matchCount: 2, lineCount: 2 });
+  });
+
+  test('empty logs yield empty text and zero lines for any query', () => {
+    expect(filterLogLines('', 'x')).toEqual({ text: '', matchCount: 0, lineCount: 0 });
+    expect(filterLogLines('', '')).toEqual({ text: '', matchCount: 0, lineCount: 0 });
+  });
+
+  test('a trailing newline does not count as an extra line', () => {
+    expect(filterLogLines('alpha\nbeta\n', '')).toEqual({ text: 'alpha\nbeta', matchCount: 2, lineCount: 2 });
+  });
+
+  test('interior blank lines count as lines and never match a non-blank query', () => {
+    expect(filterLogLines('alpha\n\nbeta', 'alpha')).toEqual({ text: 'alpha', matchCount: 1, lineCount: 3 });
   });
 });
 
