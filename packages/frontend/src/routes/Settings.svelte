@@ -1,5 +1,6 @@
 <script lang="ts">
 import { focusHeading } from '../lib/focusHeading';
+import ErrorBanner from '../lib/ErrorBanner.svelte';
 import { onMount } from 'svelte';
 import type { ServerInfo } from '/@shared/src/types';
 import { toolhiveClient } from '../api/client';
@@ -10,9 +11,14 @@ const MODE_CLASSES: Record<string, string> = {
   none: 'status-grey',
 };
 
+const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** Shape the raw rejection for the shared ErrorBanner (same helper as WorkloadDetail). */
+const asBanner = (e: unknown): { name?: string; message: string } =>
+  e && typeof e === 'object' && 'message' in e ? (e as Error) : { message: errMsg(e) };
+
 let info = $state<ServerInfo | undefined>();
 let connectOnly = $state(false);
-let error = $state<string | undefined>();
+let error = $state<{ name?: string; message: string } | undefined>();
 
 const POLL_MS = 1000;
 const FOLLOW_MAX_MS = 60_000;
@@ -25,17 +31,17 @@ onMount(() => {
       connectOnly = !!cfg?.connectOnly;
     })
     .catch(e => {
-      error = e instanceof Error ? e.message : String(e);
+      error = asBanner(e);
     });
   toolhiveClient
     .getServerInfo()
     .then(i => {
       info = i;
       // Mounted mid-spawn (e.g. during activation): follow the attempt to its outcome.
-      if (i.starting) follow().catch(e => (error = e instanceof Error ? e.message : String(e)));
+      if (i.starting) follow().catch(e => (error = asBanner(e)));
     })
     .catch(e => {
-      error = e instanceof Error ? e.message : String(e);
+      error = asBanner(e);
     });
   return () => {
     destroyed = true;
@@ -57,7 +63,7 @@ async function download(): Promise<void> {
       if (info.installState !== 'downloading' && info.installState !== 'verifying') break;
     }
   } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
+    error = asBanner(e);
   } finally {
     installing = false;
   }
@@ -72,7 +78,7 @@ async function onToggle(event: Event): Promise<void> {
     error = undefined;
   } catch (e) {
     connectOnly = prev;
-    error = e instanceof Error ? e.message : String(e);
+    error = asBanner(e);
   }
 }
 
@@ -112,14 +118,17 @@ async function start(): Promise<void> {
     await toolhiveClient.startServer();
     await follow();
   } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
+    error = asBanner(e);
   }
 }
 </script>
 
 <div class="thv-page">
   <h1 class="text-xl font-semibold outline-none" use:focusHeading>Settings</h1>
-  {#if error}<div role="alert" class="thv-card thv-alert-error p-3">{error}</div>{/if}
+  <!-- Shared ErrorBanner (PB): one error surface across Workloads/Registry/Detail/Settings.
+       Settings has no dedicated retry action (Start server / Download thv already re-run
+       the failed operation), so the banner renders without onRetry per its props. -->
+  {#if error}<ErrorBanner error={error} />{/if}
   {#if info}
     <div class="thv-card p-4">
       <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3">

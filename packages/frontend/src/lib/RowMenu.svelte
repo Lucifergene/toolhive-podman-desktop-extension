@@ -95,9 +95,14 @@ let {
   onDelete: () => void;
   /** Open the edit-configuration flow for this row (F5); absent ⇒ the menuitem is not rendered. */
   onEdit?: () => void;
-  /** Override the View logs navigation (tests); defaults to the detail page. */
+  /** Override the View logs navigation (tests); defaults to the detail page's Logs section. */
   onLogs?: () => void;
 } = $props();
+
+// aria-controls contract (PB): while the menu is open the trigger points at the menu
+// element's id. $props.id() is unique per component instance, so two rows never share one.
+const propsId = $props.id();
+const menuId = `row-menu-${propsId}`;
 
 let open = $state(false);
 let trigger = $state<HTMLButtonElement>();
@@ -116,7 +121,7 @@ function close(focus = false) {
 function viewLogs() {
   close();
   if (onLogs) onLogs();
-  else router.goto(`/workloads/${name}`);
+  else router.goto(`/workloads/${name}?section=logs`);
 }
 
 function editConfiguration() {
@@ -201,6 +206,7 @@ $effect(() => {
   title="More actions for {name}"
   aria-haspopup="menu"
   aria-expanded={open}
+  aria-controls={open ? menuId : undefined}
   bind:this={trigger}
   onclick={toggle}>
   <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -212,6 +218,7 @@ $effect(() => {
 {#if open}
   <div
     class="row-menu"
+    id={menuId}
     role="menu"
     aria-label="Actions for {name}"
     tabindex="-1"

@@ -278,6 +278,18 @@ describe('Settings', () => {
     }
   });
 
+  test('errors render through the shared ErrorBanner without a retry action (PB)', async () => {
+    api.getServerInfo.mockRejectedValue(new Error('boom'));
+    render(Settings);
+    const alert = await screen.findByRole('alert');
+    // Shared banner chrome: the unified title plus the raw message.
+    expect(alert).toHaveTextContent('Cannot reach ToolHive');
+    expect(alert).toHaveTextContent('boom');
+    // Settings has no dedicated retry handler (Start server / Download thv already re-run
+    // the failed operation), so the banner renders without onRetry per its props.
+    expect(alert.querySelector('button')).toBeNull();
+  });
+
   test('focuses the screen heading on mount', async () => {
     api.getServerInfo.mockResolvedValue({ mode: 'discovered' });
     render(Settings);

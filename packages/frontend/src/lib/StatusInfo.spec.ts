@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, test } from 'vitest';
 import { router } from 'tinro';
 import StatusInfo from './StatusInfo.svelte';
+import { queryParam } from './queryParam';
 
 afterEach(cleanup);
 
@@ -34,8 +35,29 @@ describe('StatusInfo', () => {
     expect(link).toHaveAttribute('href', '/workloads/github');
     await fireEvent.click(link);
     let path = '';
-    router.subscribe(r => (path = r.path))();
+    let section = 'unset';
+    router.subscribe(r => {
+      path = r.path;
+      section = queryParam(r.query.section);
+    })();
     expect(path).toBe('/workloads/github');
+    // View details keeps landing on Overview — the ?section=logs deep link belongs to
+    // RowMenu's View logs alone (PB).
+    expect(section).toBe('');
+    expect(screen.queryByTestId('status-popover')).toBeNull();
+  });
+
+  test('the popover announces as a live region: role=status when opened (PB)', async () => {
+    mount('github', 'unauthenticated', 'Remote server rejected authentication.');
+    await fireEvent.click(screen.getByTestId('status-info'));
+    const panel = screen.getByTestId('status-popover');
+    // role="status" carries an implicit polite aria-live: screen readers announce the
+    // status context when the popover appears, without moving focus off the trigger.
+    expect(panel).toHaveAttribute('role', 'status');
+    expect(panel).toHaveTextContent('Remote server rejected authentication.');
+    // Focus/Escape behavior is unchanged: the trigger keeps focus management, Escape
+    // still closes and restores it.
+    await fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('status-popover')).toBeNull();
   });
 
