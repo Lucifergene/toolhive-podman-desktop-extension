@@ -131,7 +131,6 @@ function onDialogKeydown(event: KeyboardEvent): void {
 
 <div
   class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6"
-  style="--pd-border: color-mix(in srgb, var(--pd-default-text, #777) 22%, transparent); --pd-content-fg: var(--pd-default-text, inherit)"
   role="presentation"
   onclick={event => event.target === event.currentTarget && close()}>
   <div

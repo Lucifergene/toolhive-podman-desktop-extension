@@ -17,6 +17,8 @@
     "watch": "vite --mode development build -w"
   },
   "dependencies": {
+    "@podman-desktop/ui-svelte": "1.31.0",
+    "svelte-fa": "^4.0.0",
     "tinro": "^0.6.12"
   },
   "devDependencies": {

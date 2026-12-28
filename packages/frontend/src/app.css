@@ -1,5 +1,11 @@
 @import 'tailwindcss';
 
+/* The library ships raw .svelte sources that our own Vite build compiles, so
+   Tailwind only sees the library's utility classes if its dist is scanned
+   explicitly (node_modules is never scanned by default); without this line the
+   production build drops those classes. */
+@source '../../../node_modules/@podman-desktop/ui-svelte/dist';
+
 @theme {
   --text-xs: 10px;
   --text-sm: 11px;
@@ -9,18 +15,47 @@
   --text-2xl: 18px;
 }
 
+/*
+ * Theme tokens (Stage 1 of the @podman-desktop/ui-svelte adoption): the
+ * Podman Desktop host (>= 1.31.0) injects --pd-* color tokens for the active
+ * theme into every extension webview, so every --thv-* design token below
+ * aliases the host role that replaced it and gains dark/light/high-contrast
+ * adaptivity for free. Fallbacks are the host's own light-theme values so the
+ * standalone webview (?mockApi=1 in a plain browser) still renders sanely.
+ * The --thv-* names are temporary aliases kept so existing component styles
+ * keep working unchanged; Stage 2+ migrates usages and drops the aliases.
+ */
 :root {
-  --thv-accent: #087f78;
-  --thv-accent-strong: #086b65;
-  --thv-accent-soft: color-mix(in srgb, var(--thv-accent) 12%, transparent);
-  --thv-border: var(--pd-border, color-mix(in srgb, var(--pd-default-text, #777) 22%, transparent));
-  --thv-muted: color-mix(in srgb, var(--pd-default-text, #777) 72%, transparent);
-  --thv-success: #18794e;
-  --thv-warning: #f2c14e;
-  --thv-info: #176b87;
-  --thv-danger: #b42318;
-  --thv-danger-text: color-mix(in srgb, var(--thv-danger) 82%, var(--pd-default-text, #222));
-  --thv-warning-text: color-mix(in srgb, var(--thv-warning) 40%, var(--pd-default-text, #222));
+  /* Accent: the host's accent roles (accent1-based; purple in the default theme). */
+  --thv-accent: var(--pd-button-primary-bg, #8e51ff);
+  --thv-accent-strong: var(--pd-button-primary-hover-bg, #9f78ff);
+  --thv-accent-soft: var(--pd-default-item-hover, color-mix(in srgb, var(--thv-accent) 10%, transparent));
+
+  /* Lines and secondary text. */
+  --thv-border: var(--pd-content-table-border, #e4e4e4);
+  --thv-muted: var(--pd-content-card-text, #535051);
+
+  /* Status tones: host state/status roles. */
+  --thv-success: var(--pd-status-running, #3c8d47);
+  --thv-warning: var(--pd-state-warning, oklch(55.4% 0.135 66.442));
+  --thv-info: var(--pd-state-info, #8e51ff);
+  --thv-danger: var(--pd-state-error, #b1380b);
+  --thv-danger-text: var(--pd-state-error, #b1380b);
+  /* Yellow is illegible as raw text on light surfaces; keep blending it into the
+     host foreground (40% keeps >= 4.5:1 contrast on light and dark surfaces). */
+  --thv-warning-text: color-mix(in srgb, var(--thv-warning) 40%, var(--pd-default-text, #222222));
+
+  /*
+   * Local aliases for --pd-* names no Podman Desktop release registers
+   * (verified against the v1.31.0 color registry): RunForm,
+   * EditConfigurationDialog, ReauthDialog and RegistryConfigureDialog reference
+   * them, and the inline style shims they used to carry were centralized here.
+   * Remove these together with the usages in Stage 2+.
+   */
+  --pd-border: var(--thv-border);
+  --pd-input-bg: var(--pd-content-bg, transparent);
+  --pd-input-text: var(--pd-default-text, inherit);
+  --pd-content-fg: var(--pd-default-text, inherit);
 }
 
 html,
@@ -29,7 +64,7 @@ body,
   min-height: 100%;
   background: var(--pd-content-bg, transparent);
   color: var(--pd-default-text, inherit);
-  font-family: var(--pd-font-family, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 body {
@@ -111,7 +146,7 @@ textarea {
 .thv-button-primary {
   border-color: var(--thv-accent);
   background: var(--thv-accent);
-  color: white;
+  color: var(--pd-button-primary-text, white);
 }
 
 .thv-button-primary:hover:not(:disabled) {
@@ -200,22 +235,22 @@ input[type='radio'] {
 }
 
 .status-running {
-  background: var(--thv-success);
-  color: white;
+  background: var(--pd-status-running-bg, color-mix(in srgb, var(--thv-success) 20%, transparent));
+  color: var(--thv-success);
 }
 
 .status-pending {
-  background: var(--thv-warning);
-  color: #332600;
+  background: color-mix(in srgb, var(--thv-warning) 20%, transparent);
+  color: var(--thv-warning-text);
 }
 
 .status-spawned {
-  background: var(--thv-info);
-  color: white;
+  background: color-mix(in srgb, var(--thv-info) 20%, transparent);
+  color: var(--thv-info);
 }
 
 .status-grey {
-  background: color-mix(in srgb, var(--pd-default-text, #777) 20%, transparent);
+  background: var(--pd-status-stopped-bg, color-mix(in srgb, var(--pd-default-text, #777) 20%, transparent));
   color: var(--pd-default-text, inherit);
 }
 

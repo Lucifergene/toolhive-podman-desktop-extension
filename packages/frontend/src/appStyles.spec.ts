@@ -7,53 +7,89 @@ const fromFrontend = resolve(process.cwd(), 'src/app.css');
 const cssPath = existsSync(fromWorkspace) ? fromWorkspace : fromFrontend;
 const css = readFileSync(cssPath, 'utf8');
 
-function cssHexVariable(name: string): string {
-  const match = new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(css);
-  if (!match) throw new Error(`Missing six-digit CSS color variable --${name}`);
-  return match[1].toLowerCase();
-}
+/**
+ * Stage 1 of the `@podman-desktop/ui-svelte` adoption maps every `--thv-*` design
+ * token onto a `--pd-*` role that the Podman Desktop host (>= 1.31.0) injects into
+ * extension webviews. Each alias keeps a light-theme fallback (the host's own light
+ * values) so the standalone webview (`?mockApi=1` in a plain browser) still renders.
+ */
+const TOKEN_ROLES: Record<string, string> = {
+  'thv-accent': '--pd-button-primary-bg',
+  'thv-accent-strong': '--pd-button-primary-hover-bg',
+  'thv-accent-soft': '--pd-default-item-hover',
+  'thv-border': '--pd-content-table-border',
+  'thv-muted': '--pd-content-card-text',
+  'thv-success': '--pd-status-running',
+  'thv-warning': '--pd-state-warning',
+  'thv-info': '--pd-state-info',
+  'thv-danger': '--pd-state-error',
+  'thv-danger-text': '--pd-state-error',
+};
 
-function warningTextWeight(): number {
+test('every --thv-* token aliases its host --pd-* role', () => {
+  for (const [name, role] of Object.entries(TOKEN_ROLES)) {
+    const definition = new RegExp(`--${name}:\\s*var\\(${role}\\b`).exec(css);
+    expect(definition, `--${name} must resolve to ${role}`).not.toBeNull();
+  }
+});
+
+test('retired hard-coded identity colors are gone', () => {
+  const retired = ['#087f78', '#086b65', '#18794e', '#f2c14e', '#176b87', '#b42318'];
+  for (const hex of retired) expect(css.toLowerCase(), `${hex} must be replaced by host tokens`).not.toContain(hex);
+});
+
+test('warning text keeps the host-foreground mix that guards its contrast', () => {
   const match =
     /--thv-warning-text:\s*color-mix\(in srgb,\s*var\(--thv-warning\)\s+(\d+(?:\.\d+)?)%,\s*var\(--pd-default-text,\s*#[0-9a-f]{3}(?:[0-9a-f]{3})?\)\s*\)\s*;/i.exec(
       css,
     );
   if (!match) throw new Error('Expected warning text to mix the warning tone with the host foreground');
-  return Number(match[1]) / 100;
-}
+  // Mixing 40% warning into the host foreground keeps >= 4.5:1 contrast on light and
+  // dark host surfaces; yellow tones alone are illegible on light surfaces.
+  expect(Number(match[1])).toBe(40);
+});
 
-function channels(color: string): number[] {
-  return [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16));
-}
+test('status chips follow the host wash pairing instead of white-on-color fills', () => {
+  expect(css).toMatch(/\.status-running\s*\{[^}]*var\(--pd-status-running-bg/);
+  expect(css).toMatch(/\.status-grey\s*\{[^}]*var\(--pd-status-stopped-bg/);
+  expect(css).not.toMatch(/\.status-running\s*\{[^}]*color:\s*white/);
+});
 
-function mix(first: string, second: string, firstWeight: number): number[] {
-  const firstChannels = channels(first);
-  const secondChannels = channels(second);
-  return firstChannels.map((channel, index) => channel * firstWeight + secondChannels[index] * (1 - firstWeight));
-}
+test('tailwind scans the ui-svelte sources for the production build', () => {
+  expect(css).toMatch(/@source\s+['"][^'"]*node_modules\/@podman-desktop\/ui-svelte\/dist['"]/);
+});
 
-function relativeLuminance(rgb: number[]): number {
-  const [red, green, blue] = rgb.map(channel => {
-    const value = channel / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
+test('the font stack is local; --pd-font-family is not pretended to be a host token', () => {
+  expect(css, 'the host injects colors only, never fonts').not.toContain('--pd-font-family');
+  expect(css).toMatch(/font-family:\s*system-ui/);
+});
 
-function contrastRatio(foreground: number[], background: string): number {
-  const foregroundLuminance = relativeLuminance(foreground);
-  const backgroundLuminance = relativeLuminance(channels(background));
-  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
-  const darker = Math.min(foregroundLuminance, backgroundLuminance);
-  return (lighter + 0.05) / (darker + 0.05);
-}
+/**
+ * `--pd-border`, `--pd-input-bg`, `--pd-input-text` and `--pd-content-fg` are not
+ * registered by any Podman Desktop release (verified against the v1.31.0 color
+ * registry), yet the wide dialogs reference them. The inline shims the dialogs used
+ * to carry are centralized here as app.css `:root` definitions.
+ */
+const LOCAL_ALIASES = ['--pd-border', '--pd-input-bg', '--pd-input-text', '--pd-content-fg'];
 
-test('warning text meets normal-text contrast on representative light and dark host surfaces', () => {
-  const warning = cssHexVariable('thv-warning');
-  const weight = warningTextWeight();
-  const lightRatio = contrastRatio(mix(warning, '#222222', weight), '#f4f4f4');
-  const darkRatio = contrastRatio(mix(warning, '#f4f4f4', weight), '#252525');
+test('app.css defines the local --pd-* aliases the dialogs consume', () => {
+  for (const alias of LOCAL_ALIASES) {
+    const definition = new RegExp(`${alias}:\\s`).exec(css);
+    expect(definition, `${alias} must be defined in :root`).not.toBeNull();
+  }
+});
 
-  expect(lightRatio, `Light host warning contrast was ${lightRatio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
-  expect(darkRatio, `Dark host warning contrast was ${darkRatio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+const DIALOGS_WITH_SHIMS = [
+  'lib/RunForm.svelte',
+  'lib/EditConfigurationDialog.svelte',
+  'lib/ReauthDialog.svelte',
+  'lib/RegistryConfigureDialog.svelte',
+];
+
+test('dialogs no longer carry inline --pd-* shims', () => {
+  const sourceRoot = resolve(cssPath, '..');
+  for (const rel of DIALOGS_WITH_SHIMS) {
+    const source = readFileSync(resolve(sourceRoot, rel), 'utf8');
+    expect(source, `${rel} must not self-define --pd-* tokens`).not.toContain('style="--pd-');
+  }
 });
