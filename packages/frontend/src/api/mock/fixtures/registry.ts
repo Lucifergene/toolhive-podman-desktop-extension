@@ -4,8 +4,11 @@ import type { RegistryAuthStatus, RegistryGroup, RegistryServer } from '/@shared
  * Registry fixtures modeled on the live v0.80.0 catalog capture
  * (docs/research/2026-12-27-thv-registry-collections-spike.md: 60 container + 49 remote servers;
  * tier ∈ {Official, Community}, status ∈ {Active, Deprecated}, flat free-form tags).
- * This is an 8-entry sample, not the whole catalog. There is NO collections concept —
- * F3-01 proved it unreachable at v0.80.0; never synthesize groupings.
+ * This is a 9-entry sample matching the locked mockup's catalog count; the
+ * documentation remote below is captured verbatim from the live default registry
+ * (2026-12-28 re-probe). The mockup's count is reached WITHOUT its collection
+ * entry — there is NO collections concept; F3-01 proved it unreachable at
+ * v0.80.0; never synthesize groupings.
  */
 export const MOCK_REGISTRY_SERVERS: RegistryServer[] = [
   {
@@ -102,6 +105,19 @@ export const MOCK_REGISTRY_SERVERS: RegistryServer[] = [
     transport: 'stdio',
     tags: ['legacy'],
     metadata: { stars: 42, last_updated: '2025-03-03T10:00:00Z' },
+  },
+  {
+    // The mockup's "Documentation (remote)" entry as the live registry actually
+    // serves it (captured verbatim from the default registry's remote_servers).
+    name: 'io.github.stacklok/toolhive-doc-mcp-remote',
+    title: 'ToolHive Docs (Remote)',
+    description: 'Search ToolHive docs for help with using and contributing to the project (hosted version)',
+    url: 'https://toolhive-doc-mcp.stacklok.com/mcp',
+    tier: 'Official',
+    status: 'Active',
+    transport: 'streamable-http',
+    tags: ['remote', 'docs', 'documentation', 'help', 'search', 'stacklok', 'support', 'toolhive'],
+    metadata: { stars: 3, last_updated: '2026-11-20T10:36:26Z' },
   },
 ];
 

@@ -226,7 +226,7 @@ const columns: TableColumn<ServerRow, any>[] = [
     renderer: TableSimpleColumn,
   }),
   new TableColumn<ServerRow>('Group', { width: '15%', renderer: ServerTableGroupCell }),
-  new TableColumn<ServerRow>('Image / upstream', { width: '1fr', renderer: ServerTableImageCell }),
+  new TableColumn<ServerRow>('Image / endpoint', { width: '1fr', renderer: ServerTableImageCell }),
   new TableColumn<ServerRow>('Actions', {
     width: '118px',
     renderer: ServerTableActionsCell,
@@ -242,7 +242,7 @@ const sortableColumns: Array<{ key: SortKey; label: string; className: string }>
   { key: 'name', label: 'Name', className: 'col-name' },
   { key: 'source', label: 'Type', className: 'col-type source-col' },
   { key: 'group', label: 'Group', className: 'col-group secondary-col' },
-  { key: 'image', label: 'Image / upstream', className: 'col-image secondary-col' },
+  { key: 'image', label: 'Image / endpoint', className: 'col-image secondary-col' },
 ];
 
 /** The ▲/▼/↕ mark each column header shows (mockup). */

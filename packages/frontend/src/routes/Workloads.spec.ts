@@ -184,7 +184,7 @@ describe('Workloads', () => {
     expect(columnheader(/^Name$/)).toBeInTheDocument();
     expect(columnheader(/^Type$/)).toBeInTheDocument();
     expect(columnheader(/^Group$/)).toBeInTheDocument();
-    expect(columnheader('Image / upstream')).toBeInTheDocument();
+    expect(columnheader('Image / endpoint')).toBeInTheDocument();
     expect(columnheader('Actions')).toBeInTheDocument();
     // Sort buttons announce the column, the direction, and the unsorted state.
     expect(screen.getByRole('button', { name: 'Sort by name; currently asc' })).toBeInTheDocument();

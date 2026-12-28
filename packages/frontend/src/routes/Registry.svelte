@@ -120,6 +120,16 @@ function openConfigure(server: RegistryServer): void {
   dialog = { mode: 'configure', server };
 }
 
+/**
+ * The restored mockup heading affordance: registry source + OAuth configuration
+ * live in the Settings → Registry section (RG). The same registryAuth capability
+ * gates that Settings tab, so the button appears only when a tab to land on
+ * exists — never as a dead end.
+ */
+function goSettings(): void {
+  router.goto('/settings');
+}
+
 function openDetails(server: RegistryServer): void {
   dialog = { mode: 'details', server };
 }
@@ -251,6 +261,9 @@ function focusPageHeading(node: HTMLElement): void {
 <div {@attach focusPageHeading}>
   <NavPage title="Registry" searchEnabled={false}>
     {#snippet additionalActions()}
+      {#if registryAuthSupported}
+        <Button type="secondary" onclick={goSettings}>Configure source</Button>
+      {/if}
       <Button type="primary" onclick={() => onAddServer()}>Add custom server</Button>
     {/snippet}
 

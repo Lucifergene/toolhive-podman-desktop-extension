@@ -4,11 +4,16 @@ import type { CreateStatus, LogsPayload, ServerInfo } from '/@shared/src/types';
  * Server-state fixtures for the mock client, shaped on the live v0.80.0 probes:
  * thvVersion v0.80.0, all capabilities advertised true at that version
  * (packages/secrets/volumes/networkProfiles/podmanHostAccess + the S1 surface:
- * workloadEdit/groups/remoteAuth/registryAuth), and the secret keys observed live
- * (the github workload stores a GITHUB_PERSONAL_ACCESS_TOKEN reference).
+ * workloadEdit/groups/remoteAuth/registryAuth), the spawn socket captured live
+ * (`unix:///tmp/toolhive-ext-501.sock` — payload/bulk-restart/edit-groups
+ * spikes; ADR 0002's /tmp/toolhive-ext-<uid>.sock pattern), and the secret keys
+ * observed live (the github workload stores a GITHUB_PERSONAL_ACCESS_TOKEN
+ * reference).
  */
 export const MOCK_SERVER_INFO: ServerInfo = {
   mode: 'spawned',
+  // eslint-disable-next-line sonarjs/publicly-writable-directories -- literal fixture value captured from the live probe, never written to disk.
+  socketPath: '/tmp/toolhive-ext-501.sock',
   thvVersion: 'v0.80.0',
   pid: 1565,
   capabilities: {

@@ -453,7 +453,7 @@ describe('mock registry auth and structured registry errors', () => {
   test('listRegistry and searchRegistry serve the fixture catalog', async () => {
     const client = createMockToolHiveClient();
     const all = await client.listRegistry();
-    expect(all).toHaveLength(8);
+    expect(all).toHaveLength(9);
     expect(all.some(s => s.tier === 'Official')).toBe(true);
     const hits = await client.searchRegistry('slack');
     expect(hits.map(s => s.name)).toEqual(['io.github.stacklok/slack-remote']);

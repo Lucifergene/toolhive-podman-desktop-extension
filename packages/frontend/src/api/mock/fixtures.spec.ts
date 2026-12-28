@@ -169,6 +169,27 @@ describe('LIVE_WORKLOADS (the payload spike capture)', () => {
 });
 
 describe('registry fixtures', () => {
+  test('nine entries match the mockup catalog count, reached without any collection entry', () => {
+    expect(MOCK_REGISTRY_SERVERS).toHaveLength(9);
+    // F3-01: collections are unreachable at v0.80.0 — every entry is a real server
+    // (exactly one of image / url), never a collection-like grouping.
+    for (const server of MOCK_REGISTRY_SERVERS) {
+      expect(server.image !== undefined).not.toBe(server.url !== undefined);
+    }
+  });
+
+  test('the documentation remote mirrors the mockup concept with the live capture', () => {
+    const docs = MOCK_REGISTRY_SERVERS.find(s => s.name === 'io.github.stacklok/toolhive-doc-mcp-remote');
+    expect(docs).toMatchObject({
+      title: 'ToolHive Docs (Remote)',
+      description: expect.stringContaining('Search ToolHive docs'),
+      url: 'https://toolhive-doc-mcp.stacklok.com/mcp',
+      tier: 'Official',
+      status: 'Active',
+      transport: 'streamable-http',
+    });
+  });
+
   test('tiers and statuses stay within the live value domains', () => {
     for (const server of MOCK_REGISTRY_SERVERS) {
       expect(['Official', 'Community']).toContain(server.tier);
@@ -212,6 +233,10 @@ describe('groups, server state and config fixtures', () => {
   test('server info is thv v0.80.0 with every capability advertised true', () => {
     expect(MOCK_SERVER_INFO.thvVersion).toBe('v0.80.0');
     expect(MOCK_SERVER_INFO.mode).toBe('spawned');
+    // The captured spawn socket: Settings' Connection & startup renders its
+    // conditional Socket path row from this value.
+    // eslint-disable-next-line sonarjs/publicly-writable-directories -- literal fixture value asserted on, never written to disk.
+    expect(MOCK_SERVER_INFO.socketPath).toBe('/tmp/toolhive-ext-501.sock');
     expect(MOCK_SERVER_INFO.capabilities).toEqual({
       packages: true,
       secrets: true,

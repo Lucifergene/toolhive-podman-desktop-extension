@@ -76,6 +76,13 @@ test('legacy .thv-table* rules are gone (Stage 3 adopted the library Table)', ()
   expect(css).not.toMatch(/\.thv-table/);
 });
 
+test('the pre-adoption .thv-nav rules are gone (the nav strip is library-styled)', () => {
+  // VP-GLM-1 left the hand-rolled nav rules append-only while restyling Nav onto
+  // the library Button type="tab"; nothing consumes .thv-nav/.thv-nav-link since.
+  expect(css).not.toMatch(/\.thv-nav\b/);
+  expect(css).not.toMatch(/\.thv-nav-link/);
+});
+
 test('the font stack is local; --pd-font-family is not pretended to be a host token', () => {
   expect(css, 'the host injects colors only, never fonts').not.toContain('--pd-font-family');
   expect(css).toMatch(/font-family:\s*system-ui/);

@@ -36,6 +36,23 @@ const remoteEntry: RegistryServer = {
 };
 const catalog: RegistryServer[] = [localEntry, remoteEntry];
 
+/** Server info advertising the registryAuth capability (gates the Settings Registry tab + its shortcuts). */
+const authCapableInfo = () => ({
+  mode: 'spawned' as const,
+  thvVersion: 'v0.80.0',
+  capabilities: {
+    packages: true,
+    secrets: true,
+    volumes: true,
+    networkProfiles: true,
+    podmanHostAccess: true,
+    workloadEdit: true,
+    groups: true,
+    remoteAuth: true,
+    registryAuth: true,
+  },
+});
+
 async function tick(ms = 0) {
   await vi.advanceTimersByTimeAsync(ms);
 }
@@ -287,7 +304,18 @@ describe('Registry', () => {
     expect(onAddServer).toHaveBeenCalledExactlyOnceWith();
   });
 
-  test('the header offers no Configure source dead-end (no registry-configuration surface exists)', async () => {
+  test('Configure source sits beside Add custom server and navigates to Settings (the Registry tab)', async () => {
+    api.getServerInfo.mockResolvedValue(authCapableInfo());
+    render(Registry);
+    await tick(0);
+    expect(screen.getByRole('button', { name: 'Add custom server' })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Configure source' }));
+    expect(router.goto).toHaveBeenCalledExactlyOnceWith('/settings');
+  });
+
+  test('without the registryAuth capability the Configure source shortcut stays absent', async () => {
+    // Default beforeEach capabilities: registryAuth is not advertised, so Settings
+    // would have no Registry tab to land on — the shortcut must not render.
     render(Registry);
     await tick(0);
     expect(screen.getByRole('button', { name: 'Add custom server' })).toBeInTheDocument();
@@ -367,22 +395,6 @@ describe('Registry · registry auth (F6)', () => {
   const POLL_MS = AUTH_POLL_INTERVAL_MS;
   const POLL_COUNT = AUTH_POLL_ATTEMPTS;
 
-  const authCapableInfo = () => ({
-    mode: 'spawned' as const,
-    thvVersion: 'v0.80.0',
-    capabilities: {
-      packages: true,
-      secrets: true,
-      volumes: true,
-      networkProfiles: true,
-      podmanHostAccess: true,
-      workloadEdit: true,
-      groups: true,
-      remoteAuth: true,
-      registryAuth: true,
-    },
-  });
-
   const authRequiredError = () =>
     new ToolHiveRegistryError('registry_auth_required', 503, 'registry requires authentication');
 
@@ -459,7 +471,9 @@ describe('Registry · registry auth (F6)', () => {
     expect(banner).toHaveTextContent(/oauth is not configured for registry/);
     // RG: the honest configuration pointer now names the in-extension Settings section.
     expect(banner).toHaveTextContent(/Configure it in Settings → Registry/);
-    expect(screen.queryByRole('button', { name: 'Configure source' })).toBeNull();
+    // The banner stays action-light: the Configure source affordance lives in the
+    // page heading (which this mount renders, capability advertised), not here.
+    expect(within(banner).queryByRole('button', { name: 'Configure source' })).toBeNull();
     expect(screen.getByTestId('registry-auth-retry-sign-in')).toBeInTheDocument();
     // The failure is terminal for this attempt: no poll was started.
     expect(api.getRegistryAuthStatus).toHaveBeenCalledTimes(1);
