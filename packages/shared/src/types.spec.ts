@@ -29,7 +29,7 @@ import {
   type WorkloadConfig,
   type WorkloadStatus,
 } from './types';
-import type { ToolHiveApi, ToolHiveRedesignApi } from './toolhive-api';
+import type { ContainerView, ToolHiveApi, ToolHiveRedesignApi } from './toolhive-api';
 
 describe('isWorkload', () => {
   test('accepts a minimal workload', () => {
@@ -379,6 +379,9 @@ describe('types compile-time usage', () => {
     expectTypeOf<ToolHiveRedesignApi['updateRegistryConfig']>().toEqualTypeOf<
       (request: UpdateRegistryAuthConfig) => Promise<{ type: string }>
     >();
+    expectTypeOf<ToolHiveRedesignApi['openContainerView']>().toEqualTypeOf<
+      (name: string, view: ContainerView) => Promise<void>
+    >();
     // Existing surface is untouched: the base interface still satisfies its historical contract.
     expectTypeOf<ToolHiveApi['getWorkloads']>().toEqualTypeOf<() => Promise<Workload[]>>();
     expectTypeOf<ToolHiveApi['startWorkload']>().toEqualTypeOf<(name: string) => Promise<void>>();
@@ -402,6 +405,7 @@ describe('types compile-time usage', () => {
         | 'registryLogin'
         | 'registryLogout'
         | 'updateRegistryConfig'
+        | 'openContainerView'
       >
     >().toEqualTypeOf<never>();
   });

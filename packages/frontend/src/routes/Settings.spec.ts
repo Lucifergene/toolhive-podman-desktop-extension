@@ -506,6 +506,63 @@ describe('Settings — Registry tab (RG)', () => {
     }
   });
 
+  test('a same-bucket source change must not confirm from the stale pre-change envelope (FR-B blocker)', async () => {
+    vi.useFakeTimers();
+    try {
+      api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+      // Mount/tab-load probes AND the first apply-poll probes all report the
+      // STALE pre-change envelope (same type bucket: url → url) — exactly the
+      // false-confirm window the review found. A deterministic counter keeps
+      // the mock immune to extra mount-time probes.
+      const NEW_ENVELOPE = {
+        auth_status: 'configured',
+        auth_type: 'oauth',
+        registry_name: 'default',
+        registry_type: 'url',
+        registry_source: 'https://new.example.test/catalog.json',
+        auth_config: {
+          client_id: 'new-app',
+          issuer: 'https://new.accounts.example.test',
+          scopes: ['openid'],
+          audience: 'new-registry',
+        },
+      };
+      // Deterministic stale window: every probe BEFORE the apply and the first
+      // three probes AFTER it report the stale envelope; the fourth post-apply
+      // probe reports the change. Immune to mount-time call-count variance.
+      let applyClicked = false;
+      let postApplyProbes = 0;
+      api.updateRegistryConfig.mockImplementation(async () => {
+        applyClicked = true;
+        return { type: 'pending' };
+      });
+      api.getRegistryAuthStatus.mockImplementation(async () => {
+        if (applyClicked) postApplyProbes += 1;
+        return postApplyProbes <= 3 ? CONFIGURED_URL_ENVELOPE : NEW_ENVELOPE;
+      });
+      render(Settings);
+      await vi.advanceTimersByTimeAsync(0);
+      fireEvent.click(await screen.findByRole('button', { name: 'Registry' }));
+      // Same-bucket change: url → a different url, plus updated auth fields.
+      fireEvent.input(screen.getByLabelText(/registry url/i), {
+        target: { value: 'https://new.example.test/catalog.json' },
+      });
+      fireEvent.input(screen.getByLabelText(/client id/i), { target: { value: 'new-app' } });
+      fireEvent.input(screen.getByLabelText(/issuer/i), { target: { value: 'https://new.accounts.example.test' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Review source change' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Apply change' }));
+      // The early probes (2s cadence) see only the stale envelope: NOT confirmed yet.
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(screen.getByTestId('registry-apply-status')).toHaveTextContent(/applying/i);
+      expect(screen.getByTestId('registry-apply-status')).not.toHaveTextContent(/applied/i);
+      // A later probe reports the requested source: NOW confirmed.
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(screen.getByTestId('registry-apply-status')).toHaveTextContent(/applied/i);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('sign-in wiring: kick-off, then confirmed only by reported authenticated', async () => {
     vi.useFakeTimers();
     try {

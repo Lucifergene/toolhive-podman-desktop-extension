@@ -363,14 +363,19 @@ async function pollApplyOutcome(request: UpdateRegistryAuthConfig): Promise<void
  * The reported source matches the request: a `local_path` request confirms on 'file', a
  * `url`/`api_url` request on either 'url' or 'api' (upstream probes the URL to decide —
  * only ToolHive's report is authoritative), and a request with no source field on
- * 'default'.
+ * 'default'. The SOURCE STRING must also equal the request: a stale pre-change envelope
+ * still reports the old source during upstream's validation window, so type-bucket
+ * matching alone could false-confirm a same-bucket change (FR-B final review).
  */
 function sourceMatchesRequest(status: RegistryAuthStatus, request: UpdateRegistryAuthConfig): boolean {
-  if (request.local_path !== undefined) return status.registry_type === 'file';
-  if (request.url !== undefined || request.api_url !== undefined) {
-    return status.registry_type === 'url' || status.registry_type === 'api';
+  if (request.local_path !== undefined) {
+    return status.registry_type === 'file' && status.registry_source === request.local_path;
   }
-  return status.registry_type === 'default';
+  if (request.url !== undefined || request.api_url !== undefined) {
+    const requested = request.url ?? request.api_url ?? '';
+    return (status.registry_type === 'url' || status.registry_type === 'api') && status.registry_source === requested;
+  }
+  return status.registry_type === 'default' && (status.registry_source ?? '') === '';
 }
 
 /**
