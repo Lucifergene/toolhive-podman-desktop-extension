@@ -5,8 +5,10 @@
 }
 
 /* Our header replaces the library one (mouse-only, no aria-sort, Toggle-all
-     checkbox we do not use) — keep the library header out of the tree and view. */
-.srv-table-wrap :global(div[role='table'] > div[role='rowgroup']:first-child) {
+     checkbox we do not use) — hide the LIBRARY's own header row only. Our row
+     is adopted into the rowgroup by the effect below (FR-A: columnheaders must
+     live inside the ARIA table), so the rowgroup itself stays visible. */
+.srv-table-wrap :global(div[role='table'] > div[role='rowgroup']:first-child > div[role='row']:first-child) {
   display: none;
 }
 
@@ -270,42 +272,58 @@ let rows = $state<ServerRow[]>([]);
 $effect.pre(() => {
   rows = rowCache.sync(visible, selected, canEdit, rowStates);
 });
+
+/**
+ * FR-A review: the custom sort-header row must live INSIDE the ARIA table, or
+ * screen readers see a headerless table and lose the in-table aria-sort
+ * context. The library Table has no header slot, so adopt our row into its
+ * (first) rowgroup after render. appendChild of an already-child is a no-op,
+ * so re-runs are safe; Svelte keeps patching the row's contents in place.
+ */
+let wrapEl: HTMLDivElement | undefined = $state();
+$effect(() => {
+  const wrap = wrapEl;
+  if (!wrap) return;
+  const header = wrap.querySelector<HTMLElement>('[data-testid="servers-header"]');
+  const rowgroup = wrap.querySelector<HTMLElement>('div[role="table"] > div[role="rowgroup"]:first-child');
+  if (header && rowgroup && header.parentElement !== rowgroup) {
+    rowgroup.appendChild(header);
+  }
+});
 </script>
 
-<div class="srv-table-wrap" aria-busy={loading ? 'true' : undefined}>
-  <div class="mx-5" data-testid="servers-header">
-    <div class="srv-header-row" role="row">
-      <div role="columnheader" class="srv-head-cell"></div>
-      <div role="columnheader" class="srv-head-cell selection-heading">
-        {#if !loading}
-          <Checkbox
-            class="justify-center"
-            title="Select all visible MCP servers"
-            checked={allVisibleSelected}
-            indeterminate={someVisibleSelected}
-            disabled={visible.length === 0}
-            onclick={checked => onToggleAll?.(checked)} />
+<div class="srv-table-wrap" bind:this={wrapEl} aria-busy={loading ? 'true' : undefined}>
+  <div class="srv-header-row" role="row" data-testid="servers-header">
+    <div role="columnheader" class="srv-head-cell"></div>
+    <div role="columnheader" class="srv-head-cell selection-heading">
+      {#if !loading}
+        <Checkbox
+          class="justify-center"
+          title="Select all visible MCP servers"
+          checked={allVisibleSelected}
+          indeterminate={someVisibleSelected}
+          disabled={visible.length === 0}
+          onclick={checked => onToggleAll?.(checked)} />
+      {/if}
+    </div>
+    {#each sortableColumns as col (col.key)}
+      <div role="columnheader" class="srv-head-cell {col.className}" aria-sort={ariaSortFor(col.key)}>
+        {#if loading}
+          {col.label}
+        {:else}
+          <button
+            type="button"
+            class="sort-button"
+            aria-label="Sort by {col.key}; currently {sortBy === col.key ? sortDir : 'unsorted'}"
+            onclick={() => onSort?.(col.key)}>
+            {col.label}
+            <span class="sort-mark" aria-hidden="true">{sortMark(col.key)}</span>
+          </button>
         {/if}
       </div>
-      {#each sortableColumns as col (col.key)}
-        <div role="columnheader" class="srv-head-cell {col.className}" aria-sort={ariaSortFor(col.key)}>
-          {#if loading}
-            {col.label}
-          {:else}
-            <button
-              type="button"
-              class="sort-button"
-              aria-label="Sort by {col.key}; currently {sortBy === col.key ? sortDir : 'unsorted'}"
-              onclick={() => onSort?.(col.key)}>
-              {col.label}
-              <span class="sort-mark" aria-hidden="true">{sortMark(col.key)}</span>
-            </button>
-          {/if}
-        </div>
-      {/each}
-      <div role="columnheader" class="srv-head-cell actions-heading">Actions</div>
-      <div role="columnheader" class="srv-head-cell"></div>
-    </div>
+    {/each}
+    <div role="columnheader" class="srv-head-cell actions-heading">Actions</div>
+    <div role="columnheader" class="srv-head-cell"></div>
   </div>
 
   {#if loading}

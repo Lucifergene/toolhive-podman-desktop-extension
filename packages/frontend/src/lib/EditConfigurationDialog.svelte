@@ -387,6 +387,11 @@ function close(): void {
 function onDialogKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     event.preventDefault();
+    // FR-A review: the detail page's DetailsPage binds a window-level Escape
+    // (closeDetail). Without stopping propagation here, one key press closed
+    // this dialog AND navigated to the table — the user silently lost the
+    // page context. The dialog owns Escape while it is open.
+    event.stopPropagation();
     close();
     return;
   }

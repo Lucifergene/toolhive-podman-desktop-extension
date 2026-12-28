@@ -82,11 +82,11 @@ test('the font stack is local; --pd-font-family is not pretended to be a host to
 });
 
 /**
- * `--pd-border` is not registered by any Podman Desktop release (verified against the
-/**
  * Stage 2b complete: --pd-border had zero consumers after the RI dialogs
  * adopted the library primitives, so the alias and its keep-alive guard
- * were retired together (this comment records the removal).
+ * were retired together. Historical note: the token was never registered by
+ * any Podman Desktop release (verified against the v1.12.0 and v1.31.0
+ * color registries) — it was a local shim from the pre-adoption era.
  */
 
 const DIALOGS_WITH_SHIMS = [

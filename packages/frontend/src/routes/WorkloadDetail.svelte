@@ -323,9 +323,15 @@ function backToList(): void {
  * dialog owns Escape — it closes itself and restores focus — so the page must
  * not navigate away underneath it; Escape with no dialog returns to the table,
  * like the close button and the breadcrumb.
+ *
+ * FR-A review: the guard must be STATE-based, not DOM-based. A DOM query runs
+ * after the custom dialog's own Escape handler has already unmounted it
+ * synchronously, so one key press closed the dialog AND navigated to the
+ * table. The editing/reauthOpen state flags are true until the dialogs fully
+ * close, making them the reliable guard.
  */
 function closeDetail(): void {
-  if (document.querySelector('[role="dialog"]')) return;
+  if (editing || reauthOpen) return;
   router.goto('/');
 }
 

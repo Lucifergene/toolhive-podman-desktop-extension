@@ -48,10 +48,12 @@
    * alias layer — the small confirmations (DeleteConfirmDialog, ReauthDialog)
    * are hosted in the library Modal, and every other dialog shell is restyled
    * onto the host modal-* tokens with real content tokens for internals. The
-   * aliases above survive only for the non-dialog consumers (status chips,
-   * registry cards, Nav, StatusInfo, DetailOverview, BulkStartFeedback,
-   * RowMenu, the server-table cells and their app.css homes) until those
-   * surfaces migrate.
+   * aliases above survive for the remaining non-dialog consumers — status
+   * chips, registry cards, Nav, StatusInfo, DetailOverview, BulkStartFeedback,
+   * RowMenu, the server-table cells, plus Settings.svelte,
+   * RegistryFilterBar.svelte, Workloads.svelte and WorkloadDetail.svelte
+   * (route-level styling) and their app.css homes — until those surfaces
+   * migrate.
    */
 }
 
@@ -61,7 +63,12 @@ body,
   min-height: 100%;
   background: var(--pd-content-bg, transparent);
   color: var(--pd-default-text, inherit);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
 }
 
 body {
@@ -79,6 +86,17 @@ textarea {
 :focus-visible {
   outline: 2px solid var(--thv-accent);
   outline-offset: 2px;
+}
+
+/* The library Checkbox renders its <input> invisibly (opacity-0, 1px), so the
+   global :focus-visible outline above lands on an element keyboard users cannot
+   see — a WCAG 2.4.7 regression found by the FR-A review. Mirror the keyboard
+   focus indicator onto the visible label instead. Every checkbox in the app is
+   the library Checkbox, so this rule is global by design. */
+label:has(input[type='checkbox']:focus-visible) {
+  outline: 2px solid var(--thv-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 
 .thv-nav {

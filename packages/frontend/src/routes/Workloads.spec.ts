@@ -1014,6 +1014,24 @@ describe('Workloads table: selection model (F1-03)', () => {
     expect(within(rowOf('alpha')).getByTestId('row-status')).toHaveTextContent('starting');
   });
 
+  // FR-A review: the custom sort-header row must be ADOPTED into the library
+  // Table's rowgroup, or the ARIA table has no columnheaders and the in-table
+  // aria-sort context is lost.
+  test('the sort-header row lives inside the ARIA table (rowgroup adoption)', async () => {
+    await mountWith();
+
+    const header = screen.getByTestId('servers-header');
+    const table = header.closest('[role="table"]');
+    expect(table, 'the header row must be inside the role=table subtree').not.toBeNull();
+    expect(table?.getAttribute('aria-label')).toBe('MCP servers');
+    const rowgroup = header.parentElement;
+    expect(rowgroup?.getAttribute('role')).toBe('rowgroup');
+    // The accessible table now has columnheader descendants.
+    expect(within(table as HTMLElement).getAllByRole('columnheader').length).toBeGreaterThan(0);
+    // The library's own (hidden) header row stays out of view but in the tree.
+    expect(document.querySelectorAll('[role="table"] [role="row"]').length).toBeGreaterThan(1);
+  });
+
   test('selection is cleared when the selected row vanishes', async () => {
     await mountWith();
 

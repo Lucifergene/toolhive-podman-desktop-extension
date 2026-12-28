@@ -297,6 +297,24 @@ describe('WorkloadDetail · edit configuration (F5)', () => {
     expect(screen.queryByTestId('edit-configuration-dialog')).toBeNull();
   });
 
+  // FR-A review: one Escape press in the edit dialog must close ONLY the
+  // dialog — the page must not navigate away underneath it (the guard is
+  // state-based now; the old DOM query raced the dialog's own handler).
+  test('Escape in the edit dialog closes the dialog without leaving the page', async () => {
+    api.getServerInfo.mockResolvedValue(capInfo(true));
+    api.getWorkloadConfig.mockResolvedValue(editConfig());
+    const goto = vi.spyOn(router, 'goto').mockImplementation(() => {});
+    await mountOverview();
+    await fireEvent.click(screen.getByTestId('edit-configuration'));
+    const dialog = await screen.findByTestId('edit-configuration-dialog');
+    await fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('edit-configuration-dialog')).toBeNull());
+    expect(goto).not.toHaveBeenCalledWith('/');
+    // A second Escape with no dialog open DOES return to the table.
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/'));
+  });
+
   test('the policy-stopped recovery action opens the edit dialog when supported', async () => {
     api.getServerInfo.mockResolvedValue(capInfo(true));
     api.getWorkloads.mockResolvedValue([localWorkload({ status: 'policy_stopped' })]);
