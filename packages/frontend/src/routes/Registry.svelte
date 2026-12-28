@@ -127,7 +127,6 @@ function openConfigure(server: RegistryServer): void {
  * exists — never as a dead end.
  */
 function goSettings(): void {
-  // Deep link: the Registry section, not just the page (VP-C follow-up).
   router.goto('/settings?section=registry');
 }
 

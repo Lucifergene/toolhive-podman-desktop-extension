@@ -310,6 +310,8 @@ describe('Registry', () => {
     await tick(0);
     expect(screen.getByRole('button', { name: 'Add custom server' })).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'Configure source' }));
+    // Deep link (VP-B follow-up): the ?section param makes Settings open the Registry
+    // tab directly instead of landing on Connection & startup.
     expect(router.goto).toHaveBeenCalledExactlyOnceWith('/settings?section=registry');
   });
 

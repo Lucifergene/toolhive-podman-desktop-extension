@@ -84,8 +84,8 @@ import { onMount } from 'svelte';
 import { router } from 'tinro';
 import type { RegistryAuthStatus, RegistryOAuthConfig, ServerInfo, UpdateRegistryAuthConfig } from '/@shared/src/types';
 import { AUTH_POLL_ATTEMPTS, AUTH_POLL_INTERVAL_MS, type RegistryAuthUi } from '../lib/registryAuthFlow';
-import { toolhiveClient } from '../api/client';
 import { queryParam } from '../lib/queryParam';
+import { toolhiveClient } from '../api/client';
 
 const MODE_CLASSES: Record<string, string> = {
   discovered: 'status-running',
@@ -109,20 +109,6 @@ const FOLLOW_MAX_CONSECUTIVE_RPC_FAILURES = 3;
 // --- Settings sections (mockup tab nav: Connection & startup / Registry / ToolHive Secrets / Diagnostics) ----
 type SettingsTab = 'connection' | 'registry' | 'secrets' | 'diagnostics';
 let activeTab = $state<SettingsTab>('connection');
-
-/**
- * One-shot deep link (VP-C follow-up): `#/settings?section=registry` opens with
- * that tab active — the mockup's Configure source intent. The param is read
- * once at mount so later route changes never move the user-chosen tab; unknown
- * values fall back to Connection & startup. Same pattern as WorkloadDetail's
- * `?section=logs`.
- */
-const SECTION_TABS: Record<string, SettingsTab> = {
-  connection: 'connection',
-  registry: 'registry',
-  secrets: 'secrets',
-  diagnostics: 'diagnostics',
-};
 /** B3 capability gate: the whole Registry tab is absent unless advertised (same rule as the Registry page). */
 const registryAuthSupported = $derived(info?.capabilities?.registryAuth === true);
 /** Same capability gate for the Secrets tab: the store RPCs exist only on thv v0.79.0+. */
@@ -170,13 +156,35 @@ interface ReviewSnapshot {
   warnings: string[];
 }
 
+/**
+ * One-shot ?section= deep link (registry | secrets | connection): the Registry heading's
+ * Configure source button lands on `#/settings?section=registry`, so that tab opens
+ * directly instead of the Connection & startup default. Applied only after getServerInfo
+ * resolves the capability set — a section whose tab is not advertised (older thv) must
+ * not strand the user on a tab that cannot render; it stays on the default. Later route
+ * changes never move the tab: the param is consumed exactly once, at mount (the same
+ * one-shot tinro pattern as WorkloadDetail's ?section=logs).
+ */
+function applySectionDeepLink(section: string, capabilities: ServerInfo['capabilities'] | undefined): void {
+  if (section === 'connection') {
+    activeTab = 'connection';
+  } else if (section === 'registry' && capabilities?.registryAuth === true) {
+    activeTab = 'registry';
+  } else if (section === 'secrets' && capabilities?.secrets === true) {
+    activeTab = 'secrets';
+    // The deep link bypasses the tab click, so it must trigger the key-list load itself.
+    void loadSecretKeys();
+  }
+}
+
 onMount(() => {
-  // One-shot deep link: read ?section= once, before any user interaction.
-  router.subscribe(route => {
-    const section = queryParam(route.query?.section);
-    const tab = SECTION_TABS[section];
-    if (tab) activeTab = tab;
+  // Deep link (one-shot): read ?section= once at mount, before any RPC resolves —
+  // plain navigation keeps the Connection & startup default.
+  let sectionParam = '';
+  const stop = router.subscribe(route => {
+    sectionParam = queryParam(route.query.section);
   });
+  stop();
   toolhiveClient
     .getConfiguration('toolhive')
     .then(cfg => {
@@ -190,6 +198,7 @@ onMount(() => {
     .then(i => {
       info = i;
       if (i.capabilities?.registryAuth === true) void loadRegistrySection();
+      applySectionDeepLink(sectionParam, i.capabilities);
       // Mounted mid-spawn (e.g. during activation): follow the attempt to its outcome.
       if (i.starting) follow().catch(e => (error = asBanner(e)));
     })

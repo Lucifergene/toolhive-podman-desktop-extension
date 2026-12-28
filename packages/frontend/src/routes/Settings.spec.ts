@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { router } from 'tinro';
 import Settings from './Settings.svelte';
 
 const api = vi.hoisted(() => ({
@@ -25,6 +26,8 @@ vi.mock('../api/client', () => ({
 
 beforeEach(() => {
   Object.values(api).forEach(m => m.mockReset());
+  // Every test starts from the plain-navigation route (no lingering ?section= deep link).
+  router.goto('/');
   api.getConfiguration.mockResolvedValue({ connectOnly: false });
   api.updateConfiguration.mockResolvedValue(undefined);
   api.startServer.mockResolvedValue({ starting: true });
@@ -782,5 +785,65 @@ describe('Settings — ToolHive Secrets tab (VP-B)', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('store unavailable');
+  });
+});
+
+describe('Settings — section deep link (?section=, one-shot)', () => {
+  test('arriving with ?section=registry opens the Registry tab directly', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    api.getRegistryAuthStatus.mockResolvedValue(DEFAULT_ENVELOPE);
+    router.goto('/settings?section=registry');
+    render(Settings);
+    expect(await screen.findByTestId('registry-settings')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-tab-registry')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('settings-tab-connection')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('arriving with ?section=secrets opens the Secrets tab and loads the key list', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    router.goto('/settings?section=secrets');
+    render(Settings);
+    expect(await screen.findByTestId('secrets-settings')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-tab-secrets')).toHaveAttribute('aria-pressed', 'true');
+    // The deep link bypasses the tab click, so it must trigger the key-list load itself.
+    expect(await screen.findByText('github')).toBeInTheDocument();
+    expect(api.listSecretKeys).toHaveBeenCalled();
+  });
+
+  test('plain navigation (no param) lands on Connection & startup, as today', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    router.goto('/settings');
+    render(Settings);
+    await screen.findByTestId('settings-tab-connection');
+    expect(screen.getByTestId('settings-tab-connection')).toHaveAttribute('aria-pressed', 'true');
+    expect(api.listSecretKeys).not.toHaveBeenCalled();
+  });
+
+  test('an unrecognized section param is ignored: Connection & startup stays the default', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    router.goto('/settings?section=tools');
+    render(Settings);
+    await screen.findByTestId('settings-tab-connection');
+    expect(screen.getByTestId('settings-tab-connection')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a deep link whose section is not capability-advertised stays on Connection & startup (no dead end)', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: { ...CAPABILITIES, registryAuth: false } });
+    router.goto('/settings?section=registry');
+    render(Settings);
+    await screen.findByTestId('settings-tab-connection');
+    expect(screen.getByTestId('settings-tab-connection')).toHaveAttribute('aria-pressed', 'true');
+    // The Registry tab does not exist on this server: the deep link must not strand the
+    // user on a section that cannot render.
+    expect(screen.queryByTestId('settings-tab-registry')).not.toBeInTheDocument();
+  });
+
+  test('the deep link is one-shot: a later in-app tab switch wins over the param', async () => {
+    api.getServerInfo.mockResolvedValue({ mode: 'discovered', capabilities: CAPABILITIES });
+    router.goto('/settings?section=secrets');
+    render(Settings);
+    await screen.findByTestId('secrets-settings');
+    fireEvent.click(screen.getByTestId('settings-tab-connection'));
+    expect(screen.getByTestId('settings-tab-connection')).toHaveAttribute('aria-pressed', 'true');
   });
 });
