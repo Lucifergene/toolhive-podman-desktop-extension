@@ -127,7 +127,7 @@ function openConfigure(server: RegistryServer): void {
  * exists — never as a dead end.
  */
 function goSettings(): void {
-  router.goto('/settings');
+  router.goto('/settings?section=registry');
 }
 
 function openDetails(server: RegistryServer): void {

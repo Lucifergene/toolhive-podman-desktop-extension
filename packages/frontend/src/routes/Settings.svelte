@@ -81,8 +81,10 @@ import { focusHeading } from '../lib/focusHeading';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import { Button, LinearProgress, Modal } from '@podman-desktop/ui-svelte';
 import { onMount } from 'svelte';
+import { router } from 'tinro';
 import type { RegistryAuthStatus, RegistryOAuthConfig, ServerInfo, UpdateRegistryAuthConfig } from '/@shared/src/types';
 import { AUTH_POLL_ATTEMPTS, AUTH_POLL_INTERVAL_MS, type RegistryAuthUi } from '../lib/registryAuthFlow';
+import { queryParam } from '../lib/queryParam';
 import { toolhiveClient } from '../api/client';
 
 const MODE_CLASSES: Record<string, string> = {
@@ -154,7 +156,35 @@ interface ReviewSnapshot {
   warnings: string[];
 }
 
+/**
+ * One-shot ?section= deep link (registry | secrets | connection): the Registry heading's
+ * Configure source button lands on `#/settings?section=registry`, so that tab opens
+ * directly instead of the Connection & startup default. Applied only after getServerInfo
+ * resolves the capability set — a section whose tab is not advertised (older thv) must
+ * not strand the user on a tab that cannot render; it stays on the default. Later route
+ * changes never move the tab: the param is consumed exactly once, at mount (the same
+ * one-shot tinro pattern as WorkloadDetail's ?section=logs).
+ */
+function applySectionDeepLink(section: string, capabilities: ServerInfo['capabilities'] | undefined): void {
+  if (section === 'connection') {
+    activeTab = 'connection';
+  } else if (section === 'registry' && capabilities?.registryAuth === true) {
+    activeTab = 'registry';
+  } else if (section === 'secrets' && capabilities?.secrets === true) {
+    activeTab = 'secrets';
+    // The deep link bypasses the tab click, so it must trigger the key-list load itself.
+    void loadSecretKeys();
+  }
+}
+
 onMount(() => {
+  // Deep link (one-shot): read ?section= once at mount, before any RPC resolves —
+  // plain navigation keeps the Connection & startup default.
+  let sectionParam = '';
+  const stop = router.subscribe(route => {
+    sectionParam = queryParam(route.query.section);
+  });
+  stop();
   toolhiveClient
     .getConfiguration('toolhive')
     .then(cfg => {
@@ -168,6 +198,7 @@ onMount(() => {
     .then(i => {
       info = i;
       if (i.capabilities?.registryAuth === true) void loadRegistrySection();
+      applySectionDeepLink(sectionParam, i.capabilities);
       // Mounted mid-spawn (e.g. during activation): follow the attempt to its outcome.
       if (i.starting) follow().catch(e => (error = asBanner(e)));
     })
