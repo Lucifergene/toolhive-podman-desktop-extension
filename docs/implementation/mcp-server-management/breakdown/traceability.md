@@ -80,6 +80,7 @@ implementation) and its *Test* column is filled when the test exists.
 | US1 | adoption Stage 1 | dependency pin + engines ≥1.31.0 + token layer (proven A/B Tailwind scan) | `appStyles.spec.ts` (both alias layers guarded) | **done** — merged in `bcae687` |
 | RI | feature | remote (url) installs end-to-end (contract XOR validation, mock, both dialogs) | `create-workload.spec.ts` (new), mock + dialog specs | **done** — merged in `3a72bd0`; strategy Deferred entry closed |
 | AE | feature | async edit status (EditStatus/edits[]/dismissEdit, kick-off, banners) | `api-impl.spec.ts` (+edit orchestrator suite), dialog + Workloads banner tests | **done** — merged in `2a552c1`; H1-A SHOULD-FIX closed; updateWorkload returns {name} |
+| US2 | adoption Stage 2 | primitives across 19 files; alias removal; selector surface preserved | `appStyles.spec.ts` (+2 guards) | **done** — merged in `069e671` |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
