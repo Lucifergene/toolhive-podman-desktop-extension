@@ -74,6 +74,7 @@ implementation) and its *Test* column is filled when the test exists.
 | H1 fix wave 1 | H1 | volume round-trip, default-group guard, dialog focus restore | `EditConfigurationDialog.spec.ts` (+7), `GroupsDialog.spec.ts` (+1), focus tests (+3) | **done** — merged in `948612f` |
 | H1 fix wave 2 | H1 | copy-URL restore, dead-end removal, --pd-border alias, WARNING_STATUSES single-source, formatStatus | `DetailOverview.spec.ts`, `RegistryAuthBanner.spec.ts`, shared pinning test | **done** — merged in `40cd8ba` (via `Lucifergene/h1b-fixes` 2c99e2e) |
 | I1-01 | I1 | live runtime verification vs real Podman Desktop + real ToolHive | `e2e/smoke.mjs` — **all checks pass**: 9 workload rows, 109 registry entries, Add server→RunForm hand-off | **done** — e2e selectors updated for the redesign (`40cd8ba`) |
+| PA | polish | delete-confirm modal + keyboard focus (H1-C finding) | `DeleteConfirmDialog.spec.ts` (5) + `Workloads.spec.ts` (2) | **done** — merged in `8e4d267` |
 | B2-01 | B2 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | B3-01 | B3 | 5 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator |
 | F3-01 | F3 | 4 | n/a (spike) | **done** — verified vs upstream v0.80.0 source by coordinator; F3-05 cancelled, deferral recorded |
