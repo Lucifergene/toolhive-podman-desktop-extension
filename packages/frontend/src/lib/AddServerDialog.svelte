@@ -1,6 +1,7 @@
 <script lang="ts">
 import { onDestroy } from 'svelte';
 import { router } from 'tinro';
+import { Button, Dropdown, Input } from '@podman-desktop/ui-svelte';
 import { focusHeading } from './focusHeading';
 import { toolhiveClient } from '../api/client';
 
@@ -35,9 +36,13 @@ let returnFocus = document.activeElement instanceof HTMLElement ? document.activ
 
 const PACKAGE_SCHEMES = ['npx://', 'uvx://', 'go://'];
 const maxErrorLength = 300;
-const inputClass =
-  'w-full rounded border border-[var(--pd-border)] bg-[var(--pd-content-bg)] px-2 py-1.5 text-[var(--pd-default-text)]';
-const subtleText = 'text-sm text-[var(--thv-muted)]';
+const subtleText = 'text-sm opacity-75';
+/** Source options for the library Dropdown (replaces the native source-type select). */
+const SOURCE_OPTIONS: { value: Source; label: string }[] = [
+  { value: 'local', label: 'Local container image' },
+  { value: 'package', label: 'Package (npx / uvx / go)' },
+  { value: 'remote', label: 'Remote URL' },
+];
 
 onDestroy(() => {
   closed = true;
@@ -45,6 +50,12 @@ onDestroy(() => {
 
 function onSourceChange(): void {
   fieldError = undefined;
+}
+
+/** The Dropdown reports selections through onChange; narrow the string back to the Source union. */
+function selectSource(value: string): void {
+  if (value === 'local' || value === 'package' || value === 'remote') source = value;
+  onSourceChange();
 }
 
 /** Workload name derived from a remote URL's host — the same safe-char set as registryWorkloadName. */
@@ -184,9 +195,10 @@ function onKeydown(event: KeyboardEvent): void {
     aria-modal="true"
     aria-labelledby="add-server-title"
     tabindex="-1"
-    class="flex max-h-[min(92vh,900px)] w-full max-w-[620px] flex-col overflow-hidden rounded-lg border border-[var(--thv-border)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
+    class="flex max-h-[min(92vh,900px)] w-full max-w-[620px] flex-col overflow-hidden rounded-lg border border-[var(--pd-content-table-border,#e4e4e4)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
     onkeydown={onKeydown}>
-    <header class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--thv-border)] p-5">
+    <header
+      class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-content-table-border,#e4e4e4)] p-5">
       <div>
         <h2 id="add-server-title" class="text-xl font-semibold outline-none" {@attach focusHeading}>Add MCP server</h2>
         <p class={subtleText}>One shared workflow: Registry, Local image/package, or Remote URL.</p>
@@ -199,17 +211,12 @@ function onKeydown(event: KeyboardEvent): void {
       <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
         <label class="flex flex-col gap-1">
           Server type
-          <select class={inputClass} aria-label="Server type" bind:value={source} onchange={onSourceChange}>
-            <option value="local">Local container image</option>
-            <option value="package">Package (npx / uvx / go)</option>
-            <option value="remote">Remote URL</option>
-          </select>
+          <Dropdown value={source} onChange={selectSource} options={SOURCE_OPTIONS} />
         </label>
 
         <label class="flex flex-col gap-1">
           Image, package, or upstream URL
-          <input
-            class={inputClass}
+          <Input
             aria-label="Image, package, or upstream URL"
             placeholder="Reference from the selected source"
             bind:value={reference}
@@ -241,10 +248,13 @@ function onKeydown(event: KeyboardEvent): void {
         {/if}
       </div>
 
-      <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--thv-border)] p-4">
-        <button type="button" class="thv-button" onclick={close}>Cancel</button>
-        <button type="submit" class="thv-button thv-button-primary" disabled={pending} aria-busy={pending}
-          >Review configuration</button>
+      <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--pd-content-table-border,#e4e4e4)] p-4">
+        <Button type="secondary" onclick={close}>Cancel</Button>
+        <button
+          type="submit"
+          class="rounded-[6px] border border-[var(--pd-button-primary-border,transparent)] bg-[var(--pd-button-primary-bg,#8e51ff)] px-4 py-2 font-semibold text-[var(--pd-button-primary-text,#ffffff)] shadow-[0px_1px_4px_0px_var(--pd-shadow-color,rgba(0,0,0,0.14))] hover:bg-[var(--pd-button-primary-hover-bg,#9f78ff)] disabled:opacity-50"
+          disabled={pending}
+          aria-busy={pending}>Review configuration</button>
       </footer>
     </form>
   </div>

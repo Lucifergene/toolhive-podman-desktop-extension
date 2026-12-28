@@ -112,3 +112,22 @@ test('adopted dialogs no longer reference the removed pseudo tokens', () => {
     }
   }
 });
+
+/**
+ * Stage 2 (RI-dialogs follow-up): RegistryConfigureDialog and AddServerDialog adopted
+ * the library primitives (Button, Input, Dropdown), so they no longer rely on the
+ * `--thv-*` alias layer or the pseudo `--pd-*` tokens — the dialog shells, headers and
+ * footers use the real `--pd-content-table-border` host token directly.
+ */
+const RI_DIALOGS_ON_PRIMITIVES = ['lib/RegistryConfigureDialog.svelte', 'lib/AddServerDialog.svelte'];
+
+test('RI dialogs no longer reference the --thv-* or pseudo --pd-* alias layer', () => {
+  const sourceRoot = resolve(cssPath, '..');
+  for (const rel of RI_DIALOGS_ON_PRIMITIVES) {
+    const source = readFileSync(resolve(sourceRoot, rel), 'utf8');
+    expect(source, `${rel} must not use --thv-* aliases`).not.toContain('--thv-');
+    for (const pseudo of ['--pd-border', '--pd-input-bg', '--pd-input-text', '--pd-content-fg']) {
+      expect(source, `${rel} must not reference ${pseudo}`).not.toContain(pseudo);
+    }
+  }
+});

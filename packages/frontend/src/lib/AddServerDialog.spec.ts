@@ -34,7 +34,9 @@ describe('AddServerDialog', () => {
     const dialog = screen.getByRole('dialog', { name: 'Add MCP server' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveTextContent('One shared workflow: Registry, Local image/package, or Remote URL.');
-    expect(within(dialog).getByLabelText('Server type')).toHaveValue('local');
+    // The library Dropdown replaces the native <select>: its trigger (labelled "Server type"
+    // through the wrapping label) shows the selected option's label instead of a select value.
+    expect(within(dialog).getByLabelText('Server type')).toHaveTextContent('Local container image');
     expect(within(dialog).getByRole('button', { name: 'Review configuration' })).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/image, package, or upstream url/i)).toBeInTheDocument();
   });
@@ -99,7 +101,10 @@ describe('AddServerDialog', () => {
 
   test('package: hint shows the three schemes; a scheme-prefixed reference continues as the image', async () => {
     const { onContinue } = renderDialog();
-    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'package' } });
+    // The library Dropdown is a button/popup widget: open it via the labelled trigger and
+    // click the option (fireEvent.change on a <select> can no longer reach it).
+    await fireEvent.click(screen.getByLabelText('Server type'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Package (npx / uvx / go)' }));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('npx://package');
     expect(dialog).toHaveTextContent('uvx://package');
@@ -113,7 +118,8 @@ describe('AddServerDialog', () => {
 
   test('package: a bare reference is rejected with scheme guidance; nothing continues', async () => {
     const { onContinue } = renderDialog();
-    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'package' } });
+    await fireEvent.click(screen.getByLabelText('Server type'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Package (npx / uvx / go)' }));
     await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
       target: { value: 'mcp-server-fetch' },
     });
@@ -124,7 +130,10 @@ describe('AddServerDialog', () => {
 
   test('remote URL: reference input + Review configuration submits a url-based create (RI)', async () => {
     const { onClose, onContinue } = renderDialog();
-    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
+    // The library Dropdown is a button/popup widget: open it via the labelled trigger and
+    // click the option (fireEvent.change on a <select> can no longer reach it).
+    await fireEvent.click(screen.getByLabelText('Server type'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remote URL' }));
 
     const dialog = screen.getByRole('dialog');
     // The shared reference input and submit action replace the deferred callout + registry redirect.
@@ -153,7 +162,10 @@ describe('AddServerDialog', () => {
 
   test('remote URL: an empty reference is rejected with guidance; nothing is created', async () => {
     const { onClose, onContinue } = renderDialog();
-    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
+    // The library Dropdown is a button/popup widget: open it via the labelled trigger and
+    // click the option (fireEvent.change on a <select> can no longer reach it).
+    await fireEvent.click(screen.getByLabelText('Server type'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remote URL' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Enter the remote server URL.');
     expect(api.createWorkload).not.toHaveBeenCalled();
@@ -163,7 +175,10 @@ describe('AddServerDialog', () => {
 
   test('remote URL: references without a scheme or a non-http scheme are rejected', async () => {
     renderDialog();
-    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
+    // The library Dropdown is a button/popup widget: open it via the labelled trigger and
+    // click the option (fireEvent.change on a <select> can no longer reach it).
+    await fireEvent.click(screen.getByLabelText('Server type'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remote URL' }));
     await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
       target: { value: 'mcp.example.test/mcp' },
     });
@@ -184,7 +199,10 @@ describe('AddServerDialog', () => {
   test('remote URL: a failed create surfaces the error and keeps the dialog open', async () => {
     const { onClose } = renderDialog();
     api.createWorkload.mockRejectedValue(new ToolHiveApiError(400, 'invalid name', 'POST', '/workloads'));
-    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
+    // The library Dropdown is a button/popup widget: open it via the labelled trigger and
+    // click the option (fireEvent.change on a <select> can no longer reach it).
+    await fireEvent.click(screen.getByLabelText('Server type'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remote URL' }));
     await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
       target: { value: 'https://mcp.example.test/mcp' },
     });

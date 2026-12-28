@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy, onMount } from 'svelte';
+import { Button, Input } from '@podman-desktop/ui-svelte';
 import { dialogFocus } from './dialogFocus';
 import { focusHeading } from './focusHeading';
 import { registryWorkloadName } from './registryWorkloadName';
@@ -76,9 +77,7 @@ const focus = dialogFocus();
 focus.capture();
 
 const maxErrorLength = 300;
-const inputClass =
-  'w-full rounded border border-[var(--pd-border)] bg-[var(--pd-content-bg)] px-2 py-1.5 text-[var(--pd-default-text)]';
-const subtleText = 'text-sm text-[var(--thv-muted)]';
+const subtleText = 'text-sm opacity-75';
 
 const available = () => capabilities?.packages ?? (capabilityLoadFailed && !capabilityLoading);
 
@@ -214,9 +213,10 @@ function onKeydown(event: KeyboardEvent): void {
     aria-modal="true"
     aria-labelledby="registry-configure-title"
     tabindex="-1"
-    class="registry-dialog flex max-h-[min(92vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[var(--thv-border)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
+    class="registry-dialog flex max-h-[min(92vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[var(--pd-content-table-border,#e4e4e4)] bg-[var(--pd-content-bg)] text-[var(--pd-default-text,inherit)] shadow-xl"
     onkeydown={onKeydown}>
-    <header class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--thv-border)] p-5">
+    <header
+      class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--pd-content-table-border,#e4e4e4)] p-5">
       <div>
         <h2 id="registry-configure-title" class="text-xl font-semibold outline-none" {@attach focusHeading}>
           {step === 'configure' ? `Configure ${title}` : `Review ${name.trim()}`}
@@ -243,8 +243,7 @@ function onKeydown(event: KeyboardEvent): void {
           {/if}
           <label class="flex flex-col gap-1">
             Workload name *
-            <input
-              class={inputClass}
+            <Input
               aria-label="Workload name"
               bind:value={name}
               placeholder="my-server"
@@ -256,7 +255,7 @@ function onKeydown(event: KeyboardEvent): void {
           </label>
           <label class="flex flex-col gap-1">
             Group
-            <input class={inputClass} aria-label="Group" bind:value={group} />
+            <Input aria-label="Group" bind:value={group} />
             <span class={subtleText}>Optional; an unknown group is rejected by ToolHive when installing.</span>
           </label>
           <p class={subtleText}>Source: {reference} · {transport}.</p>
@@ -291,7 +290,7 @@ function onKeydown(event: KeyboardEvent): void {
         {#if unavailable}
           <div role="alert" class="flex items-center gap-3 rounded border border-red-600 bg-red-600/10 p-3">
             <span class="flex-1">Server unavailable</span>
-            <button type="button" class="thv-button" disabled={pending} onclick={() => install()}>Retry</button>
+            <Button type="secondary" disabled={pending} onclick={() => install()}>Retry</Button>
           </div>
         {/if}
         {#if fieldError}<div
@@ -302,25 +301,24 @@ function onKeydown(event: KeyboardEvent): void {
           </div>{/if}
       </div>
 
-      <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--thv-border)] p-4">
+      <footer class="flex shrink-0 justify-end gap-3 border-t border-[var(--pd-content-table-border,#e4e4e4)] p-4">
         {#if step === 'configure'}
-          <button type="button" class="thv-button" onclick={close}>Cancel</button>
+          <Button type="secondary" onclick={close}>Cancel</Button>
           <button
             type="submit"
-            class="thv-button thv-button-primary"
+            class="rounded-[6px] border border-[var(--pd-button-primary-border,transparent)] bg-[var(--pd-button-primary-bg,#8e51ff)] px-4 py-2 font-semibold text-[var(--pd-button-primary-text,#ffffff)] shadow-[0px_1px_4px_0px_var(--pd-shadow-color,rgba(0,0,0,0.14))] hover:bg-[var(--pd-button-primary-hover-bg,#9f78ff)] disabled:opacity-50"
             disabled={pending || capabilityLoading || !available()}
             aria-busy={pending}>Review installation</button>
         {:else}
-          <button type="button" class="thv-button" onclick={backToConfigure}>Back</button>
+          <Button type="secondary" onclick={backToConfigure}>Back</Button>
           {#if installable}
-            <button
-              type="button"
-              class="thv-button thv-button-primary"
+            <Button
+              type="primary"
               disabled={pending || capabilityLoading || !available()}
-              aria-busy={pending}
-              onclick={() => install()}>{pending ? 'Installing…' : 'Install'}</button>
+              inProgress={pending}
+              onclick={() => install()}>{pending ? 'Installing…' : 'Install'}</Button>
           {:else}
-            <button type="button" class="thv-button" onclick={close}>Close</button>
+            <Button type="secondary" onclick={close}>Close</Button>
           {/if}
         {/if}
       </footer>

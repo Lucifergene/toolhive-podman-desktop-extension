@@ -1699,7 +1699,10 @@ describe('Add server CTA (F7)', () => {
     await tick(0);
 
     await fireEvent.click(screen.getByRole('button', { name: /add server/i }));
-    await fireEvent.change(screen.getByLabelText('Server type'), { target: { value: 'remote' } });
+    // The Add-server dialog's source type is the library Dropdown (button/popup): open it
+    // via the labelled trigger and click the option (fireEvent.change cannot reach it).
+    await fireEvent.click(screen.getByLabelText('Server type'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remote URL' }));
     await fireEvent.input(screen.getByLabelText(/image, package, or upstream url/i), {
       target: { value: 'https://mcp.example.test/mcp' },
     });
