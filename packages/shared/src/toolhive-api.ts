@@ -6,6 +6,7 @@ import type {
   RegistryGroup,
   RegistryServer,
   ServerInfo,
+  UpdateRegistryAuthConfig,
   UpdateWorkloadRequest,
   VolumePathSelectionResult,
   Workload,
@@ -122,6 +123,24 @@ export interface ToolHiveRedesignApi extends ToolHiveApi {
   registryLogin(): Promise<{ status: 'authenticated' }>;
   /** Clears cached registry tokens; resolves once logged out. */
   registryLogout(): Promise<{ status: 'logged_out' }>;
+  /**
+   * Configures the default registry (PUT /api/v1beta/registry/default): the registry source
+   * (`url` / `api_url` / `local_path` — at most one; none of them RESETS the registry to the
+   * built-in default) and the OAuth configuration (`auth`; ABSENT CLEARS it — upstream
+   * overwrites auth on every update so stale tokens never leak to a different registry
+   * server; issuer and client_id are required when `auth` is sent).
+   *
+   * Resolution mirrors registryLogin (H1-A): upstream validates remote sources server-side
+   * (URL probe + fetch, up to its 60s route timeout), which can exceed the 10s RPC window.
+   * Fast answers are truthful — a 200 resolves with `{type}` = the registry type after the
+   * update, and typed rejections (400 invalid body / missing issuer or client_id, 403 policy,
+   * 404, 502 invalid registry, 504 unreachable) surface synchronously. A slow apply resolves
+   * as a kick-off acknowledgment whose `type` is the literal `'pending'` (the server detects
+   * the type, so the client never fabricates it) while the update continues in the
+   * background; from there getRegistryAuthStatus() — which now also reports the registry
+   * source fields — is the poll surface and the only source of truth.
+   */
+  updateRegistryConfig(request: UpdateRegistryAuthConfig): Promise<{ type: string }>;
   /**
    * Native Podman Desktop navigation to a workload's container (the ⋮ menu's "Open
    * container" / "Container logs"). The backend resolves the container id by matching

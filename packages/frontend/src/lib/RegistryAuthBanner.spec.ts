@@ -61,10 +61,11 @@ describe('RegistryAuthBanner', () => {
     const banner = screen.getByTestId('registry-auth-banner');
     expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Registry sign-in failed');
     expect(banner).toHaveTextContent(/oauth is not configured for registry/);
-    expect(banner).toHaveTextContent(/not yet configurable in the extension/);
-    expect(banner).toHaveTextContent(/review it in your ToolHive deployment, then try sign-in again/);
+    // RG: registry OAuth is now configurable in the extension — point at the Settings section.
+    expect(banner).toHaveTextContent(/Configure it in Settings → Registry/);
+    expect(banner).toHaveTextContent(/then try sign-in again/);
     expect(screen.getByRole('alert')).toBe(banner);
-    // The extension has no registry-configuration surface: no Configure source dead-end exists.
+    // The banner stays action-light: configuration lives in Settings → Registry, not here.
     expect(screen.queryByRole('button', { name: 'Configure source' })).toBeNull();
     fireEvent.click(screen.getByTestId('registry-auth-retry-sign-in'));
     expect(handlers.onSignIn).toHaveBeenCalledTimes(1);

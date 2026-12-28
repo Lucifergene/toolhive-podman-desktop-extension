@@ -12,6 +12,7 @@ import {
   type RegistryServer,
   type ServerInfo,
   type SerializedToolHiveError,
+  type UpdateRegistryAuthConfig,
   type UpdateWorkloadRequest,
   type VolumePathSelectionResult,
   type Workload,
@@ -193,6 +194,15 @@ const MAX_VOLUME_PICKER_OPERATIONS = 100;
  * Exported for the spec (module-level, so RpcExtension does not publish it as an RPC channel).
  */
 export const REGISTRY_LOGIN_FAST_WINDOW_MS = 5_000;
+/**
+ * Same kick-off convention for updateRegistryConfig: fast upstream answers (200 for a local
+ * file / reset-to-default change, typed 400/403/404/502/504 rejections) stay truthful, but a
+ * remote source change validates server-side (probe + fetch, up to the 60s route timeout) —
+ * past this window the RPC resolves with the kick-off ack and the frontend polls
+ * getRegistryAuthStatus, which also reports the registry source fields.
+ * Exported for the spec (module-level, so RpcExtension does not publish it as an RPC channel).
+ */
+export const REGISTRY_UPDATE_FAST_WINDOW_MS = 5_000;
 
 type VolumePickerOperation =
   | { state: 'pending'; expiresAt: number }
@@ -429,6 +439,36 @@ export class ToolHiveApiImpl implements ToolHiveRedesignApi {
   /** Clears cached registry tokens; resolves once logged out. */
   registryLogout(): Promise<{ status: 'logged_out' }> {
     return withClient(this.manager, c => c.registryLogout());
+  }
+
+  /**
+   * Configures the default registry (PUT /registry/default), kick-off + poll like registryLogin
+   * (H1-A): a remote source change validates server-side (URL probe + fetch, up to the 60s
+   * route timeout), far past the 10s RPC window. Fast answers stay truthful — a 200 resolves
+   * with the registry type after the update, and typed rejections (400 invalid body / missing
+   * auth.issuer or auth.client_id, 403 policy, 502 invalid registry, 504 unreachable) reject
+   * this RPC synchronously. Once REGISTRY_UPDATE_FAST_WINDOW_MS elapses the RPC resolves with
+   * the kick-off ack `{type:'pending'}` (the SERVER detects the registry type — 'url' vs 'api'
+   * — so the client never fabricates it) while the update continues in the background; from
+   * that point the late outcome is deliberately swallowed and getRegistryAuthStatus — which
+   * also reports the registry source fields — is the poll surface and the only source of
+   * truth. Absence carries meaning in the request: no source field resets the registry to the
+   * built-in default, no `auth` clears the OAuth configuration.
+   */
+  updateRegistryConfig(request: UpdateRegistryAuthConfig): Promise<{ type: string }> {
+    return withClient(this.manager, async c => {
+      const update = c.updateRegistryConfig(request);
+      // Attached before the race: once the fast window elapses, the late outcome is intentionally
+      // dropped (polling is the source of truth), and a late rejection must never be unhandled.
+      update.catch(() => undefined);
+      let fastWindowTimer: ReturnType<typeof setTimeout> | undefined;
+      const fastWindow = new Promise<'fast-window-elapsed'>(resolve => {
+        fastWindowTimer = setTimeout(() => resolve('fast-window-elapsed'), REGISTRY_UPDATE_FAST_WINDOW_MS);
+      });
+      const outcome = await Promise.race([update, fastWindow]);
+      clearTimeout(fastWindowTimer);
+      return outcome === 'fast-window-elapsed' ? { type: 'pending' } : outcome;
+    });
   }
 
   /**

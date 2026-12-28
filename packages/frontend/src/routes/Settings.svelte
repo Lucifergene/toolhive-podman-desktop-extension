@@ -1,9 +1,36 @@
+<style>
+/* Mockup's settings-nav tabs, same styling as the WorkloadDetail section tabs. */
+.settings-tabs {
+  display: flex;
+  gap: 5px;
+  border-bottom: 1px solid var(--thv-border);
+  overflow: auto;
+  margin-bottom: 16px;
+}
+
+.tab {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--thv-muted);
+  padding: 8px 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab[aria-pressed='true'] {
+  border-bottom-color: var(--thv-accent);
+  color: var(--thv-accent);
+}
+</style>
+
 <script lang="ts">
 import { focusHeading } from '../lib/focusHeading';
 import ErrorBanner from '../lib/ErrorBanner.svelte';
 import { Button, LinearProgress } from '@podman-desktop/ui-svelte';
 import { onMount } from 'svelte';
-import type { ServerInfo } from '/@shared/src/types';
+import type { RegistryAuthStatus, RegistryOAuthConfig, ServerInfo, UpdateRegistryAuthConfig } from '/@shared/src/types';
+import { AUTH_POLL_ATTEMPTS, AUTH_POLL_INTERVAL_MS, type RegistryAuthUi } from '../lib/registryAuthFlow';
 import { toolhiveClient } from '../api/client';
 
 const MODE_CLASSES: Record<string, string> = {
@@ -25,6 +52,54 @@ const POLL_MS = 1000;
 const FOLLOW_MAX_MS = 60_000;
 const FOLLOW_MAX_CONSECUTIVE_RPC_FAILURES = 3;
 
+// --- Settings sections (mockup tab nav: Connection & startup / Registry / Diagnostics) ----
+type SettingsTab = 'connection' | 'registry' | 'diagnostics';
+let activeTab = $state<SettingsTab>('connection');
+/** B3 capability gate: the whole Registry tab is absent unless advertised (same rule as the Registry page). */
+const registryAuthSupported = $derived(info?.capabilities?.registryAuth === true);
+
+// --- Registry source + OAuth configuration (RG) -------------------------------------------
+/** The registry source kinds of the upstream RegistryType enum (CONTRACTS.registryTypes). */
+type SourceKind = 'default' | 'url' | 'file' | 'api';
+const SOURCE_LABELS: Record<SourceKind, string> = {
+  default: 'ToolHive default',
+  url: 'Remote JSON URL',
+  file: 'Local JSON file',
+  api: 'Registry server API',
+};
+/**
+ * Apply-confirmation poll budget: 30 × 2s = 60s, the registry router's own upstream route
+ * timeout — a remote source change cannot still be validating past it. Reuses the F6
+ * sign-in cadence (AUTH_POLL_INTERVAL_MS); confirmation accepts only the envelope reported
+ * by getRegistryAuthStatus, never the kick-off resolution.
+ */
+const APPLY_POLL_ATTEMPTS = 30;
+
+let authStatus = $state<RegistryAuthStatus | undefined>();
+let sourceKind = $state<SourceKind>('default');
+let sourceInput = $state('');
+let allowPrivateIp = $state(false);
+let issuer = $state('');
+let clientId = $state('');
+let scopesText = $state('');
+let audience = $state('');
+let review = $state<ReviewSnapshot | undefined>();
+let applying = $state(false);
+let applyOutcome = $state<'confirmed' | 'unconfirmed' | undefined>();
+let authUi = $state<RegistryAuthUi>({ mode: 'hidden' });
+let signingOut = $state(false);
+let authPollSeq = 0;
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+
+interface ReviewSnapshot {
+  request: UpdateRegistryAuthConfig;
+  sourceNow: string;
+  sourceNext: string;
+  authNow: string;
+  authNext: string;
+  warnings: string[];
+}
+
 onMount(() => {
   toolhiveClient
     .getConfiguration('toolhive')
@@ -38,6 +113,7 @@ onMount(() => {
     .getServerInfo()
     .then(i => {
       info = i;
+      if (i.capabilities?.registryAuth === true) void loadRegistrySection();
       // Mounted mid-spawn (e.g. during activation): follow the attempt to its outcome.
       if (i.starting) follow().catch(e => (error = asBanner(e)));
     })
@@ -122,6 +198,248 @@ async function start(): Promise<void> {
     error = asBanner(e);
   }
 }
+
+// --- Registry section (RG) ------------------------------------------------------------------
+
+/** Mount probe: the reported envelope drives the current-state card and the form prefill. */
+async function loadRegistrySection(): Promise<void> {
+  try {
+    const status = await toolhiveClient.getRegistryAuthStatus();
+    if (destroyed) return;
+    authStatus = status;
+    initFormFromStatus(status);
+  } catch {
+    if (destroyed) return;
+    authStatus = undefined; // no reported state: the form still works, nothing is prefilled
+  }
+}
+
+/** Prefills the form from the reported envelope — the only source of current configuration. */
+function initFormFromStatus(status: RegistryAuthStatus): void {
+  const kind = status.registry_type;
+  sourceKind = kind === 'url' || kind === 'file' || kind === 'api' ? kind : 'default';
+  sourceInput = sourceKind === 'default' ? '' : (status.registry_source ?? '');
+  allowPrivateIp = false; // not reported upstream; the operator re-decides per change
+  issuer = status.auth_config?.issuer ?? '';
+  clientId = status.auth_config?.client_id ?? '';
+  scopesText = status.auth_config?.scopes?.join(', ') ?? '';
+  audience = status.auth_config?.audience ?? '';
+}
+
+/**
+ * Builds the PUT /registry/default body. Absence carries meaning upstream (pointer fields):
+ * no source field resets the registry to the built-in default, no `auth` clears the OAuth
+ * configuration — the review snapshot states both before anything is sent.
+ */
+function buildRequest(): UpdateRegistryAuthConfig {
+  const request: UpdateRegistryAuthConfig = {};
+  if (sourceKind === 'url') request.url = sourceInput.trim();
+  else if (sourceKind === 'api') request.api_url = sourceInput.trim();
+  else if (sourceKind === 'file') request.local_path = sourceInput.trim();
+  if (sourceKind === 'url' || sourceKind === 'api') request.allow_private_ip = allowPrivateIp;
+  const issuerValue = issuer.trim();
+  const clientIdValue = clientId.trim();
+  const scopes = scopesText
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const audienceValue = audience.trim();
+  if (issuerValue || clientIdValue || scopes.length > 0 || audienceValue) {
+    const auth: RegistryOAuthConfig = { issuer: issuerValue, client_id: clientIdValue };
+    if (scopes.length > 0) auth.scopes = scopes;
+    if (audienceValue) auth.audience = audienceValue;
+    request.auth = auth;
+  }
+  return request;
+}
+
+/** Empty-or-missing string fallback — `??` alone would pass the empty string through. */
+function orPlaceholder(value: string | undefined, placeholder: string): string {
+  if (value) return value;
+  return placeholder;
+}
+
+function describeSource(kind: SourceKind, input: string): string {
+  const value = input.trim();
+  if (kind === 'default') return 'ToolHive default (built-in registry)';
+  return `${SOURCE_LABELS[kind]}: ${orPlaceholder(value, '(not set)')}`;
+}
+
+function describeCurrentSource(): string {
+  const kind = authStatus?.registry_type;
+  if (!kind) return 'Unknown — not reported yet';
+  if (kind === 'default') return 'ToolHive default (built-in registry)';
+  const label = SOURCE_LABELS[kind] ?? kind;
+  return `${label}: ${orPlaceholder(authStatus?.registry_source, '(source not reported)')}`;
+}
+
+function describeAuth(auth: RegistryOAuthConfig | undefined): string {
+  if (!auth) return 'None — no OAuth configuration';
+  const parts = [
+    `issuer ${orPlaceholder(auth.issuer, '(empty)')}`,
+    `client ID ${orPlaceholder(auth.client_id, '(empty)')}`,
+  ];
+  if (auth.scopes?.length) parts.push(`scopes ${auth.scopes.join(' ')}`);
+  if (auth.audience) parts.push(`audience ${auth.audience}`);
+  return parts.join(' · ');
+}
+
+function openReview(): void {
+  if (applying) return;
+  applyOutcome = undefined;
+  const request = buildRequest();
+  const noSource = request.url === undefined && request.api_url === undefined && request.local_path === undefined;
+  const warnings: string[] = [];
+  if (noSource && authStatus?.registry_type !== 'default') {
+    warnings.push('No source is selected — the registry resets to the built-in ToolHive default.');
+  }
+  if (request.auth === undefined) {
+    if (authStatus?.auth_config) {
+      warnings.push('The OAuth configuration is cleared — set it again before signing in.');
+    }
+  } else if (!request.auth.issuer || !request.auth.client_id) {
+    warnings.push('auth.issuer and auth.client_id are required — ToolHive rejects the request until both are set.');
+  } else {
+    warnings.push('Sign-in does not carry over: ToolHive overwrites the OAuth configuration on every update.');
+  }
+  review = {
+    request,
+    sourceNow: describeCurrentSource(),
+    sourceNext: describeSource(sourceKind, sourceInput),
+    authNow: describeAuth(authStatus?.auth_config),
+    authNext: describeAuth(request.auth),
+    warnings,
+  };
+}
+
+function closeReview(): void {
+  if (applying) return;
+  review = undefined;
+}
+
+/**
+ * Honest apply (H1-A kick-off + poll): the resolution proves the request was accepted (or
+ * rejected typed) — never that the change took effect. Confirmation accepts only the
+ * envelope getRegistryAuthStatus reports, on the APPLY_POLL_ATTEMPTS budget.
+ */
+async function applyChange(): Promise<void> {
+  if (applying || !review) return;
+  applying = true;
+  applyOutcome = undefined;
+  const request = review.request;
+  try {
+    await toolhiveClient.updateRegistryConfig(request);
+  } catch (e) {
+    if (!destroyed) error = asBanner(e);
+    applying = false;
+    return;
+  }
+  await pollApplyOutcome(request);
+  applying = false;
+}
+
+async function pollApplyOutcome(request: UpdateRegistryAuthConfig): Promise<void> {
+  for (let attempt = 0; attempt < APPLY_POLL_ATTEMPTS; attempt++) {
+    await sleep(AUTH_POLL_INTERVAL_MS);
+    if (destroyed) return;
+    try {
+      const status = await toolhiveClient.getRegistryAuthStatus();
+      if (destroyed) return;
+      authStatus = status;
+      if (matchesRequest(status, request)) {
+        applyOutcome = 'confirmed';
+        initFormFromStatus(status);
+        review = undefined;
+        return;
+      }
+    } catch {
+      // A transient probe failure must not end the wait; the attempt budget decides.
+    }
+  }
+  if (!destroyed) applyOutcome = 'unconfirmed';
+}
+
+/**
+ * The reported source matches the request: a `local_path` request confirms on 'file', a
+ * `url`/`api_url` request on either 'url' or 'api' (upstream probes the URL to decide —
+ * only ToolHive's report is authoritative), and a request with no source field on
+ * 'default'.
+ */
+function sourceMatchesRequest(status: RegistryAuthStatus, request: UpdateRegistryAuthConfig): boolean {
+  if (request.local_path !== undefined) return status.registry_type === 'file';
+  if (request.url !== undefined || request.api_url !== undefined) {
+    return status.registry_type === 'url' || status.registry_type === 'api';
+  }
+  return status.registry_type === 'default';
+}
+
+/**
+ * The envelope matches the request when the reported source type and auth state equal what
+ * was asked for — the only confirmation this UI accepts.
+ */
+function matchesRequest(status: RegistryAuthStatus | undefined, request: UpdateRegistryAuthConfig): boolean {
+  if (!status) return false;
+  const authOk = request.auth
+    ? status.auth_status !== 'none' &&
+      status.auth_config?.issuer === request.auth.issuer &&
+      status.auth_config?.client_id === request.auth.client_id
+    : status.auth_status === 'none';
+  return sourceMatchesRequest(status, request) && authOk;
+}
+
+/** Sign-in, F6 semantics: kick-off + poll; confirmed only by reported `authenticated`. */
+async function signIn(): Promise<void> {
+  if (authUi.mode === 'pending' || applying) return;
+  const pollId = ++authPollSeq;
+  authUi = { mode: 'pending' };
+  try {
+    await toolhiveClient.registryLogin();
+  } catch (e) {
+    if (destroyed || pollId !== authPollSeq) return;
+    authUi = { mode: 'login-error', message: errMsg(e) };
+    return;
+  }
+  if (destroyed || pollId !== authPollSeq) return;
+  await waitForAuthenticated(pollId);
+}
+
+async function waitForAuthenticated(pollId: number): Promise<void> {
+  for (let attempt = 0; attempt < AUTH_POLL_ATTEMPTS; attempt++) {
+    await sleep(AUTH_POLL_INTERVAL_MS);
+    if (destroyed || pollId !== authPollSeq) return;
+    try {
+      const status = await toolhiveClient.getRegistryAuthStatus();
+      if (destroyed || pollId !== authPollSeq) return;
+      authStatus = status;
+      if (status.auth_status === 'authenticated') {
+        // ToolHive reported it — the only proof this UI accepts.
+        authUi = { mode: 'signed-in' };
+        return;
+      }
+    } catch {
+      // A transient probe failure must not end the wait; the attempt budget decides.
+    }
+  }
+  if (!destroyed && pollId === authPollSeq) authUi = { mode: 'timeout' };
+}
+
+/** Clears the cached tokens, then refreshes the reported state. */
+async function signOut(): Promise<void> {
+  if (signingOut || applying) return;
+  signingOut = true;
+  try {
+    await toolhiveClient.registryLogout();
+    if (destroyed) return;
+    authUi = { mode: 'signed-out' };
+    const status = await toolhiveClient.getRegistryAuthStatus();
+    if (destroyed) return;
+    authStatus = status;
+  } catch (e) {
+    if (!destroyed) error = asBanner(e);
+  } finally {
+    signingOut = false;
+  }
+}
 </script>
 
 <div class="thv-page">
@@ -130,92 +448,316 @@ async function start(): Promise<void> {
        Settings has no dedicated retry action (Start server / Download thv already re-run
        the failed operation), so the banner renders without onRetry per its props. -->
   {#if error}<ErrorBanner error={error} />{/if}
-  {#if info}
-    <div class="thv-card p-4">
-      <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3">
-        <dt class="text-[var(--thv-muted)]">Server mode</dt>
-        <dd>
-          <span
-            data-testid="mode-badge"
-            data-variant={info.mode}
-            class="inline-block rounded px-2 py-0.5 text-xs font-semibold {MODE_CLASSES[info.mode] ??
-              MODE_CLASSES.none}">{info.mode}</span>
-        </dd>
-        {#if info.socketPath}
-          <dt class="text-[var(--thv-muted)]">Socket path</dt>
-          <dd>{info.socketPath}</dd>
-        {/if}
-        {#if info.thvVersion}
-          <dt class="text-[var(--thv-muted)]">thv version</dt>
-          <dd>
-            <span>{info.thvVersion}</span>
-            {#if info.versionBelowFloor}<span class="thv-warning-text ml-2">⚠ below v0.79.0</span>{/if}
-          </dd>
-        {/if}
-      </dl>
-    </div>
-    {#if info.installState}
-      <div data-testid="install-state">
-        {#if info.installState === 'downloading'}Downloading thv…{/if}
-        {#if info.installState === 'verifying'}Verifying thv…{/if}
-        {#if info.installState === 'downloading' || info.installState === 'verifying'}
-          <div class="mt-1 max-w-sm"><LinearProgress /></div>
-        {/if}
-        {#if info.installState === 'done'}thv installed.{/if}
-        {#if info.installState === 'failed'}<span role="alert" class="thv-error-text"
-            >Install failed: {info.installError}</span
-          >{/if}
-      </div>
+  <div class="settings-tabs" role="group" aria-label="Settings sections">
+    <button
+      type="button"
+      class="tab"
+      data-testid="settings-tab-connection"
+      aria-pressed={activeTab === 'connection'}
+      onclick={() => (activeTab = 'connection')}>Connection &amp; startup</button>
+    {#if registryAuthSupported}
+      <button
+        type="button"
+        class="tab"
+        data-testid="settings-tab-registry"
+        aria-pressed={activeTab === 'registry'}
+        onclick={() => (activeTab = 'registry')}>Registry</button>
     {/if}
-    {#if info.noBinary && info.installState !== 'done'}
-      <Button type="primary" onclick={download} disabled={installing}>Download thv…</Button>
-    {/if}
-    {#if info.mode === 'none' && info.starting && !starting}
-      <div role="status" data-testid="server-starting">Starting ToolHive server…</div>
-    {:else if info.mode === 'none'}
-      {#if info.lastError && !starting}
-        {#if info.reason === 'runtime-unavailable'}
-          <div role="alert" data-testid="last-error" class="thv-card thv-alert-error p-3">
-            <div class="font-semibold">ToolHive can't reach a container runtime</div>
-            <ol class="list-decimal pl-5 text-sm">
-              <li>Open Podman Desktop's Resources tab and confirm the Podman machine shows "Running".</li>
-              <li>
-                If you just started Podman Desktop or restarted the machine, wait a few seconds — it can take a moment
-                to become reachable.
-              </li>
-              <li>Click Start server below to retry.</li>
-            </ol>
-            <div class="mt-2 text-xs text-[var(--thv-muted)]">{info.lastError}</div>
-          </div>
-        {:else}
-          <div role="alert" data-testid="last-error" class="thv-error-text">
-            Server failed to start{info.reason ? ` (${info.reason})` : ''}: {info.lastError}
-          </div>
-        {/if}
-      {/if}
-      <Button type="primary" onclick={start} disabled={starting}>{starting ? 'Starting…' : 'Start server'}</Button>
-    {/if}
-  {/if}
-  <div class="thv-card flex flex-col gap-3 p-4">
-    <label class="flex items-center gap-2">
-      <input type="checkbox" checked={connectOnly} onchange={onToggle} />
-      <span>Connect only (never spawn thv)</span>
-    </label>
-    <p class="text-sm text-[var(--thv-muted)]">
-      Takes effect after reloading the extension / restarting Podman Desktop
-    </p>
+    <button
+      type="button"
+      class="tab"
+      data-testid="settings-tab-diagnostics"
+      aria-pressed={activeTab === 'diagnostics'}
+      onclick={() => (activeTab = 'diagnostics')}>Diagnostics</button>
   </div>
-  <!-- F1-07: the community/not-endorsed statement, exactly as the mockup's Diagnostics
-       section shows it. Understated — a plain metadata row, no banner. -->
-  <section data-testid="diagnostics">
-    <h2 class="text-lg font-semibold">Diagnostics</h2>
-    <div class="thv-card p-4">
-      <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3">
-        <dt class="text-[var(--thv-muted)]">About</dt>
-        <dd data-testid="community-statement">
-          Community extension; not affiliated with or endorsed by Stacklok. ToolHive is a trademark of Stacklok.
-        </dd>
-      </dl>
+
+  {#if activeTab === 'connection'}
+    {#if info}
+      <div class="thv-card p-4">
+        <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3">
+          <dt class="text-[var(--thv-muted)]">Server mode</dt>
+          <dd>
+            <span
+              data-testid="mode-badge"
+              data-variant={info.mode}
+              class="inline-block rounded px-2 py-0.5 text-xs font-semibold {MODE_CLASSES[info.mode] ??
+                MODE_CLASSES.none}">{info.mode}</span>
+          </dd>
+          {#if info.socketPath}
+            <dt class="text-[var(--thv-muted)]">Socket path</dt>
+            <dd>{info.socketPath}</dd>
+          {/if}
+          {#if info.thvVersion}
+            <dt class="text-[var(--thv-muted)]">thv version</dt>
+            <dd>
+              <span>{info.thvVersion}</span>
+              {#if info.versionBelowFloor}<span class="thv-warning-text ml-2">⚠ below v0.79.0</span>{/if}
+            </dd>
+          {/if}
+        </dl>
+      </div>
+      {#if info.installState}
+        <div data-testid="install-state">
+          {#if info.installState === 'downloading'}Downloading thv…{/if}
+          {#if info.installState === 'verifying'}Verifying thv…{/if}
+          {#if info.installState === 'downloading' || info.installState === 'verifying'}
+            <div class="mt-1 max-w-sm"><LinearProgress /></div>
+          {/if}
+          {#if info.installState === 'done'}thv installed.{/if}
+          {#if info.installState === 'failed'}<span role="alert" class="thv-error-text"
+              >Install failed: {info.installError}</span
+            >{/if}
+        </div>
+      {/if}
+      {#if info.noBinary && info.installState !== 'done'}
+        <Button type="primary" onclick={download} disabled={installing}>Download thv…</Button>
+      {/if}
+      {#if info.mode === 'none' && info.starting && !starting}
+        <div role="status" data-testid="server-starting">Starting ToolHive server…</div>
+      {:else if info.mode === 'none'}
+        {#if info.lastError && !starting}
+          {#if info.reason === 'runtime-unavailable'}
+            <div role="alert" data-testid="last-error" class="thv-card thv-alert-error p-3">
+              <div class="font-semibold">ToolHive can't reach a container runtime</div>
+              <ol class="list-decimal pl-5 text-sm">
+                <li>Open Podman Desktop's Resources tab and confirm the Podman machine shows "Running".</li>
+                <li>
+                  If you just started Podman Desktop or restarted the machine, wait a few seconds — it can take a moment
+                  to become reachable.
+                </li>
+                <li>Click Start server below to retry.</li>
+              </ol>
+              <div class="mt-2 text-xs text-[var(--thv-muted)]">{info.lastError}</div>
+            </div>
+          {:else}
+            <div role="alert" data-testid="last-error" class="thv-error-text">
+              Server failed to start{info.reason ? ` (${info.reason})` : ''}: {info.lastError}
+            </div>
+          {/if}
+        {/if}
+        <Button type="primary" onclick={start} disabled={starting}>{starting ? 'Starting…' : 'Start server'}</Button>
+      {/if}
+    {/if}
+    <div class="thv-card flex flex-col gap-3 p-4">
+      <label class="flex items-center gap-2">
+        <input type="checkbox" checked={connectOnly} onchange={onToggle} />
+        <span>Connect only (never spawn thv)</span>
+      </label>
+      <p class="text-sm text-[var(--thv-muted)]">
+        Takes effect after reloading the extension / restarting Podman Desktop
+      </p>
     </div>
-  </section>
+  {:else if activeTab === 'registry' && registryAuthSupported}
+    <!-- RG: the mockup's Settings Registry tab. Source selection + OAuth configuration close
+         the H1-A limitation (an unconfigured registry could only be fixed outside the
+         extension). Honest states: apply is kick-off + poll of getRegistryAuthStatus; sign-in
+         is confirmed only by the reported authenticated state. -->
+    <section data-testid="registry-settings">
+      <h2 class="text-lg font-semibold">Registry source</h2>
+      <p class="mb-4 text-sm text-[var(--thv-muted)]">
+        Select the catalog used by this ToolHive instance. Changing it can affect other ToolHive applications using the
+        same server.
+      </p>
+
+      {#if authStatus}
+        <div class="thv-card mb-4 p-4" data-testid="registry-current-state">
+          <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3">
+            <dt class="text-[var(--thv-muted)]">Registry</dt>
+            <dd>{authStatus.registry_name ?? 'default'}</dd>
+            <dt class="text-[var(--thv-muted)]">Source type</dt>
+            <dd>{authStatus.registry_type ?? '—'}</dd>
+            <dt class="text-[var(--thv-muted)]">Source</dt>
+            <dd>{orPlaceholder(authStatus.registry_source, '(built-in)')}</dd>
+            <dt class="text-[var(--thv-muted)]">Sign-in state</dt>
+            <dd>{authStatus.auth_status}</dd>
+          </dl>
+        </div>
+      {/if}
+
+      <div class="thv-card flex flex-col gap-3 p-4">
+        <label class="flex flex-col gap-1 text-sm font-medium">
+          Source type
+          <select data-testid="registry-source-select" bind:value={sourceKind} disabled={applying}>
+            <option value="default">ToolHive default</option>
+            <option value="url">Remote JSON URL</option>
+            <option value="file">Local JSON file</option>
+            <option value="api">Registry server API</option>
+          </select>
+        </label>
+        {#if sourceKind === 'url'}
+          <label class="flex flex-col gap-1 text-sm">
+            Registry URL
+            <input
+              data-testid="registry-source-input"
+              bind:value={sourceInput}
+              placeholder="https://example.com/registry.json" />
+          </label>
+        {:else if sourceKind === 'file'}
+          <label class="flex flex-col gap-1 text-sm">
+            Local file path
+            <input data-testid="registry-source-input" bind:value={sourceInput} placeholder="/path/to/registry.json" />
+          </label>
+        {:else if sourceKind === 'api'}
+          <label class="flex flex-col gap-1 text-sm">
+            Registry API URL
+            <input
+              data-testid="registry-source-input"
+              bind:value={sourceInput}
+              placeholder="https://registry.example.com" />
+          </label>
+        {/if}
+        {#if sourceKind === 'url' || sourceKind === 'api'}
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              data-testid="registry-allow-private-ip"
+              bind:checked={allowPrivateIp}
+              disabled={applying} />
+            <span>Allow private IP addresses</span>
+          </label>
+        {/if}
+
+        <h3 class="mt-2 text-base font-semibold">OAuth configuration</h3>
+        <label class="flex flex-col gap-1 text-sm">
+          Issuer
+          <input data-testid="registry-oauth-issuer" bind:value={issuer} placeholder="https://accounts.example.com" />
+        </label>
+        <label class="flex flex-col gap-1 text-sm">
+          Client ID
+          <input data-testid="registry-oauth-client-id" bind:value={clientId} />
+        </label>
+        <label class="flex flex-col gap-1 text-sm">
+          Scopes
+          <input data-testid="registry-oauth-scopes" bind:value={scopesText} placeholder="openid, profile" />
+        </label>
+        <label class="flex flex-col gap-1 text-sm">
+          Audience
+          <input data-testid="registry-oauth-audience" bind:value={audience} />
+        </label>
+        <p class="text-xs text-[var(--thv-muted)]">
+          Public OAuth fields only — no client secret exists on this surface. Empty fields clear the configuration.
+        </p>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            class="thv-button thv-button-primary"
+            data-testid="registry-review-open"
+            onclick={openReview}
+            disabled={applying}>Review source change</button>
+          {#if authUi.mode === 'pending'}
+            <button type="button" class="thv-button" data-testid="registry-sign-in-pending" disabled aria-busy="true"
+              >Waiting for registry sign-in…</button>
+          {:else if authUi.mode === 'login-error' || authUi.mode === 'timeout'}
+            <button
+              type="button"
+              class="thv-button thv-button-primary"
+              data-testid="registry-retry-sign-in"
+              onclick={signIn}>Try sign-in again</button>
+          {:else if authUi.mode === 'signed-in' || authStatus?.auth_status === 'authenticated'}
+            <button
+              type="button"
+              class="thv-button"
+              data-testid="registry-sign-out"
+              onclick={signOut}
+              disabled={signingOut}>Sign out</button>
+          {:else}
+            <button type="button" class="thv-button" data-testid="registry-sign-in" onclick={signIn}>Sign in…</button>
+          {/if}
+        </div>
+
+        {#if applying}
+          <p data-testid="registry-apply-status" role="status" class="text-sm">
+            Applying the change… the reported state above stays current until ToolHive confirms the new one.
+          </p>
+        {:else if applyOutcome === 'confirmed'}
+          <p data-testid="registry-apply-status" role="status" class="text-sm">
+            Change applied — the reported state above is current.
+          </p>
+        {:else if applyOutcome === 'unconfirmed'}
+          <p data-testid="registry-apply-status" role="alert" class="thv-warning-text text-sm">
+            The change was not confirmed within 60 seconds — it may still be applying. The current reported state is
+            shown above; review it before retrying.
+          </p>
+        {/if}
+
+        {#if authUi.mode === 'pending'}
+          <p data-testid="registry-sign-in-state" role="status" class="text-sm">
+            Waiting for registry sign-in — complete the OAuth flow in the browser ToolHive opened. Sign-in is confirmed
+            only when ToolHive reports the registry as authenticated.
+          </p>
+        {:else if authUi.mode === 'login-error'}
+          <p data-testid="registry-sign-in-state" role="alert" class="thv-error-text text-sm">
+            Sign-in failed: {authUi.message}
+            <span class="block"
+              >Registry sign-in needs OAuth configured on the ToolHive registry source — set it above, then try again.</span>
+          </p>
+        {:else if authUi.mode === 'timeout'}
+          <p data-testid="registry-sign-in-state" role="status" class="text-sm">
+            Sign-in was not confirmed within two minutes. The OAuth flow may still be open in your browser — try sign-in
+            again, or check the reported state above.
+          </p>
+        {:else if authUi.mode === 'signed-in'}
+          <p data-testid="registry-sign-in-state" role="status" class="text-sm">
+            Signed in to the registry — ToolHive reports the sign-in state as authenticated.
+          </p>
+        {:else if authUi.mode === 'signed-out'}
+          <p data-testid="registry-sign-in-state" role="status" class="text-sm">
+            Signed out of the registry — ToolHive reports the sign-in state as {authStatus?.auth_status ?? 'unknown'}.
+          </p>
+        {/if}
+      </div>
+
+      {#if review}
+        <div class="thv-card mt-4 p-4" data-testid="registry-review">
+          <h3 class="font-semibold">Review source change</h3>
+          <dl class="mt-2 grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3">
+            <dt class="text-[var(--thv-muted)]">Registry</dt>
+            <dd>default — the only registry ToolHive v0.80.0 supports</dd>
+            <dt class="text-[var(--thv-muted)]">Source</dt>
+            <dd>{review.sourceNow} → {review.sourceNext}</dd>
+            <dt class="text-[var(--thv-muted)]">OAuth</dt>
+            <dd>{review.authNow} → {review.authNext}</dd>
+          </dl>
+          <ul class="mt-3 list-disc pl-5 text-sm">
+            {#each review.warnings as warning}
+              <li>{warning}</li>
+            {/each}
+          </ul>
+          <p class="mt-3 text-xs text-[var(--thv-muted)]">
+            Apply sends the change to ToolHive and waits for its confirmation — a remote source is validated on the
+            server, which can take up to a minute.
+          </p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="thv-button thv-button-primary"
+              data-testid="registry-apply"
+              onclick={applyChange}
+              disabled={applying}>{applying ? 'Applying…' : 'Apply change'}</button>
+            <button
+              type="button"
+              class="thv-button"
+              data-testid="registry-review-back"
+              onclick={closeReview}
+              disabled={applying}>Back</button>
+          </div>
+        </div>
+      {/if}
+    </section>
+  {:else}
+    <!-- F1-07: the community/not-endorsed statement, exactly as the mockup's Diagnostics
+         section shows it. Understated — a plain metadata row, no banner. -->
+    <section data-testid="diagnostics">
+      <h2 class="text-lg font-semibold">Diagnostics</h2>
+      <div class="thv-card p-4">
+        <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3">
+          <dt class="text-[var(--thv-muted)]">About</dt>
+          <dd data-testid="community-statement">
+            Community extension; not affiliated with or endorsed by Stacklok. ToolHive is a trademark of Stacklok.
+          </dd>
+        </dl>
+      </div>
+    </section>
+  {/if}
 </div>

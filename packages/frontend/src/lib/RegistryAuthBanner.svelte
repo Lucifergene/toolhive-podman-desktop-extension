@@ -58,8 +58,8 @@ const title = $derived(TITLE[state.mode]);
       {:else if state.mode === 'login-error'}
         <p>{state.message}</p>
         <p>
-          Registry sign-in needs OAuth configured on the ToolHive registry source. That configuration is not yet
-          configurable in the extension — review it in your ToolHive deployment, then try sign-in again.
+          Registry sign-in needs OAuth configured on the ToolHive registry source. Configure it in Settings → Registry,
+          then try sign-in again.
         </p>
       {:else if state.mode === 'timeout'}
         <p>

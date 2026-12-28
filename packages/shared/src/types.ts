@@ -340,6 +340,75 @@ export interface RegistryAuthStatus {
   auth_status: 'none' | 'configured' | 'authenticated';
   /** 'oauth' when configured, '' when none (a 'bearer' type is listed upstream as future). */
   auth_type: string;
+  /**
+   * Registry name from the GET /registry envelope (RG story). v0.80.0 has exactly one
+   * registry, always `default`; absent when the envelope carried no entry (the historical
+   * "no auth" fallback shape).
+   */
+  registry_name?: string;
+  /**
+   * Registry source type per the upstream RegistryType enum, synced to CONTRACTS.registryTypes.
+   * Absent when the envelope carried no entry.
+   */
+  registry_type?: (typeof CONTRACTS.registryTypes)[number];
+  /** Registry source: URL or file path, '' when built-in; absent when the envelope carried no entry. */
+  registry_source?: string;
+  /**
+   * The registry's non-secret OAuth configuration (upstream OAuthPublicConfig), read from the
+   * same envelope. Upstream omits it (nil) when auth_status is 'none' — absence means "not
+   * configured", never "configured but hidden".
+   */
+  auth_config?: RegistryOAuthConfig;
+}
+
+/**
+ * Public OAuth configuration of the registry auth surface. Identical fields for read and
+ * write: upstream's OAuthPublicConfig (GET /registry envelope) and UpdateRegistryAuthRequest
+ * (PUT /registry/default `auth`) carry the same four members and NO secret — client secrets
+ * do not exist on this surface (B3-01 spike §3.1/§4.3). issuer and client_id are required
+ * upstream when `auth` is sent; audience and scopes are optional.
+ */
+export interface RegistryOAuthConfig {
+  /** OIDC issuer URL. */
+  issuer?: string;
+  /** OAuth client ID. */
+  client_id?: string;
+  /** OAuth scopes (optional). */
+  scopes?: string[];
+  /** OAuth audience (optional). */
+  audience?: string;
+}
+
+/**
+ * PUT /api/v1beta/registry/default request body (upstream UpdateRegistryRequest, B3-01 spike
+ * §3.1). The registry name is fixed (`default` — the only registry at v0.80.0) and comes from
+ * the path, never the body. Sparse by design — every field is optional, and ABSENCE CARRIES
+ * MEANING upstream (pointer fields):
+ *
+ * - At most ONE of `url` / `api_url` / `local_path` may be set (400 otherwise). Sending NONE
+ *   of them RESETS the registry to the built-in default (`type: "default"`) — there is no
+ *   "keep current source" field, so a request that only changes `auth` also resets the source.
+ * - `auth` ABSENT CLEARS the OAuth configuration (upstream overwrites auth on every update so
+ *   stale tokens never leak to a different registry server). To keep auth while changing the
+ *   source, re-send the current `auth` values; to change only auth on a custom source,
+ *   re-send the current source fields too.
+ * - `allow_private_ip` permits private-IP (and, when set, plain-HTTP) registry sources;
+ *   upstream ignores it for `local_path`.
+ *
+ * The registry TYPE in the response is server-detected (a `url` without a .json suffix is
+ * probed to decide `url` vs `api`), so the client must never fabricate it.
+ */
+export interface UpdateRegistryAuthConfig {
+  /** Registry URL (remote JSON catalog); auto-detects to type 'url' or 'api' upstream. */
+  url?: string;
+  /** MCP Registry API URL; auto-detects to type 'api' or 'url' upstream. */
+  api_url?: string;
+  /** Local registry file path; selects type 'file'. */
+  local_path?: string;
+  /** Allow private IP addresses for the registry URL or API URL. */
+  allow_private_ip?: boolean;
+  /** OAuth configuration; absent CLEARS the registry OAuth configuration. */
+  auth?: RegistryOAuthConfig;
 }
 
 export interface ServerInfo {
@@ -657,6 +726,15 @@ export const CONTRACTS = {
    * (pkg/registry/auth_manager.go).
    */
   registryAuthStatuses: ['none', 'configured', 'authenticated'],
+  /**
+   * Registry source types (upstream RegistryType enum). 'default' is the built-in registry
+   * (empty source); a `url` without a .json suffix is probed server-side to decide 'url' vs
+   * 'api', so only ToolHive's response/envelope is authoritative for the type.
+   * Provenance: source-verified at thv v0.80.0 via docs/server/swagger.json
+   * (pkg_api_v1.RegistryType, pkg/api/v1/registry.go), commit
+   * 66e87580bdb6f09567284c303f450b1ac643016f; GET-only probe, not exercised live.
+   */
+  registryTypes: ['file', 'url', 'api', 'default'],
   /**
    * The delete-protected group: DELETE /groups/default fails with 400 upstream — gate it off in the UI.
    * Provenance: source-verified at thv v0.80.0 (pkg/api/v1/groups.go), commit

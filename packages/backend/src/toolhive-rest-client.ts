@@ -5,9 +5,11 @@ import type {
   LogsPayload,
   RegistryAuthStatus,
   RegistryGroup,
+  RegistryOAuthConfig,
   RegistryServer,
   RegistryErrorCode,
   ToolHiveCreateWorkloadRequest,
+  UpdateRegistryAuthConfig,
   UpdateWorkloadRequest,
   Workload,
   WorkloadConfig,
@@ -43,6 +45,14 @@ export const EDIT_TIMEOUT_MS = 7 * 60_000;
  * the frontend observes the outcome via getRegistryAuthStatus.
  */
 export const REGISTRY_LOGIN_TIMEOUT_MS = 5 * 60_000;
+/**
+ * PUT /registry/default runs under the registry router's 60s middleware timeout upstream
+ * (pkg/api/server.go middlewareTimeout): a remote source change probes and fetches the new
+ * registry server-side (5s HTTP clients) before answering. api-impl never waits for it on the
+ * RPC hot path (kick-off + poll convention, exactly like registryLogin); the frontend observes
+ * the outcome via getRegistryAuthStatus.
+ */
+export const REGISTRY_UPDATE_TIMEOUT_MS = 60_000;
 
 interface RawResponse {
   status: number;
@@ -66,11 +76,17 @@ interface RawRegistryServer {
   url?: string;
 }
 
-/** One entry of GET /registry's `registries` envelope (auth fields per B3-01 spike §3.1). */
+/** One entry of GET /registry's `registries` envelope (auth + source fields per B3-01 spike §3.1). */
 interface RawRegistryInfo {
   name?: string;
   auth_status?: RegistryAuthStatus['auth_status'];
   auth_type?: string;
+  /** Registry source type (upstream RegistryType enum: file | url | api | default). */
+  type?: NonNullable<RegistryAuthStatus['registry_type']>;
+  /** Registry source: URL or file path, '' for the built-in default. */
+  source?: string;
+  /** Non-secret OAuth config (omitempty upstream — nil when auth_status is 'none'). */
+  auth_config?: RegistryOAuthConfig;
 }
 
 const enc = encodeURIComponent;
@@ -315,13 +331,24 @@ export class ToolHiveRestClient {
   /**
    * Registry auth state of the thv SERVER (browse-private-registry auth; distinct from workload
    * auth). GET /registry carries `registries[0].auth_status` (none|configured|authenticated) and
-   * `auth_type` ('oauth' when configured, '' when none — B3-01 spike §3.1). A missing envelope
-   * entry reads as "no auth", mirroring the `?? []` fallbacks of the other list endpoints.
+   * `auth_type` ('oauth' when configured, '' when none — B3-01 spike §3.1), plus — since the RG
+   * configure story — the registry source fields the Settings tab displays: name, type
+   * (CONTRACTS.registryTypes), source ('' for the built-in default) and the non-secret
+   * `auth_config` (omitempty upstream, so absent means "not configured"). A missing envelope
+   * entry reads as "no auth" with no source fields, mirroring the `?? []` fallbacks of the
+   * other list endpoints.
    */
   async getRegistryAuthStatus(): Promise<RegistryAuthStatus> {
     const data = this.json<{ registries?: RawRegistryInfo[] }>(await this.request('GET', `${BASE}/registry`));
     const registry = data.registries?.[0];
-    return { auth_status: registry?.auth_status ?? 'none', auth_type: registry?.auth_type ?? '' };
+    return {
+      auth_status: registry?.auth_status ?? 'none',
+      auth_type: registry?.auth_type ?? '',
+      ...(registry?.name !== undefined && { registry_name: registry.name }),
+      ...(registry?.type !== undefined && { registry_type: registry.type }),
+      ...(registry?.source !== undefined && { registry_source: registry.source }),
+      ...(registry?.auth_config !== undefined && { auth_config: { ...registry.auth_config } }),
+    };
   }
 
   /**
@@ -337,6 +364,22 @@ export class ToolHiveRestClient {
   /** Clears cached registry tokens; resolves `{status:'logged_out'}` on 200. */
   async registryLogout(): Promise<{ status: 'logged_out' }> {
     return this.json(await this.request('POST', `${BASE}/registry/auth/logout`));
+  }
+
+  /**
+   * Configures the default registry (PUT /registry/default, RG story — upstream
+   * UpdateRegistryRequest, B3-01 spike §3.1). The body passes through UNTOUCHED and SPARSE:
+   * upstream reads field presence (pointers), so only the fields the caller set cross the
+   * wire — no source field means reset-to-default, no `auth` means CLEAR the OAuth config.
+   * The registry name is fixed (`default`, the only registry at v0.80.0) and lives in the
+   * path. A remote source change validates server-side (probe + fetch, up to the 60s route
+   * timeout) — hence REGISTRY_UPDATE_TIMEOUT_MS, not the 8s default; api-impl applies
+   * kick-off semantics on top of this. Errors from this handler are plain text (400 invalid
+   * request / missing auth.issuer or client_id, 403 policy, 502 invalid registry, 504
+   * unreachable) and hydrate typed; structured {code} bodies hydrate registry-scoped.
+   */
+  async updateRegistryConfig(request: UpdateRegistryAuthConfig): Promise<{ type: string }> {
+    return this.json(await this.request('PUT', `${BASE}/registry/default`, request, REGISTRY_UPDATE_TIMEOUT_MS));
   }
 
   private json<T>(res: RawResponse): T {

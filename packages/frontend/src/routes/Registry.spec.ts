@@ -457,7 +457,8 @@ describe('Registry · registry auth (F6)', () => {
     await tick(0);
     expect(screen.getByTestId('registry-auth-title')).toHaveTextContent('Registry sign-in failed');
     expect(banner).toHaveTextContent(/oauth is not configured for registry/);
-    expect(banner).toHaveTextContent(/not yet configurable in the extension/);
+    // RG: the honest configuration pointer now names the in-extension Settings section.
+    expect(banner).toHaveTextContent(/Configure it in Settings → Registry/);
     expect(screen.queryByRole('button', { name: 'Configure source' })).toBeNull();
     expect(screen.getByTestId('registry-auth-retry-sign-in')).toBeInTheDocument();
     // The failure is terminal for this attempt: no poll was started.
