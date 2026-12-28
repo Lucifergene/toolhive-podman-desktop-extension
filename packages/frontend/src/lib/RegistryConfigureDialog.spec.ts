@@ -167,15 +167,44 @@ describe('RegistryConfigureDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('v0.78.0');
   });
 
-  test('remote entries: prefills the URL, reviews honestly and never sends a create', async () => {
-    const { onInstalled } = await openReview(remote);
+  test('remote entries: prefill the URL and install through a url-based create (RI)', async () => {
+    const { onInstalled, onClose } = await openReview(remote);
     const dialog = screen.getByRole('dialog');
     expect(screen.getByText('https://mcp.buildkite.com/mcp')).toBeInTheDocument();
-    expect(dialog).toHaveTextContent('Remote registry entries are served at their upstream URL.');
-    expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument();
+    expect(dialog).toHaveTextContent('Install creates the remote workload at its upstream URL.');
+    // The no-install callout is gone: the Install action exists for URL-backed entries.
+    expect(dialog).not.toHaveTextContent('no installation is sent for this entry');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await waitFor(() => expect(onInstalled).toHaveBeenCalledExactlyOnceWith('buildkite-remote'));
+    expect(api.createWorkload).toHaveBeenCalledExactlyOnceWith({
+      name: 'buildkite-remote',
+      url: 'https://mcp.buildkite.com/mcp',
+      transport: 'streamable-http',
+    });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test('remote entries without a declared transport default to streamable-http', async () => {
+    const bare: RegistryServer = { name: 'io.example/bare', title: 'Bare', url: 'https://mcp.example.test/bare' };
+    await openReview(bare);
+    await fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await waitFor(() =>
+      expect(api.createWorkload).toHaveBeenCalledExactlyOnceWith({
+        name: 'bare',
+        url: 'https://mcp.example.test/bare',
+        transport: 'streamable-http',
+      }),
+    );
+  });
+
+  test('entries with no reference at all stay uninstallable: Close instead of Install', async () => {
+    const broken: RegistryServer = { name: 'io.example/broken', title: 'Broken' };
+    await openReview(broken);
+    expect(screen.getByRole('dialog')).toHaveTextContent('no image or URL reference');
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument();
     expect(api.createWorkload).not.toHaveBeenCalled();
-    expect(onInstalled).not.toHaveBeenCalled();
   });
 
   test('Escape and Cancel close the dialog without creating anything', async () => {

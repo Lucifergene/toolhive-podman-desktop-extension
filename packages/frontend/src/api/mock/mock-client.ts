@@ -325,21 +325,66 @@ export function createMockToolHiveClient(scenario: MockScenario = {}): ToolHiveR
       if (state.creates.get(name)?.state === 'creating') {
         return Promise.reject(new Error(`workload ${name} is already being created`));
       }
+      // Mirrors the backend create rule (create-workload.ts assertCreateReference): image creates
+      // a container/package workload, url a remote one — exactly one of the two, never a fallback.
+      const hasImage = !!request.image;
+      const hasUrl = !!request.url;
+      if (hasImage && hasUrl) {
+        return Promise.reject(
+          new Error('Workload create needs exactly one reference: send either image or url, not both.'),
+        );
+      }
+      if (!hasImage && !hasUrl) {
+        return Promise.reject(
+          new Error(
+            'Workload create needs exactly one reference: an image (container/package) or a url (remote server).',
+          ),
+        );
+      }
       const entry: CreateStatus = { name, state: 'creating' };
       state.creates.set(name, entry);
+
+      const port = request.proxy_port && request.proxy_port > 0 ? request.proxy_port : ++state.portSequence;
+      // Remote creates have no image pull: the workload lists immediately as `starting` and
+      // completes per the transitionDelayMs knob, mirroring upstream's fast remote start.
+      let createdRemote: Workload | undefined;
+      if (hasUrl) {
+        createdRemote = {
+          name,
+          package: 'remote',
+          remote: true,
+          url: `http://127.0.0.1:${port}/mcp`,
+          port,
+          transport_type: request.transport ?? 'stdio',
+          proxy_mode: request.proxy_mode ?? 'streamable-http',
+          status: 'starting',
+          created_at: MOCK_NOW,
+          group: request.group ?? 'default',
+          started_at: CONTRACTS.zeroTimestampSentinel,
+        };
+        state.workloads.push(createdRemote);
+      }
 
       setTimeout(() => {
         if (state.creates.get(name) !== entry) return;
         if (createOutcome === 'fail') {
-          state.creates.set(name, { name, state: 'failed', error: 'image pull failed: simulated failure' });
+          state.creates.set(name, {
+            name,
+            state: 'failed',
+            error: hasUrl ? 'remote create failed: simulated failure' : 'image pull failed: simulated failure',
+          });
+          if (createdRemote) state.workloads = state.workloads.filter(w => w !== createdRemote);
           return;
         }
         if (createOutcome === 'stay-pending') return;
         state.creates.delete(name);
-        const port = request.proxy_port && request.proxy_port > 0 ? request.proxy_port : ++state.portSequence;
+        if (createdRemote) {
+          createdRemote.status = 'running';
+          return;
+        }
         state.workloads.push({
           name,
-          package: request.image,
+          package: request.image ?? '',
           url: `http://127.0.0.1:${port}/mcp`,
           port,
           transport_type: request.transport ?? 'stdio',

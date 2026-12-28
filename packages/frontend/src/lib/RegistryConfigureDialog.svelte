@@ -22,9 +22,10 @@ import {
  * getServerInfo().creates on MCP Servers). The entry's reference is prefilled — image for
  * local (image-backed) entries, url for remote (URL-backed) entries.
  *
- * Remote entries: the current create pipeline (CreateWorkloadRequest) is image-only — it
- * cannot create remote workloads — so the review step shows the prefilled URL summary and
- * states that honestly instead of sending a request that cannot succeed.
+ * Remote entries (RI): install submits a url-based create — name + url + transport only.
+ * The request needs no image and carries no OAuth material: upstream layers registry
+ * oauth_config and resolves remote authentication server-side from the url
+ * (B3-01 §1.2/§3.2 — buildRemoteAuthConfigFromMetadata runs in thv, not here).
  */
 let {
   server,
@@ -36,13 +37,22 @@ let {
   onInstalled: (name: string) => void;
 } = $props();
 
+/**
+ * Registry entries declare sse/streamable-http; container entries default to stdio. A remote
+ * entry without a declared transport can never be stdio — remote MCP servers are direct
+ * transports — so it defaults to streamable-http instead of the container fallback.
+ */
+function registryTransport(entry: RegistryServer): RequestedTransportType {
+  if (entry.transport === 'sse' || entry.transport === 'streamable-http') return entry.transport;
+  if (entry.url !== undefined) return 'streamable-http';
+  return 'stdio';
+}
+
 const title = $derived(server.title ?? server.name);
 const reference = $derived(server.image ?? server.url ?? '');
-/** Only image-backed entries can go through the existing create pipeline. */
-const installable = $derived(server.image !== undefined);
-const transport = $derived<RequestedTransportType>(
-  server.transport === 'sse' || server.transport === 'streamable-http' ? server.transport : 'stdio',
-);
+/** Every entry with a reference installs: image-backed via image, remote via url (RI). */
+const installable = $derived(server.image !== undefined || server.url !== undefined);
+const transport = $derived<RequestedTransportType>(registryTransport(server));
 
 let step = $state<'configure' | 'review'>('configure');
 // svelte-ignore state_referenced_locally
@@ -121,12 +131,17 @@ function backToConfigure(): void {
 }
 
 function buildRequest(): CreateWorkloadRequest {
-  const request: CreateWorkloadRequest = {
-    name: name.trim(),
-    image: server.image ?? '',
-    transport,
-    proxy_mode: transport === 'stdio' ? 'streamable-http' : transport,
-  };
+  // Image-backed entries keep the exact historical request; remote entries submit the
+  // url-based create contract (RI): name + url + transport, no image, no proxy_mode.
+  const request: CreateWorkloadRequest =
+    server.image !== undefined
+      ? {
+          name: name.trim(),
+          image: server.image,
+          transport,
+          proxy_mode: transport === 'stdio' ? 'streamable-http' : transport,
+        }
+      : { name: name.trim(), url: server.url ?? '', transport };
   if (group.trim()) request.group = group.trim();
   return request;
 }
@@ -257,15 +272,19 @@ function onKeydown(event: KeyboardEvent): void {
             <dt>Group</dt>
             <dd>{group.trim() || 'default'}</dd>
           </dl>
-          {#if installable}
+          {#if server.image !== undefined}
             <div class="registry-callout" role="note">
               Install queues the workload and pulls the image in the background — an uncached image can take a few
               minutes. Progress and failures appear on MCP Servers.
             </div>
+          {:else if server.url !== undefined}
+            <div class="registry-callout" role="note">
+              Install creates the remote workload at its upstream URL. ToolHive resolves remote authentication
+              server-side; progress and failures appear on MCP Servers.
+            </div>
           {:else}
             <div class="registry-callout" role="note">
-              Remote registry entries are served at their upstream URL. This extension version installs local
-              (image-backed) servers only, so no installation is sent for this entry.
+              This registry entry carries no image or URL reference, so there is nothing to install.
             </div>
           {/if}
         {/if}

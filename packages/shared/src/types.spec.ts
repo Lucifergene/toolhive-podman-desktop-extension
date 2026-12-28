@@ -150,6 +150,26 @@ describe('types compile-time usage', () => {
     expectTypeOf<Extract<keyof RegistryServer, 'collections'>>().toEqualTypeOf<never>();
   });
 
+  test('RI: create input is exactly-one-of image/url; remote creates carry url and no image', () => {
+    // Remote (URL-backed) create: the thv createRequest "Remote server specific fields" (B3-01 §1.2).
+    // OAuth resolution is upstream's server-side flow — the request carries only url/transport.
+    const remote: CreateWorkloadRequest = {
+      name: 'exa',
+      url: 'https://mcp.exa.ai/mcp',
+      transport: 'streamable-http',
+    };
+    expect(remote.url).toBe('https://mcp.exa.ai/mcp');
+    expect('image' in remote).toBe(false);
+    // The wire shape mirrors the input: url passes through, image stays optional so a remote
+    // create cannot smuggle an image reference (validation rejects both-set, never a fallback).
+    const wire: ToolHiveCreateWorkloadRequest = { name: 'exa', url: remote.url, transport: 'streamable-http' };
+    expect(wire.url).toBe('https://mcp.exa.ai/mcp');
+    expectTypeOf<CreateWorkloadRequest['image']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<CreateWorkloadRequest['url']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<ToolHiveCreateWorkloadRequest['image']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<ToolHiveCreateWorkloadRequest['url']>().toEqualTypeOf<string | undefined>();
+  });
+
   test('capabilities keep working without the optional S1 booleans and accept them', () => {
     const legacy: ToolHiveCapabilities = {
       packages: true,

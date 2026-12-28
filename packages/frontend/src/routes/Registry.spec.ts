@@ -339,7 +339,7 @@ describe('Registry', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  test('remote cards keep the configure shortcut honest: no create is sent', async () => {
+  test('remote cards install through a url-based create and follow progress to MCP Servers (RI)', async () => {
     render(Registry);
     await tick(0);
     await fireEvent.click(screen.getByRole('button', { name: 'Configure Remote server' }));
@@ -348,9 +348,17 @@ describe('Registry', () => {
     await tick(0);
     await fireEvent.click(screen.getByRole('button', { name: 'Review installation' }));
     await screen.findByText('Review the configuration before installing.');
-    expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toHaveTextContent('no installation is sent for this entry');
-    expect(api.createWorkload).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await tick(0);
+    // The request carries url (no image); the entry declares no transport, so the remote
+    // fallback applies (streamable-http, never stdio for a URL-backed server).
+    expect(api.createWorkload).toHaveBeenCalledExactlyOnceWith({
+      name: 'remote',
+      url: 'https://mcp.example.test/remote',
+      transport: 'streamable-http',
+    });
+    expect(router.goto).toHaveBeenCalledWith('/');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 

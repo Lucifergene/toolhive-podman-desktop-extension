@@ -99,11 +99,17 @@ function parseStructuredRegistryError(body: string): { code: RegistryErrorCode; 
  * Contract: ToolHive v0.79.0/v0.80.0 pkg/api/v1/workload_types.go and toolhive-core v0.0.65
  * permissions/profile.go. Network and volume mapping follows Studio's prepareCreateWorkloadData.
  * Validation and storing new secrets belong to the background create orchestrator.
+ *
+ * RI: `url` maps through for remote creates ("Remote server specific fields", B3-01 §1.2) —
+ * image and url are mutually exclusive on the wire; each is included only when present, so an
+ * image create keeps its exact historical body and a url create carries no image.
  */
 export function toToolHiveCreateWorkloadRequest(
   request: Omit<CreateWorkloadRequest, 'newSecrets'>,
 ): ToolHiveCreateWorkloadRequest {
-  const wire: ToolHiveCreateWorkloadRequest = { name: request.name, image: request.image };
+  const wire: ToolHiveCreateWorkloadRequest = { name: request.name };
+  if (request.image !== undefined) wire.image = request.image;
+  if (request.url !== undefined) wire.url = request.url;
   if (request.group !== undefined) wire.group = request.group;
   if (request.env_vars !== undefined) wire.env_vars = { ...request.env_vars };
   if (request.transport !== undefined) wire.transport = request.transport;

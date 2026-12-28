@@ -104,6 +104,27 @@ function nextAvailableKey(requestedKey: string, knownKeys: Set<string>): string 
   return `${requestedKey}_${suffix}`;
 }
 
+/**
+ * Exactly-one-of create-reference validation (RI): `image` creates a container/package workload,
+ * `url` a remote one (the thv createRequest's "Remote server specific fields", B3-01 §1.2 —
+ * upstream builds remote auth from the url server-side, so remote creates need no image).
+ * Rejects both-set and neither-set requests BEFORE any create side effect (secrets storage,
+ * creates[] entry, REST call); never falls back from one reference to the other. Empty strings
+ * count as absent.
+ */
+export function assertCreateReference(request: Pick<CreateWorkloadRequest, 'image' | 'url'>): void {
+  const hasImage = !!request.image;
+  const hasUrl = !!request.url;
+  if (hasImage && hasUrl) {
+    throw new Error('Workload create needs exactly one reference: send either image or url, not both.');
+  }
+  if (!hasImage && !hasUrl) {
+    throw new Error(
+      'Workload create needs exactly one reference: an image (container/package) or a url (remote server).',
+    );
+  }
+}
+
 /** Converts any echoed submitted value in an upstream error into a safe placeholder. */
 export function safeCreateError(err: unknown, submittedValues: readonly string[]): string {
   const redact = (text: string): string =>

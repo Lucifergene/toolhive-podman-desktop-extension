@@ -138,10 +138,20 @@ export interface WorkloadNetworkAccess {
   allowHostAccess: boolean;
 }
 
-/** Webview-to-backend input, not the ToolHive REST body. */
+/**
+ * Webview-to-backend input, not the ToolHive REST body.
+ *
+ * Exactly-one-of reference: `image` creates a container/package workload, `url` a remote one
+ * (the thv createRequest's "Remote server specific fields", B3-01 §1.2). The backend create
+ * validation rejects both-set and neither-set requests with a typed error — there is never a
+ * silent fallback between the two references.
+ */
 export interface CreateWorkloadRequest {
   name: string;
-  image: string;
+  /** Container image or package reference (npx:// uvx:// go://) for container/package creates. */
+  image?: string;
+  /** Remote server URL for remote creates; presence makes the workload remote. */
+  url?: string;
   env_vars?: Record<string, string>;
   group?: string;
   proxy_port?: number;
@@ -158,7 +168,10 @@ export interface CreateWorkloadRequest {
 /** ToolHive v0.79+ REST fields only; secrets are store references, never values. */
 export interface ToolHiveCreateWorkloadRequest {
   name: string;
-  image: string;
+  /** Container image; absent on remote (url) creates. */
+  image?: string;
+  /** Remote server URL ("Remote server specific fields", thv createRequest); makes the workload remote. */
+  url?: string;
   group?: string;
   env_vars?: Record<string, string>;
   transport?: RequestedTransportType;

@@ -17,7 +17,7 @@ import {
 } from '/@shared/src/types';
 import type { ServerManager } from './server-manager';
 import type { InstallPhase } from './thv-installer';
-import { getToolHiveCapabilities, prepareNewSecrets, safeCreateError } from './create-workload';
+import { getToolHiveCapabilities, assertCreateReference, prepareNewSecrets, safeCreateError } from './create-workload';
 import { REQUEST_TIMEOUT_MS, toToolHiveCreateWorkloadRequest, type ToolHiveRestClient } from './toolhive-rest-client';
 
 export interface ToolHiveApiImplOptions {
@@ -329,6 +329,7 @@ export class ToolHiveApiImpl implements ToolHiveRedesignApi {
       if (this.creates.get(name)?.state === 'creating') {
         throw new Error(`workload ${name} is already being created`);
       }
+      assertCreateReference(request);
       const capabilities = getToolHiveCapabilities(this.manager.getInfo().thvVersion);
       assertCreateCapabilities(request, capabilities);
       const entry: CreateStatus = { name, state: 'creating' };
