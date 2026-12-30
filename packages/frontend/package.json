@@ -26,7 +26,7 @@
     "@testing-library/jest-dom": "^6.4.8",
     "@testing-library/svelte": "^5.4.2",
     "@tsconfig/svelte": "^5.0.9",
-    "@types/node": "^24",
+    "@types/node": "^26",
     "jsdom": "^29.1.1",
     "prettier": "^3.10.3",
     "prettier-plugin-svelte": "^3.5.2",
